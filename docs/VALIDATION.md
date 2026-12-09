@@ -47,21 +47,22 @@ publish a signed binary release.
 
 ## Recorded integrated result
 
-On **2026-12-09**, the final application/installer/runtime source passed:
+On **2026-12-09**, the final reviewed source passed package validation in the isolated
+Ubuntu 24.04 VM:
 
 ```text
-python3 scripts/package.py --manifest
+python3 scripts/package.py --check-manifest
 python3 scripts/validate_package.py --run-tests
-Ran 127 tests in 4.585s
+Manifest verified: 91 source files
+Ran 130 tests in 30.323s
 OK
 unittest_exit_code: 0
 ```
 
-No tests were skipped in that run. The environment supplied Python 3.12.16,
-Node.js 24.22.3, and FFmpeg/ffprobe 7.1.6. The source checks covered 34 Python
-files, 3 Bash scripts, 1 application JavaScript file, and 8 JSON files. Markdown
-links and the complete manifest were also checked; release-note documentation is
-validated again after this result is recorded.
+The previous validation run covered 34 Python files, 3 Bash scripts, 8 JSON files,
+34 Markdown link sets, and 91 manifest files. Node.js 18.19.1 ran JavaScript syntax
+checks and the browser-callback regression. This predated the WebM fix and separate
+browser run; native deployment, GPU, and browser acceptance were not included.
 
 The suite includes real local HTTP/TCP restart tests, a Node callback regression
 for browser capture sequencing, real FFmpeg asset conversions, and temporary
@@ -96,7 +97,10 @@ signed release and contains no pretrained models.
 
 ## Current workspace and evidence status
 
-On 2026-12-09, `python3 scripts/package.py --manifest && python3 scripts/validate_package.py --run-tests` passed. The validator checked 34 Python files, 3 Bash scripts, 1 JavaScript file, 8 JSON files, 33 Markdown link sets, and 89 manifest files. All 127 tests passed.
+On 2026-12-09, package validation in the isolated Ubuntu 24.04 VM verified 92 source
+files and passed all 133 tests. It checked 34 Python files, 3 Bash scripts, 1 JavaScript
+file, 8 JSON files, and 34 Markdown link sets. This package-validator command did not
+run browser acceptance, GPU tests, or native deployment; separate browser evidence follows.
 
 The workspace runs inside an LXC with QEMU 8.2.2, `qemu-img`, `cloud-localds`,
 `/dev/kvm`, and `/dev/dri/renderD128`. It has 16 effective CPUs and no observed
@@ -105,26 +109,48 @@ The Ubuntu 24.04 cloud image SHA-256 matched `04e8f2461a16a44e78a370284471f29616
 The VM booted with 8 vCPUs and 16 GiB RAM. Cloud-init completed and the VM shut down
 cleanly. The `pristine-cloudinit` qcow2 snapshot exists. The guest has no `/dev/dri`.
 
-No app, local LLM, Ollama, Whisper, TTS service, or `/etc/voicechat` configuration
-is installed in the VM. No VM install, GPU inference, runtime benchmark, M1 acceptance,
-or M2 implementation is established. Do not detach or rebind the host GPU.
-The RX 5700 XT Vulkan and timing measurements in [the verified baseline](VERIFIED-BASELINE.md) are historical owner-supplied evidence. They are preserved with their original scope and do not establish current workspace or test-VM results.
+The VM has Ollama 0.40.21 and Qwen3:4b. Authenticated Playwright Chromium submitted
+a browser turn over locally trusted test HTTPS to the current source checkout. The
+Ollama config used `http://127.0.0.1:11434/v1`, JSON response format,
+`reasoning_effort=none`, and a 256-token limit. `/api/chat` returned HTTP 200 with
+`spoken_text` and `delivery`. The browser rendered the answer and showed the delivery
+note separately.
+
+The browser captured a synthetic-tone MediaRecorder WebM and sent it to a loopback STT
+fixture. The fixture returned its fixed transcript. Loopback TTS returned 24 kHz s16le
+PCM. Chromium consumed the response and reached `Ready to listen`. The browser saved
+generated speech, downloaded a WAV that decoded as mono 24 kHz 24-bit PCM, moved the
+asset to Trash, and restored it. These checks do not establish real STT/TTS inference,
+physical microphone or speaker use, or subjective audio quality.
+
+The installed immutable app release was not updated. Its config has an empty STT
+`base_url` and a TTS endpoint at `127.0.0.1:8080`, with no matching listener or service.
+No real STT/TTS inference has been tested.
+
+A source archive install succeeded in the VM, but the archive came from this local
+checkout, not a fresh GitHub install. The VM has no `/dev/dri`; the host GPU remains
+bound to `amdgpu`, and bare-metal PCIe/VFIO passthrough was not established. Venus
+paravirtualized Vulkan would be a separate profile, not PCIe passthrough acceptance.
+No GPU inference, runtime benchmark, or Vulkan summary is established. Host
+`vulkaninfo` is unavailable. Historical RX 5700 XT measurements remain in
+[the verified baseline](VERIFIED-BASELINE.md).
 
 ## Acceptance still required
 
-Use the [acceptance gates](ACCEPTANCE.md) and record separate evidence for:
+The following gates remain. Use the [acceptance gates](ACCEPTANCE.md) and record
+separate evidence for each:
 
-- **Isolated Ubuntu 24.04 VM:** source/install separation, snapshot/restore, install,
-  update, rollback, uninstall, HTTPS, and integration/lifecycle checks.
-- **VM application integration:** real local inference where practical; CPU inference
-  and hardware-independent tests when GPU passthrough is unavailable; automated
-  browser with simulated microphone; audio-library save/export/Trash/restore; diagnostic
-  self-analysis and explicit missing-evidence reporting.
+- **Isolated Ubuntu 24.04 VM:** fresh GitHub install, source/install separation,
+  snapshot/restore, update, rollback, uninstall, and interrupted-install recovery.
+- **VM application integration:** real local STT/TTS inference where practical,
+  additional chat scenarios, backend failure and recovery, diagnostic collection and
+  self-analysis, and explicit missing-evidence reporting. The browser smoke run above
+  used a real local LLM with fixture STT/TTS.
 - **GPU requests:** fail explicitly unless physical hardware acceleration is verified.
   Never report CPU or software Vulkan fallback as GPU coverage.
 - **Physical target gates:** Windows/Firefox certificate trust, microphone, speaker,
-  actual audio/listening quality, and actual Proxmox guest/device/mount/identity
-  behavior. Simulated nested-Proxmox evidence remains labeled simulation.
+  audio quality, and actual Proxmox guest, device, mount, and identity behavior.
+  Simulated nested-Proxmox evidence remains labeled simulation.
 
-These VM checks are pending; documentation of the gates does not claim M0 or M1
-complete. M2 remains unimplemented until the source implements its planned behavior.
+M0 and M1 remain incomplete. M2 remains unimplemented until the source implements its
+planned behavior.

@@ -24,14 +24,26 @@ more than a small isolated kernel-speed gain.
   workspace or a test VM.
 - The test host is an LXC with QEMU 8.2.2, `qemu-img`, `cloud-localds`, and `/dev/kvm`.
   It has 16 effective CPUs and no observed cgroup memory or PID cap.
-- An RX 5700-class Navi 10 GPU is bound to `amdgpu` and accessible to this root
-  process. The test VM has no `/dev/dri` device. Do not detach or rebind the host GPU.
+- The Navi 10 GPU remains bound to host `amdgpu`; QEMU has no `/dev/dri` device. No
+  bare-metal VFIO passthrough was established. Do not rebind it or change LXC access.
 - An isolated Ubuntu 24.04 VM booted with 8 vCPUs and 16 GiB RAM. Its cloud image
   matched Ubuntu's published SHA-256 `04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94`.
   The `pristine-cloudinit` qcow2 snapshot exists.
-- No `/etc/voicechat` configuration, installed VoiceChat app, local LLM, Ollama,
-  Whisper, or TTS service exists in the VM. Fresh VM installation, GPU inference,
-  runtime benchmarks, M1 acceptance, and M2 implementation remain unverified.
+The isolated VM has Ollama 0.40.21 and Qwen3:4b on CPU. Playwright Chromium sent a
+browser turn over trusted test HTTPS to the current source checkout. `/api/chat` returned
+HTTP 200 with separate `spoken_text` and `delivery`. The test config used Ollama's
+`/v1` endpoint, JSON response format, `reasoning_effort=none`, and a 256-token limit.
+The browser displayed the spoken text and separate delivery note.
+
+Browser MediaRecorder capture also reached `/api/transcribe`, but a loopback fixture
+returned the fixed transcript for a synthetic tone. Fixture TTS returned 24 kHz s16le
+PCM, and Chromium reached `Ready to listen`. The browser saved generated audio, exported
+a mono 24 kHz 24-bit PCM WAV, moved the asset to Trash, and restored it. These results
+do not establish real STT/TTS, physical microphone use, or audio quality.
+
+The installed immutable release was not updated. Its config has no STT endpoint. Its
+TTS endpoint at `127.0.0.1:8080` has no service or listener. Real STT/TTS inference,
+GPU inference, and complete M1 acceptance remain open.
 
 ## Delivered in this bootstrap
 
@@ -66,25 +78,28 @@ Proxmox provisioning.
 
 ## Active milestones
 
-M0 implementation exists, but its isolated Ubuntu 24.04 VM install/update/rollback and
-restore acceptance is pending. Production LXC provisioning and actual Proxmox device,
-mount, identity, and lifecycle acceptance remain separate.
+M0 implementation exists. A single install from this local source archive succeeded in
+the isolated Ubuntu 24.04 VM. Fresh GitHub install, update/rollback, restore, uninstall,
+and repeatable lifecycle acceptance remain pending. Production Proxmox acceptance is
+separate.
 
-M1 is open. The VM gate can cover configured local inference where available, CPU
-inference, automated browser flows with a simulated microphone, HTTPS, audio-library
-operations, diagnostic self-analysis, and lifecycle recovery. These do not replace
-physical Windows/Firefox/microphone/audio acceptance over the trusted LAN.
+M1 remains open. Playwright Chromium exercised the current source checkout over a
+trusted test HTTPS endpoint with local Qwen3:4b CPU inference and loopback STT/TTS
+fixtures. The browser displayed a real model reply, played fixture PCM, and completed
+save/export/Trash/restore. Real STT/TTS, physical audio quality, installed-release
+integration, diagnostics, and remaining M1 acceptance are still pending. CPU inference
+and hardware-independent tests remain valid if VM GPU passthrough is unavailable.
 
 M2 remains unimplemented until source supports its continuous conversation state
 machine, incremental segmentation, bounded queues, and generation-wide cancellation.
-The GPU test matrix is required before GPU optimization claims; it does not make M2
-complete.
+The GPU test matrix remains a separate requirement for GPU optimization claims.
 
 ## Unresolved inputs
 
-- The real local LLM base URL, exact model ID, authentication method, structured-output
-  ability and response speed have not been supplied. Configure these locally; no
-  invented endpoint is embedded in the package.
+- The production local LLM base URL, exact model ID, authentication method,
+  structured-output ability, and response speed have not been supplied. The VM's
+  Qwen3:4b smoke test is not production configuration. Do not embed an invented
+  endpoint in the package.
 - Physical Windows/Firefox trust, microphone and playback, audio quality, and actual
   Proxmox behavior remain unverified target gates.
 - Physical Radeon GPU performance and GPU passthrough into an isolated VM remain

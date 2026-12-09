@@ -6,8 +6,9 @@ delay a conversation the owner can actually use.
 
 ## M0 — Reproducible foundation and lifecycle
 
-**Current state:** implementation delivered; source/fixture validation recorded;
-isolated Ubuntu 24.04 VM installation, rollback, and restore acceptance pending.
+**Current state:** implementation delivered; one install from a local source archive
+succeeded in the isolated Ubuntu 24.04 VM. Fresh GitHub install, update/rollback,
+uninstall, and snapshot/restore acceptance remain pending.
 
 Deliverables: GitHub bootstrap, immutable source/manifest, application/systemd install,
 production Proxmox LXC provisioning without a fixed ID, account/GID/mount guards,
@@ -22,8 +23,13 @@ Actual Proxmox device, mount, GID, and guest acceptance remains a separate targe
 
 ## M1 — Real microphone-to-answer vertical slice
 
-**Current state:** foundation paths implemented; real local-service and browser
-integration acceptance pending.
+**Current state:** the current source checkout passed a one-turn Qwen3:4b CPU
+integration and a Playwright Chromium browser smoke test over trusted test HTTPS.
+The browser showed the model's spoken text and separate delivery note. Simulated
+MediaRecorder WebM reached a fixture STT endpoint. Fixture TTS PCM played in the
+browser. The browser also saved generated audio, exported WAV, moved it to Trash,
+and restored it. These checks do not verify real STT/TTS inference, physical
+microphone use, audio quality, or the installed release. M1 remains incomplete.
 
 Configure a real local LLM where available and exercise its structured answer protocol.
 Test TTS/STT inference on CPU when VM GPU passthrough is unavailable. Requested GPU
@@ -32,12 +38,13 @@ Vulkan or CPU fallback as GPU success. Use an automated browser with simulated
 microphone input for repeatable VM coverage. Cover HTTPS, audio-library save/export/
 Trash/restore, and diagnostic self-analysis, including incomplete-evidence reporting.
 
-VM gate: ten ordinary turns, a technical/numerical turn, a long answer, Stop,
-backend failure/recovery, and audio-library operations over HTTPS, using local
-inference where configured. This validates VM paths, not physical audio quality.
-Keep actual Windows/Firefox trust, microphone, output devices, and listening acceptance
-as separate target gates. No raw directions spoken, no cloud calls, no stale playback.
-This is the first milestone to finish before adding additional TTS engines.
+VM gate: add ten ordinary turns, a technical/numerical turn, a long answer, Stop,
+backend failure and recovery, diagnostic self-analysis, and explicit missing-evidence
+reporting. Exercise real local STT/TTS inference where practical. Current browser
+evidence covers one chat turn and fixture-backed media only. Keep Windows/Firefox
+trust, physical microphone, output devices, and listening acceptance as separate
+target gates. No raw directions spoken, no cloud calls, no stale playback. Finish
+the remaining M1 gates before adding TTS engines.
 
 ## M2 — Continuous conversation and complete cancellation
 
@@ -95,6 +102,8 @@ matrix across cold, warm, idle, voice change, concurrency, cancellation, and mix
 workloads before optimizer conclusions. GPU-requested tests require verified hardware
 acceleration and must report failure when it is unavailable, not substitute CPU or
 software Vulkan. Test GPU sharing deliberately.
+Bare-metal PCIe/SR-IOV passthrough and Venus paravirtualized Vulkan are separate
+profiles; Venus does not satisfy PCIe passthrough acceptance.
 Optional acoustic affect is a separately evaluated extension, not inferred certainty.
 
 Gate: reproducible evidence, no false automatic quality winner, safe cancellation,
