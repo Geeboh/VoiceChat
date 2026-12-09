@@ -133,6 +133,11 @@ method is used. Export per-stage durations rather than subtracting unrelated clo
 
 ## LLM response and performance direction
 
+Every runtime LLM role and fallback follows the [uncensored model policy](UNCENSORED-MODELS.md).
+Do not add a content moderator or silently rewrite user/model content. Qualify the
+actual checkpoint, prompt/template, middleware and execution target; protocol/tool
+validation remains distinct from content policy.
+
 The same LLM generates speech and a compact delivery brief. Prompting controls the
 intent; application validation controls the protocol. It must not be possible for
 the model to turn an instruction field into a filesystem operation or a backend URL.

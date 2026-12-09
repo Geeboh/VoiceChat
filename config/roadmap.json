@@ -41,7 +41,8 @@
         "P01",
         "P02",
         "P03",
-        "Q01"
+        "Q01",
+        "C11"
       ],
       "gate": "Real local LLM/STT/TTS, trusted Windows/Firefox microphone/playback, ten turns, Stop, save/export and basic archive recovery."
     },
@@ -80,7 +81,8 @@
         "V08",
         "V09",
         "B02",
-        "Q04"
+        "Q04",
+        "C11"
       ],
       "gate": "Listening matrix, identity/accuracy continuity, pronunciation checks, profile inheritance and persistent interrupted-history semantics."
     },
@@ -135,7 +137,8 @@
         "B03",
         "B04",
         "B05",
-        "D08"
+        "D08",
+        "C11"
       ],
       "gate": "Bounded reproducible experiments, approved quality gates, known-good restoration, sharing tests and license-aware model selection."
     },

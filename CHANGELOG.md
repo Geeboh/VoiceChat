@@ -2,6 +2,9 @@
 
 ## Unreleased — LLM voice tools and interactive audio scenes
 
+- Require uncensored local runtime models across all LLM roles and execution/fallback
+  targets; prohibit added content moderation and silent sanitization. Record actual
+  model qualification separately from any universal zero-refusal claim.
 - Specify 99 voice/application/scene operations with input schemas, capabilities,
   grants, bounded work, revisions, results and honest disconnected status.
 - Add two topic-based operator manuals, compact voice/scene prompts and a working

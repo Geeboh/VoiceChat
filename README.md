@@ -18,6 +18,10 @@ The new [LLM voice-tools design](docs/VOICE-TOOLS.md) and
 reference-bank refinement, personas, spatial sound, environments, effects and journeys.
 Their catalogs/manuals are specifications, not enabled runtime tools.
 
+**Model requirement:** all runtime LLM roles and fallback targets must follow the
+[uncensored model policy](docs/UNCENSORED-MODELS.md). VoiceChat adds no content
+moderation or silent sanitization; actual model qualification remains pending.
+
 ## What is here
 
 | Area | Bootstrap scope |

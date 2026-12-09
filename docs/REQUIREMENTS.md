@@ -19,6 +19,7 @@ the supplied preflight evidence. Milestones are defined in `ROADMAP.md`.
 | C08 | Echo cancellation and speaker/headset handling; self-audio must not become a new user turn | P | M2: headset and speakers, double-talk, device change and reconnect |
 | C09 | Conversation persistence, titles, search, export, deletion and context limits | P | M3: restart/reconnect preserve intentional state and explain truncation |
 | C10 | Local LLM capability discovery and adapter-specific streaming/structured-output behavior | F/P | M3: OpenAI-compatible baseline plus native Ollama contract tests |
+| C11 | All runtime LLM roles and execution/fallback targets use qualified uncensored models; no added content moderation or silent sanitization | Required / P | M1/M3/M6 and VT/SA: exact model/prompt/middleware evidence under [the model policy](UNCENSORED-MODELS.md); no universal zero-refusal claim |
 | V01 | Automatic tone/emotion/cadence from context without selecting a style each turn | F | M1/M3: same conversational LLM produces speech plus delivery metadata |
 | V02 | Open-ended expressive language, mixed emotions and transitions; no exhaustive style enum | F | M3: unseen directions work as input and unsupported controls remain explicit |
 | V03 | Direction text is never accidentally spoken or confused with assistant dialogue | F/P | M1/M3: strict field separation exists; semantic stage-direction leakage still needs prompt/listening tests |

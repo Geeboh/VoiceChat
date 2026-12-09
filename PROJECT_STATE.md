@@ -21,6 +21,11 @@ VT/SA tracks do not rename M2 or erase its conversation requirements.
 
 ## Intent and priority
 
+All runtime LLMs must meet the owner's [uncensored model policy](docs/UNCENSORED-MODELS.md),
+including directors, personas, summarizers, browser/native workers and fallback models.
+VoiceChat adds no content moderation or silent sanitization. Actual checkpoint/service
+qualification is pending; a universal zero-refusal guarantee is not established.
+
 The owner wants the most expressive and lifelike local conversation practical on the
 existing hardware. Voice cloning and standalone generation are secondary. The browser
 must work from Windows over the LAN. A pleasant, interruptible conversation matters

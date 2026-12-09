@@ -18,6 +18,7 @@
 | [Application foundation](APP-FOUNDATION.md) | Implemented API/UI and deliberate limits |
 | [Verified baseline](VERIFIED-BASELINE.md) | User measurements, provenance and unresolved observations |
 | [Model/runtime audit](MODEL-RUNTIME-AUDIT.md) | Verified capabilities, licenses and comparison recommendations |
+| [Uncensored model policy](UNCENSORED-MODELS.md) | All runtime roles, content fidelity, model qualification and fallback requirements |
 | [STT](STT.md) | Optional pinned CPU recognition service |
 | [Audio data](AUDIO-DATA.md) | Uploads, compression, packs, archive and retention contracts |
 | [Security and privacy](SECURITY-PRIVACY.md) | Authentication, local processing and data boundaries |
