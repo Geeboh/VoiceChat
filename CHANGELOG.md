@@ -1,5 +1,33 @@
 # Change log
 
+## Unreleased — LLM voice tools and interactive audio scenes
+
+- Add a continuation prompt for the owner-reported T6 browser checkpoint: preserve
+  active OMP commits, integrate the published feature branch, and publish to the
+  already authorized repository. Separate runnable CPU/lifecycle VM checks from
+  physical GPU, Windows/Firefox and listening gates; correct stale CT581 examples.
+- Require uncensored local runtime models across all LLM roles and execution/fallback
+  targets; prohibit added content moderation and silent sanitization. Record actual
+  model qualification separately from any universal zero-refusal claim.
+- Specify 99 voice/application/scene operations with input schemas, capabilities,
+  grants, bounded work, revisions, results and honest disconnected status.
+- Add two topic-based operator manuals, compact voice/scene prompts and a working
+  offline catalog/manual helper. Live LLM dispatch remains implementation work.
+- Make saved user clones reusable assistant, persona and actor voices. Add reference
+  banks and candidate/evaluate/promote/restore refinement; distinguish reference
+  improvements from separate qualified model training.
+- Specify vocal age/presentation variants, interactive multi-persona scenarios,
+  spatial positioning, rooms/IRs, weather, effects, tone patterns, journeys and loops.
+- Add 128 composable preset specifications, including 36 additional special scene
+  workflows beyond the four core listening modes. No audio assets or modules are
+  implied to be installed by these catalogs.
+- Add voice/library/scene schemas and independent VT/SA work plans, preserving M IDs.
+- Record the removal of preflight CT 581 and require VM-only builds/tests. CI checks
+  its VM environment before executing source/fixture validation.
+- Add 17 offline-helper regression tests for discovery, bounded manuals, schema
+  export, trusted paths and explicitly non-executable contracts. VM results are
+  recorded separately from actual backend/GPU/browser/listening acceptance.
+
 ## 0.1.0-bootstrap — 2026-12-09
 
 Initial public build bootstrap and executable application foundation.

@@ -1,5 +1,9 @@
 # Optional local speech recognition
 
+**Development policy:** build, install, execute and test this service inside the
+isolated Ubuntu 24.04 VM. CT581 was removed and is not a target. See
+[development and testing](DEVELOPMENT-ENVIRONMENT.md).
+
 The foundation can record a microphone utterance, transcribe it locally, and use
 that text for conversation. The optional installer here supplies a **CPU-only
 whisper.cpp service** so this path can be built from scratch without spending
@@ -8,18 +12,17 @@ automatic end-of-turn detection, or continuous full-duplex conversation.
 
 ## Install
 
-First install the VoiceChat foundation inside the Ubuntu 24.04 guest. The shared
-array must be mounted at `/opt/models`, and `voice` must belong to GID 1000.
-Then run as guest root:
+First install the VoiceChat foundation inside the Ubuntu 24.04 test VM. Provide a
+deliberately mounted model/data filesystem at `/opt/models`, and ensure `voice`
+belongs to numeric GID1000 with access to the intended namespace. Use a VM-owned
+volume or isolated dataset for tests, not disposable files mixed into production
+storage. The STT preparer checks that `/opt/models` is an actual mount; the foundation
+installer's directory check alone does not establish this prerequisite.
+
+Then run as root inside the VM:
 
 ```bash
 python3 /opt/voicechat/current/scripts/prepare-stt.py --install-service
-```
-
-From the Proxmox host, the equivalent is:
-
-```bash
-pct exec 581 -- python3 /opt/voicechat/current/scripts/prepare-stt.py --install-service
 ```
 
 The default is the English **base.en** model and four recognition threads. This
@@ -31,7 +34,7 @@ python3 /opt/voicechat/current/scripts/prepare-stt.py \
   --model small.en --threads 4 --install-service
 ```
 
-Keep threads within the guest CPU allocation. Compare two and four threads when
+Keep threads within the VM's actual CPU allocation. Compare two and four threads when
 recognition overlaps other voice work; only measurements on this guest can
 settle that tradeoff. The installer defaults to four parallel build jobs as
 well; `--jobs` changes the compile limit.
@@ -78,7 +81,7 @@ still lists `--no-context`, but the pinned argument parser does not accept that
 option. The launcher therefore omits it. `--no-gpu` is explicit, and no Vulkan
 or CUDA backend is built for this profile.
 
-## Verify on the target
+## Native verification in the VM
 
 ```bash
 systemctl status voicechat-stt.service --no-pager
@@ -87,11 +90,18 @@ cat /var/lib/voicechat/stt-ready.json
 ```
 
 The readiness report proves that the process answered health checks and decoded
-a small silent WAV through the expected protocol. It does not certify
-recognition quality. In the trusted LAN HTTPS browser, grant microphone
-permission and test your actual microphone, accent, names, technical terms,
-background noise and pauses. Silence can make speech recognizers invent words;
-the later conversation pipeline needs VAD and explicit empty/no-speech handling.
+a small silent WAV through the expected protocol. It does not certify recognition
+quality. Test actual known speech recordings through the native recognizer and retain
+the expected transcript, observed transcript and timing. A fixture recognizer that
+returns a prepared string does not satisfy this gate.
+
+Run automated browser integration against this native service in the VM. Record whether
+the microphone input is synthetic or physical and whether the other backends are real
+or fixtures. The separate Windows/Firefox physical-device gate requires the actual
+profile, microphone, accent, names, technical terms, background noise and pauses; keep
+it pending until those conditions can be exercised. Silence can make speech recognizers
+invent words; the later conversation pipeline needs VAD and explicit empty/no-speech
+handling.
 
 Measure capture-end to transcript latency separately from LLM and TTS timing.
 Keep failed transcripts editable before sending during this first milestone.
@@ -104,9 +114,11 @@ runtime build files. It never removes a shared array or unrelated recognizer.
 
 ## Evidence and limitations
 
-Reviewed **2026-12-09**. Source/API review and fixture tests were performed in
-the development workspace. A fresh CPU build, microphone run and accuracy test
-on the user's EPYC guest remain target-machine checks.
+The earlier source/API review and fixture results are historical evidence; they do
+not establish a native build or transcription run in the current VM. Record new
+native CPU build/service and known-recording results separately from browser fixtures,
+physical microphone tests and performance on a particular machine. CPU STT work can
+proceed without Radeon access. All new execution and tests follow the VM-only policy.
 
 - [Pinned server implementation](https://github.com/ggml-org/whisper.cpp/blob/45acbbae461c975622bdb6093176b6ddabd1b9ff/examples/server/server.cpp)
 - [Pinned build configuration](https://github.com/ggml-org/whisper.cpp/blob/45acbbae461c975622bdb6093176b6ddabd1b9ff/CMakeLists.txt)

@@ -133,6 +133,11 @@ method is used. Export per-stage durations rather than subtracting unrelated clo
 
 ## LLM response and performance direction
 
+Every runtime LLM role and fallback follows the [uncensored model policy](UNCENSORED-MODELS.md).
+Do not add a content moderator or silently rewrite user/model content. Qualify the
+actual checkpoint, prompt/template, middleware and execution target; protocol/tool
+validation remains distinct from content policy.
+
 The same LLM generates speech and a compact delivery brief. Prompting controls the
 intent; application validation controls the protocol. It must not be possible for
 the model to turn an instruction field into a filesystem operation or a backend URL.
@@ -171,7 +176,7 @@ idle VRAM is available. An 8 GiB budget includes model weights, KV cache, comput
 buffers, other processes and driver allocations. GTT capacity is not extra dedicated
 VRAM or memory reserved for a 16 GiB container.
 
-The EPYC exposes many logical CPUs, but CT581 initially has four cores. Record guest
+The EPYC exposes many logical CPUs; the removed preflight CT581 had four cores. Record guest
 affinity/cgroup limits before selecting threads/build jobs. If recognition becomes the
 bottleneck, compare a larger guest allocation and models under representative load.
 Do not change CPU pinning, host power settings or Jellyfin configuration automatically.
