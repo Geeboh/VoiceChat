@@ -1,5 +1,6 @@
 """Regression checks for transport boundaries and uploaded audio containment."""
 import io
+import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -150,6 +151,39 @@ class AssetBoundaryTests(unittest.TestCase):
                 self.assertLessEqual(wav.getnframes(), 16000)
             self.assertLessEqual(len(normalized), 32000 + 4096)
 
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")
+    def test_probe_uses_packet_duration_for_browser_webm(self):
+        fixture = ROOT / "tests" / "fixtures" / "mediarecorder-opus-no-duration.webm.b64"
+        with tempfile.TemporaryDirectory() as directory:
+            webm = Path(directory) / "browser.webm"
+            webm.write_bytes(base64.b64decode(fixture.read_bytes().strip(), validate=True))
+            info = probe(webm, 600)
+        self.assertGreater(info["duration_seconds"], 1.2)
+        self.assertLess(info["duration_seconds"], 1.5)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")
+    def test_probe_rejects_durationless_webm_over_limit_with_duration_error(self):
+        fixture = ROOT / "tests" / "fixtures" / "mediarecorder-opus-no-duration.webm.b64"
+        with tempfile.TemporaryDirectory() as directory:
+            webm = Path(directory) / "browser.webm"
+            webm.write_bytes(base64.b64decode(fixture.read_bytes().strip(), validate=True))
+            with self.assertRaisesRegex(AssetError, "Audio must be mono/stereo and within the configured duration limit"):
+                probe(webm, 1)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")
+    def test_stt_normalizes_browser_webm_without_container_duration(self):
+        fixture = ROOT / "tests" / "fixtures" / "mediarecorder-opus-no-duration.webm.b64"
+        body = base64.b64decode(fixture.read_bytes().strip(), validate=True)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "work"
+            output.mkdir()
+            wav = Assets(root / "assets", max_seconds=600).stt_wav(body, ".webm", output)
+        with wave.open(io.BytesIO(wav), "rb") as stream:
+            self.assertEqual((stream.getnchannels(), stream.getsampwidth(), stream.getframerate()), (1, 2, 16000))
+            self.assertGreater(stream.getnframes(), 1.2 * 16000)
+            self.assertLess(stream.getnframes(), 1.5 * 16000)
 
 class CaptureLogicTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "Node is needed for JavaScript callback regression checks")
