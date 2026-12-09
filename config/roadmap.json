@@ -2,15 +2,15 @@
   "schema_version": 1,
   "reviewed_date": "2026-12-09",
   "project": "VoiceChat",
-  "next_action": "Qualify the installed foundation on the existing guest with the actual local LLM and Windows/Firefox, then complete M1 before expanding engines.",
+  "next_action": "Set up the isolated Ubuntu 24.04 test VM with separate source checkout/install and snapshot restore; complete VM-feasible M0/M1 gates while keeping physical Windows/Firefox and actual Proxmox evidence separate.",
   "milestones": [
     {
       "id": "M0",
       "name": "Reproducible foundation and lifecycle",
       "status": "implemented_target_acceptance_pending",
       "depends_on": [],
-      "requirements": ["D01", "D02", "D03", "D04", "D05", "D06", "D10"],
-      "gate": "Disposable-guest fresh install, repeat, interrupted-stage recovery, update, rollback and preservation-checked uninstall."
+      "requirements": ["D01", "D02", "D03", "D04", "D05", "D06", "D10", "D11"],
+      "gate": "In isolated Ubuntu 24.04 VM with source checkout separate from installed app: install, repeat, recover interrupted stage, update, rollback, verify preserved-data uninstall, and snapshot/restore clean states. Actual Proxmox LXC device/mount/identity acceptance is separate; simulated nested-Proxmox evidence is labeled simulation."
     },
     {
       "id": "M1",
@@ -18,7 +18,7 @@
       "status": "foundation_implemented_integration_pending",
       "depends_on": ["M0"],
       "requirements": ["C01", "C02", "C03", "C04", "V01", "V03", "A01", "A03", "B01", "D07", "P01", "P02", "P03", "Q01"],
-      "gate": "Real local LLM/STT/TTS, trusted Windows/Firefox microphone/playback, ten turns, Stop, save/export and basic archive recovery."
+      "gate": "VM: real local inference where practical, CPU inference, automated browser with simulated microphone, HTTPS, audio-library save/export/Trash/restore, and diagnostic self-analysis. Requested GPU tests fail without verified hardware acceleration, never use CPU/software fallback as GPU success. Separate target gate: physical Windows/Firefox trust, microphone/playback/listening, and actual Proxmox."
     },
     {
       "id": "M2",
@@ -26,7 +26,7 @@
       "status": "planned",
       "depends_on": ["M1"],
       "requirements": ["C05", "C06", "C07", "C08", "Q01", "Q05"],
-      "gate": "VAD/turn taking, bounded incremental segmentation, measured playback and backend cancellation, reconnect without stale events."
+      "gate": "VAD/turn taking, bounded incremental segmentation, measured playback and backend cancellation, reconnect without stale events; implementation remains unstarted until source supports it."
     },
     {
       "id": "M3",
@@ -58,7 +58,7 @@
       "status": "planned",
       "depends_on": ["M3", "M5"],
       "requirements": ["V10", "B03", "B04", "B05", "D08"],
-      "gate": "Bounded reproducible experiments, approved quality gates, known-good restoration, sharing tests and license-aware model selection."
+      "gate": "Bounded reproducible CPU/GPU matrix across cold, warm, idle, voice change, concurrency, cancellation, and mixed workloads before optimizer conclusions. GPU results require verified physical acceleration; no CPU/software fallback. Preserve known-good restoration, quality gates, sharing tests, and license-aware selection."
     },
     {
       "id": "M7",

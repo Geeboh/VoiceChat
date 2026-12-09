@@ -1,15 +1,17 @@
 # VoiceChat
 
 Local voice conversation with local LLMs, expressive speech, and a browser interface.
-The first hardware profile is an Ubuntu 24.04 unprivileged Proxmox LXC sharing an AMD
-RX 5700 XT through Vulkan.
+Development and install testing use an isolated Ubuntu 24.04 VM. Production deployment
+on Proxmox LXC remains supported; actual Proxmox provisioning and Radeon passthrough
+are separate target gates.
 
 **This repository is a build bootstrap and a working application foundation. It is
 not yet the completed hands-free conversational product.** It includes executable
 install/update/uninstall tooling, optional LXC/runtime/HTTPS setup, a browser audition
 and conversation path, and a detailed implementation/acceptance package for finishing
-the product. The distinction is deliberate: the measured TTS results are real, while
-browser naturalness, full interruption and cloning still need their own evidence.
+the product. The distinction is deliberate: hardware measurements and their limits
+are kept in the [verified baseline](docs/VERIFIED-BASELINE.md). Browser naturalness,
+full interruption, and cloning still need their own evidence.
 
 ## What is here
 
@@ -27,22 +29,26 @@ browser naturalness, full interruption and cloning still need their own evidence
 Read [the current state](PROJECT_STATE.md) and [foundation scope](docs/APP-FOUNDATION.md)
 before treating any planned feature as available.
 
-## Install directly from GitHub
+## Install and test in an isolated VM
 
-Run **inside an Ubuntu 24.04 guest**, as root. The foundation uses no Python package
-dependencies; optional native runtimes build separately. `/opt/models` must be prepared
-as described in [installation](docs/INSTALL.md).
+Use an isolated Ubuntu 24.04 VM for development install tests. Keep the host checkout
+separate from a VM checkout such as `~/VoiceChat` and the installed app under
+`/opt/voicechat`. Take a clean VM snapshot before installation and restore it before
+each fresh-install run. See the [repeatable VM workflow](docs/VM-TESTING.md).
+
+Run the installer inside the VM as root. Prepare `/opt/models` as described in the
+[installation guide](docs/INSTALL.md).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Geeboh/VoiceChat/main/bootstrap.sh \
   -o /tmp/voicechat-bootstrap.sh
-bash /tmp/voicechat-bootstrap.sh install --apt-proxy http://192.168.1.106:3142
+bash /tmp/voicechat-bootstrap.sh install
 ```
 
-The proxy argument is specific to the original deployment; omit it elsewhere.
 For reproducibility, fetch `bootstrap.sh` from a reviewed full commit and add
 `--ref <the-same-full-commit>`. `main` is a convenience channel, not a signed release.
-The installer prints and records the immutable commit it resolves.
+The installer prints and records the immutable commit it resolves. These commands
+describe the implemented bootstrap entry point; they do not report a tested VM run.
 
 The three direct entry points are:
 
@@ -54,22 +60,25 @@ bash /tmp/voicechat-bootstrap.sh uninstall
 
 After installation, `voicechatctl update`, `voicechatctl doctor`,
 `voicechatctl rollback`, and `voicechatctl uninstall` are also available. Uninstall
-preserves config, state, models, reference audio, exports, certificates and accounts.
+preserves config, state, models, reference audio, exports, certificates, and accounts.
 See [lifecycle behavior and its trust boundary](docs/LIFECYCLE.md).
 
-### New Proxmox guest
+### Production Proxmox LXC
 
-On the **Proxmox host**, the same downloaded bootstrap previews by default:
+Use this route only for production provisioning on the Proxmox host. The creator
+previews by default. Supply an unused CTID explicitly for both preview and apply:
+Set `CTID` to an unused numeric ID before running either command:
 
 ```bash
-bash /tmp/voicechat-bootstrap.sh proxmox --apt-proxy http://192.168.1.106:3142
-bash /tmp/voicechat-bootstrap.sh proxmox --apply --apt-proxy http://192.168.1.106:3142
+read -r -p 'Unused CTID: ' CTID
+bash /tmp/voicechat-bootstrap.sh proxmox --ctid "$CTID"
+bash /tmp/voicechat-bootstrap.sh proxmox --ctid "$CTID" --apply
 ```
 
-Defaults are CT581, 4 cores, 16 GiB RAM, 48 GiB `local-zfs`, `vmbr0`, the existing
-`/chunk01/ai-workspace/models` array directory, and PCI `0000:83:00.0`. An occupied
-CT581 is refused. For the already working preflight container, use the guest installer
-instead; see [adopting the existing guest](docs/INSTALL.md#existing-ct-581).
+Provisioning configures the managed render device, GID 1000 model mount, and
+unprivileged Ubuntu guest. Preserve existing service accounts and data. Do not treat
+the production LXC route as the isolated VM test route or as evidence that a fresh
+container was tested. See [production installation details](docs/INSTALL.md).
 
 ### Enable actual voice services
 
@@ -93,12 +102,9 @@ foreground/service owner when ready to move to the supervised unit.
 
 ## Why this baseline
 
-The supplied RX 5700 XT measurements showed approximately **54–57 ms to first PCM**
-for warm short TTS requests, **RTF around 0.21**, and approximately **2.65 GiB whole-GPU
-VRAM usage**. Those measurements exclude microphone capture, STT, LLM generation and
-browser playback. Slow initial requests also occurred. Keeping a supervised worker
-warm is justified; claiming permanently pinned VRAM or complete 55 ms conversations
-would not be. See [the evidence and limits](docs/VERIFIED-BASELINE.md).
+Historical RX 5700 XT measurements and their limits are recorded in the
+[verified baseline](docs/VERIFIED-BASELINE.md). They do not establish GPU behavior in
+the isolated VM or production Proxmox LXC.
 
 The conversational LLM supplies both the answer and a short natural-language delivery
 instruction. An adapter translates supported fields for the selected TTS runtime.

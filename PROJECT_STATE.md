@@ -11,15 +11,27 @@ more than a small isolated kernel-speed gain.
 
 ## Established facts
 
-- The existing unprivileged CT581 runs Ubuntu 24.04 and can open the shared AMD render
-  device as `voice`. RADV identifies an RX 5700 XT with roughly 8 GiB dedicated VRAM.
-- GID1000 passthrough and `/opt/models` array access were verified with real write tests.
-- The pinned qwentts.cpp/CustomVoice Q8 combination generated real audio on Vulkan.
-  Warm short first-PCM results are roughly 54–57 ms; long-response RTF is roughly 0.21.
-- The same service can be used initially by this app. Its old foreground launcher and
-  new owned systemd unit must never compete for port8080.
-- Measured source/model hashes are in `config/verified-baseline.json`; raw recordings,
-  host logs and private identifiers are not committed.
+- CT 581 is removed from active deployment and must not be recreated or treated as a
+  development prerequisite. Production Proxmox LXC provisioning remains supported
+  without a fixed container ID.
+- The production LXC path retains managed render-device attachment, the verified
+  GID1000 mapping, the models-array bind mount, and reuse of the existing service
+  account. Actual Proxmox acceptance remains a separate target gate.
+- Historical owner-supplied RX 5700 XT measurements remain in
+  `docs/VERIFIED-BASELINE.md` and `config/verified-baseline.json`. They include
+  successful Vulkan synthesis, warm short first-PCM around 54–57 ms, and long-response
+  RTF around 0.21. They are historical hardware evidence, not measurements from this
+  workspace or a test VM.
+- The test host is an LXC with QEMU 8.2.2, `qemu-img`, `cloud-localds`, and `/dev/kvm`.
+  It has 16 effective CPUs and no observed cgroup memory or PID cap.
+- An RX 5700-class Navi 10 GPU is bound to `amdgpu` and accessible to this root
+  process. The test VM has no `/dev/dri` device. Do not detach or rebind the host GPU.
+- An isolated Ubuntu 24.04 VM booted with 8 vCPUs and 16 GiB RAM. Its cloud image
+  matched Ubuntu's published SHA-256 `04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94`.
+  The `pristine-cloudinit` qcow2 snapshot exists.
+- No `/etc/voicechat` configuration, installed VoiceChat app, local LLM, Ollama,
+  Whisper, or TTS service exists in the VM. Fresh VM installation, GPU inference,
+  runtime benchmarks, M1 acceptance, and M2 implementation remain unverified.
 
 ## Delivered in this bootstrap
 
@@ -27,12 +39,12 @@ An executable application foundation, lifecycle tools, optional host and native 
 provisioning, local HTTPS setup, selected legacy diagnostic helpers, and the complete
 design/build handoff. The foundation provides explicit turn submission and browser
 TTS streaming. It is not the continuous conversational state machine specified for
-the next milestone. See `docs/APP-FOUNDATION.md` for endpoint-level scope.
+M2. See `docs/APP-FOUNDATION.md` for endpoint-level scope.
 
-`docs/VALIDATION.md` records the checks actually performed. Source/unit checks and
-fixture tests do not certify a fresh Proxmox installation, the latest native builds,
-browser microphone behavior or perceived voice quality. Those gates stay open until
-run on the owner's infrastructure.
+`docs/VALIDATION.md` records checks actually performed and separates them from VM
+acceptance and production target gates. Unit/fixture checks do not certify a fresh VM,
+real local inference, physical Radeon performance, Windows/Firefox audio, or actual
+Proxmox provisioning.
 
 ## Decisions to preserve
 
@@ -52,36 +64,39 @@ run on the owner's infrastructure.
    explicit WAV export, and reversible Trash before permanent deletion.
 8. Prefer a modular native installation over adding a container engine inside the LXC.
 
-## Active milestone: M1 acceptance
+## Active milestones
 
-M1 covers C01-C04, V01, V03, A01, A03, B01, D07, P01-P03, and Q01. It depends on
-the installed M0 foundation and the configured local inference services.
+M0 implementation exists, but its isolated Ubuntu 24.04 VM install/update/rollback and
+restore acceptance is pending. Production LXC provisioning and actual Proxmox device,
+mount, identity, and lifecycle acceptance remain separate.
 
-| Workstream | Owned files | Dependency | Acceptance evidence |
-| --- | --- | --- | --- |
-| Local adapter and API contracts | `src/voicechat/backends.py`, `src/voicechat/config.py`, `src/voicechat/server.py`; `tests/test_app.py`, `tests/test_app_safety.py`, `tests/test_stt.py` | Foundation and local LLM, STT, and TTS services | Current source and fixture validation; real backend requests and recovery |
-| Browser conversation and audio library | `src/voicechat/static/`, `src/voicechat/assets.py`; `tests/capture-regression.cjs` | Deployed app, trusted LAN HTTPS, Windows Firefox, microphone and output devices | Ten ordinary turns, technical and long turns, Stop, save/export, Trash and restore |
-| Deployment acceptance record | `PROJECT_STATE.md`, `docs/VALIDATION.md` | Existing guest, exact LLM endpoint/model and target browser access | Direct guest and browser evidence; pending gates remain explicit |
+M1 is open. The VM gate can cover configured local inference where available, CPU
+inference, automated browser flows with a simulated microphone, HTTPS, audio-library
+operations, diagnostic self-analysis, and lifecycle recovery. These do not replace
+physical Windows/Firefox/microphone/audio acceptance over the trusted LAN.
 
-This workspace has no deployed `/etc/voicechat/config.json`, installed Firefox or
-Chromium executable, or browser relay. Real service and browser acceptance cannot run
-here. Keep M1 open until the actual guest and Windows/Firefox gates pass.
-
+M2 remains unimplemented until source supports its continuous conversation state
+machine, incremental segmentation, bounded queues, and generation-wide cancellation.
+The GPU test matrix is required before GPU optimization claims; it does not make M2
+complete.
 
 ## Unresolved inputs
 
 - The real local LLM base URL, exact model ID, authentication method, structured-output
   ability and response speed have not been supplied. Configure these locally; no
   invented endpoint is embedded in the package.
-- The guest LAN address/DNS name and Windows trust policy need site-specific setup.
+- Physical Windows/Firefox trust, microphone and playback, audio quality, and actual
+  Proxmox behavior remain unverified target gates.
+- Physical Radeon GPU performance and GPU passthrough into an isolated VM remain
+  unverified. If requested GPU access is unavailable, GPU tests must fail explicitly;
+  CPU inference and hardware-independent tests can continue.
 - Human voice/style ratings and preferred assistant/reference voice are not recorded.
 - Cloning quality, CPU STT quality/latency, sustained browser playback, long idle tests,
   double-talk behavior and complete cancellation remain to be measured.
 
 ## Next implementation step
 
-Run the foundation acceptance pass on the existing guest, connect the actual LLM,
-and complete milestone M1: a real microphone-to-local-LLM-to-local-voice loop with
-visible timings and explicit Stop. Then implement M2 streaming segmentation and
-generation-wide interruption. Do not claim the product complete by only expanding
-documentation or adding more model download buttons.
+Use the [isolated VM workflow](docs/VM-TESTING.md), then complete feasible M0 and
+M1 gates with real local services, CPU inference, and browser automation. Do not
+claim Radeon performance, physical Windows/Firefox/audio acceptance, or actual
+Proxmox behavior from VM evidence. Continue M2 implementation independently.

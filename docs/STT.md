@@ -2,26 +2,25 @@
 
 The foundation can record a microphone utterance, transcribe it locally, and use
 that text for conversation. The optional installer here supplies a **CPU-only
-whisper.cpp service** so this path can be built from scratch without spending
-the Radeon budget on recognition. It does not implement continuous VAD,
-automatic end-of-turn detection, or continuous full-duplex conversation.
+whisper.cpp service** so this path can be built from scratch without spending the
+Radeon budget on recognition. It does not implement continuous VAD, automatic
+end-of-turn detection, or continuous full-duplex conversation.
 
 ## Install
 
-First install the VoiceChat foundation inside the Ubuntu 24.04 guest. The shared
-array must be mounted at `/opt/models`, and `voice` must belong to GID 1000.
-Then run as guest root:
+Install the VoiceChat foundation in the isolated Ubuntu 24.04 test VM first. Keep
+the host checkout separate from the VM checkout and `/opt/voicechat`. Create a
+VM-local `/opt/models` directory; this does not test the production models-array
+mount. On a production LXC, use the managed shared array and GID 1000. Run this
+command as guest root:
 
 ```bash
 python3 /opt/voicechat/current/scripts/prepare-stt.py --install-service
 ```
 
-From the Proxmox host, the equivalent is:
-
-```bash
-pct exec 581 -- python3 /opt/voicechat/current/scripts/prepare-stt.py --install-service
-```
-
+The same guest-side command applies to an approved production Ubuntu LXC after its
+managed render-device and GID 1000 model access are configured. No VM or production
+installation result is claimed here.
 The default is the English **base.en** model and four recognition threads. This
 is a practical initial profile, not a claim that it has the best accuracy. To
 audition the larger English model on the same CPU:
@@ -86,27 +85,31 @@ journalctl -u voicechat-stt.service -n 80 --no-pager
 cat /var/lib/voicechat/stt-ready.json
 ```
 
-The readiness report proves that the process answered health checks and decoded
-a small silent WAV through the expected protocol. It does not certify
-recognition quality. In the trusted LAN HTTPS browser, grant microphone
-permission and test your actual microphone, accent, names, technical terms,
-background noise and pauses. Silence can make speech recognizers invent words;
-the later conversation pipeline needs VAD and explicit empty/no-speech handling.
+The readiness report proves that the process answered health checks and decoded a
+small silent WAV through the expected protocol. It does not certify recognition
+quality. Automated browser checks in the VM can use a simulated microphone to test
+the recording and transcription path; they do not test physical audio hardware.
 
-Measure capture-end to transcript latency separately from LLM and TTS timing.
-Keep failed transcripts editable before sending during this first milestone.
-Compare base.en against small.en using the same recordings and measure both
-word accuracy and latency before promoting a default.
+For target acceptance, use Windows with Firefox, trust the LAN HTTPS certificate,
+and test the physical microphone. Check accent, names, technical terms, background
+noise, and pauses. A trusted secure context is required for microphone access.
+Silence can make speech recognizers invent words; the later conversation pipeline
+needs VAD and explicit empty/no-speech handling.
 
-The normal VoiceChat uninstall removes its owned STT unit along with the app
-services and preserves the model cache, configuration, reference audio and
-runtime build files. It never removes a shared array or unrelated recognizer.
+Measure capture-end to transcript latency separately from LLM and TTS timing. Keep
+failed transcripts editable before sending during this first milestone. Compare
+base.en against small.en using the same recordings and measure word accuracy and
+latency before promoting a default.
+
+The normal VoiceChat uninstall removes its owned STT unit with the app services and
+preserves the model cache, configuration, reference audio, and runtime build files.
+It never removes a shared array or unrelated recognizer.
 
 ## Evidence and limitations
 
-Reviewed **2026-12-09**. Source/API review and fixture tests were performed in
-the development workspace. A fresh CPU build, microphone run and accuracy test
-on the user's EPYC guest remain target-machine checks.
+Reviewed **2026-12-09**. Source/API review and fixture tests were performed in the
+development workspace. A fresh CPU build, VM browser check with simulated audio,
+physical Windows/Firefox microphone run, and accuracy test remain unverified.
 
 - [Pinned server implementation](https://github.com/ggml-org/whisper.cpp/blob/45acbbae461c975622bdb6093176b6ddabd1b9ff/examples/server/server.cpp)
 - [Pinned build configuration](https://github.com/ggml-org/whisper.cpp/blob/45acbbae461c975622bdb6093176b6ddabd1b9ff/CMakeLists.txt)

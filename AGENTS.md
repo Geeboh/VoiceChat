@@ -18,12 +18,13 @@ audio library. Conversation quality is the primary product, not a model leaderbo
 
 ## Working rules
 
-- Preserve existing user work and the working CT 581. A bootstrap invocation never
-  authorizes destruction of an existing container. The new-container command refuses it.
+- Perform all application builds, native runtime compilation, installation testing, integration testing and destructive lifecycle testing inside an isolated Ubuntu 24.04 test VM. Keep the source checkout separate from the installed test application. Use VM snapshots and restore them for repeatable clean states.
+- CT 581 is not an active deployment dependency and must never be recreated. Preserve user data and never destroy or rewrite an existing container as part of bootstrap.
 - Reuse the service account and its actual primary GID. Never assume `voice` is a
   newly creatable user-private group; the observed guest uses GID 22.
-- Keep Proxmox host actions separate from guest packages, services, and application code.
-  Use managed `devN` attachments, the verified GID1000 mapping, and the array bind mount.
+- Keep production Proxmox host actions separate from guest packages, services, and application code. Retain the unprivileged LXC path with managed `devN` GPU attachments, the verified GID1000 mapping, the array bind mount, and the existing service account.
+- Do not depend on an external LXC or production deployment for development and testing. Validate nested Proxmox behavior only in an isolated test environment where practical, and label simulated results.
+- Discover local virtualization, GPU, render-node, permission, and Vulkan capabilities before GPU work. Do not silently substitute software Vulkan or CPU inference for a requested GPU test. Never change parent GPU bindings or detach shared devices without explicit approval.
 - Keep the model/runtime/revision/backend/voice/delivery combination explicit. A model
   family name or OpenAI-compatible route does not imply capability compatibility.
 - The pinned Qwen CustomVoice model supports delivery instructions. The pinned Base
@@ -42,6 +43,8 @@ audio library. Conversation quality is the primary product, not a model leaderbo
   exact scope and preview; do not add an implicit `rm -rf` to solve a bootstrap failure.
 - Do not weaken authentication, HTTPS validation, filesystem containment, or host
   isolation to make a test pass. Do not make `/root` accessible to fix a working directory.
+- When GPU passthrough is unavailable in the test VM, continue CPU inference and hardware-independent tests. Keep physical Radeon performance and audio-quality acceptance as separate target-specific gates.
+- Maintain structured diagnostics with stage and generation correlation, completeness status, privacy boundaries, and explicit missing-evidence states.
 - Use meaningful contract/regression tests. A mock pass is not a GPU, microphone,
   latency, listening, or Proxmox acceptance result. Record unavailable gates as pending.
 - Keep `PROJECT_STATE.md`, requirement statuses, roadmap and change notes aligned with
@@ -57,5 +60,6 @@ python3 scripts/package.py --manifest
 python3 scripts/package.py --check-manifest
 ```
 
-These repository checks do not install anything on the host. Real install tests use a
-disposable Ubuntu guest and the target GPU acceptance procedure.
+Run these repository checks from the isolated Ubuntu 24.04 VM checkout. Keep
+physical Radeon, microphone/listening, and real Proxmox acceptance separate from
+VM or fixture results.

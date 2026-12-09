@@ -1,63 +1,67 @@
 # Installation and first use
 
-## Choose the correct entry point
+## Choose an installation route
 
 | Situation | Action |
 | --- | --- |
-| The working preflight CT581 already exists | Install the application inside that guest; initially reuse its working TTS server |
-| You want a new guest from scratch | Run the `proxmox` bootstrap on the host with a free CTID |
-| Ubuntu24.04 is already prepared elsewhere | Provide the shared storage/GID/render access, then run the guest installer |
-| You only want to work on the source | Clone the repository and run the package checks; do not run a root installer |
+| Development or install testing | Use an isolated Ubuntu 24.04 VM. Keep the host checkout, VM checkout, and installed app under `/opt/voicechat` separate. Snapshot the clean VM and restore it before each fresh-install run. |
+| Production on Proxmox | Use the separate Proxmox LXC provisioning path with an explicitly selected unused CTID. |
+| Existing production LXC | Preserve its configuration and data, then use the guest installer. |
+| Source-only work | Clone the repository outside the test VM. Do not run the root installer on the checkout. |
 
-The supplied scripts target the measured Ubuntu24.04/Proxmox/RADV environment. They
-do not install GPU drivers on the host or take exclusive ownership of the Radeon.
-Keep the existing Jellyfin and Agentic guest configurations unchanged.
+The VM is the development and install-test environment, not a production guest.
+The production LXC route remains supported. A successful VM check does not establish
+actual Proxmox provisioning, Radeon passthrough, or physical browser acceptance.
 
-## Existing CT 581
+### Install in the test VM
 
-Your working guest already has the useful prerequisites: nesting/keyctl, the managed
-render device, `voice`, `render`, shared GID1000 and `/opt/models`. Install the
-foundation from the Proxmox host:
+Create an isolated Ubuntu 24.04 VM with the [documented QEMU workflow](VM-TESTING.md).
+Keep the host checkout separate from a VM checkout such as `~/VoiceChat` and
+`/opt/voicechat`. Take a clean snapshot before installing. Restore it before each
+fresh install. The VM workflow records the current VM facts and GPU boundary.
+
+Run the bootstrap entry point inside the VM as root. Create a VM-local `/opt/models`
+directory first. Do not mount the host model directory into the test VM:
 
 ```bash
-pct exec 581 -- bash -s <<'GUEST'
-set -eu
-curl -fsSL https://raw.githubusercontent.com/Geeboh/VoiceChat/main/bootstrap.sh \
-  -o /tmp/voicechat-bootstrap.sh
-bash /tmp/voicechat-bootstrap.sh install --apt-proxy http://192.168.1.106:3142
-GUEST
+sudo install -d -o root -g root -m 0755 /opt/models
 ```
-
-For a frozen build, substitute a reviewed full commit for `main` in that URL and add
-`--ref <the-same-commit>` to the command. Do not rerun the old creator or destroy the
-guest to install this application.
-
-The application initially points TTS at `http://127.0.0.1:8080`, matching the working
-preflight server. If that server is running, the Voice Laboratory can use it directly.
-The new audio registry is `/opt/models/voice-chat/voicechat-assets`; the preflight
-`audio`, `exports`, model cache and reports are retained.
-
-## New guest from scratch
-
-On the Proxmox host:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Geeboh/VoiceChat/main/bootstrap.sh \
   -o /tmp/voicechat-bootstrap.sh
-bash /tmp/voicechat-bootstrap.sh proxmox --ctid 581 \
-  --apt-proxy http://192.168.1.106:3142
-bash /tmp/voicechat-bootstrap.sh proxmox --apply --ctid 581 \
-  --apt-proxy http://192.168.1.106:3142
+bash /tmp/voicechat-bootstrap.sh install
 ```
 
-Use a different free ID, for example `--ctid 582`, if keeping the working CT581 while
-validating a clean build. The script refuses any occupied cluster ID, remaining
-storage allocation or ambiguous runtime scaffold. It has no destroy/recreate mode.
+For a controlled test, fetch the script from a reviewed full commit and add
+`--ref <the-same-full-commit>`. `main` is a convenience channel, not a signed
+release. The resolved commit is recorded in installed release metadata. The
+commands describe the implemented installer; no successful app installation is claimed.
 
-The official Ubuntu24.04 amd64 template is resolved from the Proxmox catalogue and
+### Provision a production Proxmox LXC
+
+Run the preview and apply commands on the Proxmox host. Set `CTID` to an unused
+numeric ID before running either command:
+
+```bash
+read -r -p 'Unused CTID: ' CTID
+bash /tmp/voicechat-bootstrap.sh proxmox --ctid "$CTID"
+bash /tmp/voicechat-bootstrap.sh proxmox --ctid "$CTID" --apply
+```
+
+The creator refuses an occupied CTID and has no destroy/recreate mode. It provisions
+an unprivileged Ubuntu 24.04 LXC with nesting and keyctl, a managed render device, and
+the shared `/opt/models` mount with host GID 1000 mapped into the guest. It preserves
+existing host group mappings and unrelated containers. The guest installer reuses
+the existing `voice` service account and adds required supplementary access without
+renumbering groups or recursively changing shared model data. Use the managed
+systemd units for service supervision and the dedicated HTTPS proxy for LAN access.
+
+The official Ubuntu 24.04 amd64 template is resolved from the Proxmox catalogue and
 downloaded by `pveam`. The exact template is recorded. Default resource allocation is
-4 cores / 16,384 MiB / 48 GiB root disk / no swap, with DHCP on `vmbr0` and startup at
-host boot enabled for the new production-oriented guest.
+4 cores, 16,384 MiB RAM, a 48 GiB root disk, no swap, DHCP on `vmbr0`, and startup at
+host boot. These are implementation defaults, not evidence of a completed production
+provisioning run.
 
 The resulting important configuration is equivalent to:
 
@@ -72,19 +76,23 @@ lxc.idmap: g 1000 1000 1
 lxc.idmap: g 1001 101001 64535
 ```
 
-The device node is discovered from PCI `0000:83:00.0`; the render GID is read from the
-new guest. No assumption that the host's GID104 equals the guest's GID993 is made.
-The host's GID1000 grant is added only when not already covered. Existing duplicate
-subgid lines and other containers' mappings are not rewritten.
+The device node is discovered from PCI `0000:83:00.0`; the render GID is read from
+the new guest. The creator does not assume that host GID 104 equals guest GID 993.
+It adds the host GID 1000 grant only when needed and does not rewrite other
+containers' mappings.
 
-The creator scopes umask022 to Proxmox child commands, avoiding the mapped-root
-extraction failure seen previously. Private state stays private. It tests actual APT
-access with bounded retries before treating networking as ready.
+On failure, preserve the printed error and
+`/var/lib/voicechat-provision/<CTID>.json`. Retry the same pinned source revision and
+plan with `--apply --resume` only when the record supports it. Inspect ambiguous
+partial storage or configuration instead of cleaning it up automatically.
 
-On failure, preserve the printed error and `/var/lib/voicechat-provision/<CTID>.json`.
-Retry the **same pinned source revision and plan** with `--apply --resume` where the
-record supports it. Ambiguous partially created storage/configuration is deliberately
-left for inspection. Resume does not mean indiscriminate cleanup of LXC files.
+### Install into an existing production LXC
+
+Do not recreate or repurpose an existing production container to run install tests.
+Preserve its service account, model data, and other container configuration. Confirm
+`/opt/models`, render access, and GID 1000 before running the guest installer. If a
+TTS worker already owns port 8080, identify its actual supervisor before installing
+or stopping another worker.
 
 ## Configure the local LLM
 
@@ -188,7 +196,7 @@ use `--help` for the matching inputs.
 For the generated CA, pull **only the public certificate** on the Proxmox host:
 
 ```bash
-pct pull 581 /etc/voicechat-proxy/root-ca.crt /root/voicechat-root-ca.crt
+pct pull <CTID> /etc/voicechat-proxy/root-ca.crt /root/voicechat-root-ca.crt
 openssl x509 -in /root/voicechat-root-ca.crt -noout -fingerprint -sha256
 ```
 
@@ -221,15 +229,15 @@ stay on loopback.
 
 ## First acceptance pass
 
-1. Confirm `voicechatctl doctor` and the three configured local backends separately.
-2. Audition one sentence with a neutral direction, then a clearly different direction.
-3. Submit a typed conversational message; confirm only the answer is spoken and the
-   direction appears separately in diagnostics/UI.
-4. Record a short phrase, inspect its local transcription, edit if needed and submit.
-5. Press Stop during speech; confirm the speaker stops and stale audio does not resume.
-6. Save a short asset, export Opus/FLAC, then exercise Trash and Restore.
-7. Record actual Windows/Firefox behavior, listening quality and stage timings in the
-   acceptance record. A successful installer is not the final conversation quality gate.
+1. In the isolated VM, run automated checks with a simulated microphone where browser microphone input is needed. Record the exact VM snapshot and result.
+2. Confirm `voicechatctl doctor` and the three configured local backends separately.
+3. Audition one sentence with a neutral direction, then a clearly different direction.
+4. Submit a typed conversational message; confirm only the answer is spoken and the direction appears separately in diagnostics/UI.
+5. Record a short phrase, inspect its local transcription, edit if needed, and submit.
+6. Press Stop during speech; confirm the speaker stops and stale audio does not resume.
+7. Save a short asset, export Opus/FLAC, then exercise Trash and Restore.
+8. Separately record target acceptance on physical Windows/Firefox with a physical microphone over trusted LAN HTTPS. VM simulation does not pass this gate.
 
-Use `docs/ACCEPTANCE.md` for the full test matrix before enabling hands-free use or
-calling the product ready.
+Use `docs/ACCEPTANCE.md` for the full test matrix. Neither automated VM checks nor source tests establish production Proxmox provisioning or physical target acceptance.
+
+Calling the product ready requires the separate target acceptance gates.

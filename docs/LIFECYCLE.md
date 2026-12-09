@@ -1,10 +1,12 @@
 # Install, update, uninstall, and recovery
 
-The GitHub entry point is [`bootstrap.sh`](../bootstrap.sh). It installs the runnable
-VoiceChat application foundation into an **Ubuntu 24.04 guest**. Runtime/model
-preparation and LAN HTTPS setup are separate explicit steps. A successful
-application install does not mean an LLM, speech recognizer, synthesizer, or
-trusted browser microphone connection has been configured.
+The GitHub entry point is [`bootstrap.sh`](../bootstrap.sh). Use an isolated
+Ubuntu 24.04 VM for development and installation tests. Keep the source checkout
+separate from the installed application under `/opt/voicechat`, and restore a clean
+VM snapshot before repeating a fresh install. Production deployment on Proxmox LXC
+remains supported as a separate route. Runtime/model preparation and LAN HTTPS setup
+are explicit steps. A successful app install does not mean an LLM, recognizer,
+synthesizer, or trusted browser microphone connection is configured.
 
 ## Supported layout
 
@@ -34,43 +36,50 @@ The web service binds loopback at port 8765. The LAN interface is an explicitly
 configured HTTPS proxy. The native synthesizer remains on its configured local
 port (normally 8080); application updates do not rebuild or replace model files.
 
-## Install directly from GitHub
+## Install in the isolated VM
 
-Run these commands **inside the Ubuntu LXC**, as root, after the shared models
-directory has been mounted at `/opt/models`:
+Run these commands inside an isolated Ubuntu 24.04 test VM as root. Keep the host
+checkout separate from a VM checkout and `/opt/voicechat`. Prepare `/opt/models`,
+take a clean VM snapshot, then install. Restore the snapshot before each fresh-install
+test. Follow the [QEMU workflow](VM-TESTING.md).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Geeboh/VoiceChat/main/bootstrap.sh -o /tmp/voicechat-bootstrap.sh
 bash /tmp/voicechat-bootstrap.sh install --ref main
 ```
 
-For the specified apt-cacher-ng installation:
+`main` is resolved once through GitHub to a full commit SHA. The source archive then
+comes from that immutable SHA. For a reproducible run, replace `main` in both the
+bootstrap URL and `--ref` with the reviewed full commit SHA. The installer records
+the resolved revision in release metadata.
 
-```bash
-bash /tmp/voicechat-bootstrap.sh install --ref main --apt-proxy http://192.168.1.106:3142
-```
-
-An equivalent pipe invocation is supported when inspection is not needed:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/Geeboh/VoiceChat/main/bootstrap.sh | bash -s -- install --ref main
-```
-
-`main` is resolved once through GitHub to a full commit SHA; the source archive
-then comes from that immutable SHA. For a reproducible rollout, replace `main`
-in **both** the bootstrap URL and `--ref` with the reviewed full commit SHA.
-The resolved revision is printed and retained in the installed release metadata.
-
-The bootstrap download needs `curl`, `python3`, working DNS, and HTTPS access
-to GitHub's API/raw-content/archive hosts. Ubuntu's package stage installs
+The bootstrap download needs `curl`, `python3`, working DNS, and HTTPS access to
+GitHub's API, raw-content, and archive hosts. Ubuntu's package stage installs
 Python, curl, CA certificates, FFmpeg, and OpenSSL; it does not upgrade the OS.
-`--skip-packages` skips that stage for an already prepared or offline guest.
-It does not install missing prerequisites by some other route.
+`--skip-packages` skips that stage for a prepared or offline guest. It does not
+install missing prerequisites by another route.
 
-The installer rejects a Proxmox host and unsupported guests. The separate
-`bootstrap.sh proxmox` entry point invokes the host provisioning script, previews
-by default, and requires its explicit `--apply` option to create a container.
-Read the main README and provisioning documentation before using that command.
+## Provision a production Proxmox LXC
+
+The separate `bootstrap.sh proxmox` entry point runs on the Proxmox host. It previews
+by default and requires both an explicit `--ctid <CTID>` and `--apply` to create a
+container. Choose a free ID. The creator refuses occupied IDs and does not destroy or
+recreate existing containers.
+
+Provisioning owns the render-device attachment and guest GID mapping. It mounts the
+shared models at `/opt/models` with GID 1000 access. The guest installer reuses the
+existing `voice` account and preserves its UID, GID, home, and shell. It does not
+recursively change shared model data. Keep HTTPS on the dedicated managed proxy and
+service supervision on the managed systemd units. Existing unrelated services and
+containers stay outside this lifecycle manager. See [installation routes](INSTALL.md)
+for the complete production layout.
+
+Build the application and run lifecycle, integration, and automated browser checks in
+the isolated Ubuntu 24.04 VM. Use a simulated microphone for VM browser checks that
+need microphone input. These checks do not establish Windows/Firefox trust, physical
+microphone behavior, secure LAN access, or actual Proxmox provisioning.
+Evidence from simulated nested-Proxmox provisioning is not evidence from actual
+Proxmox. Record each as a separate target acceptance gate.
 
 ### What installation does
 
@@ -108,16 +117,8 @@ the maintainer or a defense against a compromised repository/commit. Do not
 describe this bootstrap as cryptographically authenticated beyond its actual
 HTTPS/commit/hash checks. Release signing is a later distribution hardening task.
 
-### Existing preflight container 581
-
-Keep the working CT and its model directory. Installing the new application in
-that guest reuses its service account and shared GID access. The application can
-point at the already running TTS endpoint during migration. Do not start a new
-managed TTS service on port 8080 until the actual existing socket owner has been
-identified and intentionally stopped through its own supervisor/terminal.
-
-The new app asset root is distinct from the previous CLI audio library. Neither
-the installer nor the archive browser treats old preflight files as disposable.
+The application asset root is distinct from any earlier audio library. Neither the
+installer nor the archive browser treats existing audio or model files as disposable.
 
 ## Update
 

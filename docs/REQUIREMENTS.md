@@ -1,9 +1,9 @@
 # Product requirements and traceability
 
 The intended product is a private, lifelike conversation system. The foundation is
-an implementation starting point. **F** below means a foundation path exists and
-still needs target-machine acceptance; **P** means planned; **E** means supported by
-the supplied preflight evidence. Milestones are defined in `ROADMAP.md`.
+an implementation starting point. **F** means a foundation path exists and still
+needs acceptance; **P** means planned; **E** means supported by supplied preflight
+evidence. Milestones are defined in `ROADMAP.md`.
 
 ## Conversation and voice
 
@@ -49,29 +49,30 @@ the supplied preflight evidence. Milestones are defined in `ROADMAP.md`.
 | A08 | Exports, live audio buffers, references, generated masters and model cache have distinct lifecycles | Design | M5: backup/retention rules tested for each category |
 | B01 | Audition arbitrary text and direction with captured exact settings | F/P | M1/M3: text/direction/voice are saved; seed, sampling and exact runtime/model provenance still need complete recipe capture |
 | B02 | Subjective quality ratings and blind comparisons accompany timing metrics | P | M3: ratings are required for quality claims, not inferred from file length/RMS |
-| B03 | Hardware/runtime optimizer tests a finite declared candidate set and can roll back | P | M6: one change at a time initially; no overclocking or forced unknown flags |
-| B04 | Tests distinguish cold, warm, idle, voice change, concurrency and cancellation behavior | E/P | M6: randomized repeated scenarios with enough samples for stated statistics |
+| B03 | Hardware/runtime optimizer tests a finite declared candidate set and can roll back | P | M6: one change at a time initially; no overclocking or forced unknown flags; first establish CPU/GPU × cold/warm/idle/voice-change/concurrency/cancellation baseline |
+| B04 | Tests distinguish cold, warm, idle, voice change, concurrency and cancellation behavior | E/P | M6: randomized repeated scenarios with enough samples for stated statistics; include CPU and requested-GPU profiles |
 | B05 | Multiple TTS/STT/LLM adapters are selectable only after a capability and license check | Design | M6: probe results, versions and limitations displayed before activation |
 
 ## Deployment, operation, privacy and quality
 
 | ID | Requirement | Initial state | Milestone / acceptance |
 | --- | --- | --- | --- |
-| D01 | GitHub-launchable install, update and uninstall; exact source commit recorded | F | M0: immutable archive/manifest verification, interrupted operation and idempotence |
-| D02 | Optional new Ubuntu24.04 CT581 with managed GPU attachment, nesting/keyctl and no host driver changes | F | M0: fresh disposable Proxmox guest test |
-| D03 | Preserve host-data GID1000 passthrough and models array bind with real service-user access tests | E/F | M0: read/write/traverse/create/rename/delete as voice |
-| D04 | Reuse existing voice group/user and preserve unrelated CTs, storage grants and ownership | F | M0: known GID22/GID1000 regression fixtures |
-| D05 | APT cache support, bounded network readiness/retry, private stage logs, resume after failure | F | M0: unavailable DHCP/proxy then successful retry without destruction |
-| D06 | Atomic app update, rollback, persistent config/state, owned service checks and port conflict refusal | F | M0: failed candidate and unrelated listener tests |
-| D07 | One supervised resident TTS worker with accessible working directory and silent warm-up | F | M1: restart, slow warm-up, occupied port and invalid model tests |
-| D08 | Explicit CPU/GPU budgeting, GPU-wide memory telemetry and coexistence with Jellyfin | E/design | M6: contention test; no claim of VRAM isolation or pinning |
+| D01 | GitHub-launchable install, update and uninstall; exact source commit recorded | F | M0: immutable archive/manifest verification, interrupted operation and idempotence in isolated Ubuntu 24.04 VM |
+| D02 | Production Proxmox LXC provisioning with managed GPU attachment, nesting/keyctl, and no host driver changes; no fixed container ID | F | M0: isolated simulation where practical, then actual Proxmox guest/device/mount/identity acceptance |
+| D03 | Preserve host-data GID1000 passthrough and models array bind with real service-user access tests | E/F | M0: read/write/traverse/create/rename/delete as voice; VM fixture tests do not establish production mount access |
+| D04 | Reuse existing voice group/user and preserve unrelated LXC guests, storage grants and ownership | F | M0: known GID22/GID1000 regression fixtures plus actual Proxmox evidence |
+| D05 | APT cache support, bounded network readiness/retry, private stage logs, resume after failure | F | M0: unavailable DHCP/proxy then successful retry without destruction in the isolated VM |
+| D06 | Atomic app update, rollback, persistent config/state, owned service checks and port conflict refusal | F | M0: failed candidate and unrelated listener tests in the isolated VM |
+| D07 | One supervised resident TTS worker with accessible working directory and silent warm-up | F | M1: real local inference where available; CPU inference is valid coverage, requested GPU mode must fail rather than fall back |
+| D08 | Explicit CPU/GPU budgeting, GPU-wide memory telemetry and coexistence with Jellyfin | E/design | M6: CPU/GPU matrix and contention evidence; no claim of VRAM isolation or pinning |
 | D09 | Models, application code, mutable state and audio use separate storage/backup policies | F/design | M5: restore drill including array data outside vzdump |
-| D10 | Uninstall preserves models, audio, config and certificate state; no implicit CT destruction | F | M0: byte-for-byte preservation fixtures and disposable-guest verification |
-| P01 | Local HTTPS, explicit authentication and exact-origin controls; internal model APIs stay loopback | F | M1: unauthorized API, wrong-origin, browser trust and microphone tests |
+| D10 | Uninstall preserves models, audio, config and certificate state; no implicit LXC destruction | F | M0: byte-for-byte preservation fixtures and disposable-VM verification |
+| D11 | All application builds, native compilation, installation, integration and destructive lifecycle tests run in an isolated Ubuntu 24.04 VM with separate source checkout and installed app; snapshots/restores provide clean states | F | M0: record VM identity, checkout/install separation, snapshot restore and results; VM evidence does not certify physical hardware or actual Proxmox |
+| P01 | Local HTTPS, explicit authentication and exact-origin controls; internal model APIs stay loopback | F | M1: automated VM HTTPS/browser test with simulated microphone, then separate Windows/Firefox trust and physical microphone/playback test |
 | P02 | Secrets never appear in URLs, browser source, normal logs or exported diagnostic bundles | F/design | M1/M5: token/key redaction and archive content inspection |
-| P03 | No automatic conversation recording/upload or sharing; user understands saved audio scope | F/design | M1/M5: visible recording state, save intent and deletion controls |
+| P03 | No automatic conversation recording/upload or sharing; user understands saved audio scope | F/design | M1/M5: automated browser coverage plus physical Windows acceptance for actual device behavior |
 | P04 | Model/reference licenses and permitted provenance are attached to exports and model entries | Design | M4/M6: code license does not override checkpoint license |
-| Q01 | Structured logs, correlation/generation IDs, stage timings, diagnostics enabled by default | F/P | M1/M2: one request trace through every stage without raw private content by default |
+| Q01 | Structured logs, correlation/generation IDs, stage timings, diagnostics enabled by default | F/P | M1/M2: request trace through every stage without raw private content by default; diagnostic self-analysis checks completeness and omissions |
 | Q02 | Support export has a completeness manifest and reports missing tests as missing | F/P | M5: incomplete preflight cannot pass as complete end-to-end evidence |
 | Q03 | Tests distinguish measured, inferred, implemented, planned and unverified claims | Design | Every milestone: evidence and documentation review |
 | Q04 | Keyboard navigation, readable focus/status, accessible playback controls and clear errors | F/P | M3: actual browser/accessibility review |

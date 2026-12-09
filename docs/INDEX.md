@@ -3,7 +3,8 @@
 | Document | Purpose |
 | --- | --- |
 | [Project state](../PROJECT_STATE.md) | Actual state, decisions, missing deployment inputs |
-| [Install](INSTALL.md) | Existing CT581, new guest, runtimes, LAN HTTPS and first use |
+| [Install](INSTALL.md) | Isolated Ubuntu 24.04 test VM, production Proxmox LXC, runtimes, LAN HTTPS, and first use |
+| [VM testing](VM-TESTING.md) | QEMU setup, snapshots, GPU limits, and VM evidence boundaries |
 | [Lifecycle](LIFECYCLE.md) | Install/update/rollback/uninstall implementation and scope |
 | [Requirements](REQUIREMENTS.md) | Product requirements with milestone ownership and acceptance |
 | [Architecture](ARCHITECTURE.md) | Services, contracts, data paths and cancellation design |

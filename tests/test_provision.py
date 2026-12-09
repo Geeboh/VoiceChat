@@ -16,13 +16,13 @@ SPEC.loader.exec_module(provision)
 
 class ProvisionTests(unittest.TestCase):
     def setUp(self):
-        self.plan = {"ctid": 581, "cores": 4, "memory_mib": 16384, "disk_gib": 48,
+        self.plan = {"ctid": 900, "cores": 4, "memory_mib": 16384, "disk_gib": 48,
                      "storage": "local-zfs", "bridge": "vmbr0", "models_host": "/array/models",
                      "source_revision": "a" * 40}
         self.state = {"schema_version": 1, "plan": self.plan, "identity": "b" * 32, "completed": ["template", "create"]}
-        self.text = "\n".join(("arch: amd64", "ostype: ubuntu", "unprivileged: 1", "hostname: voicechat-581",
+        self.text = "\n".join(("arch: amd64", "ostype: ubuntu", "unprivileged: 1", "hostname: voicechat-900",
             "cores: 4", "memory: 16384", "swap: 0", "onboot: 1", "features: keyctl=1,nesting=1",
-            "rootfs: local-zfs:subvol-581-disk-0,size=48G", "net0: name=eth0,bridge=vmbr0,hwaddr=BC:24:11:23:27:E5,ip=dhcp,type=veth",
+            "rootfs: local-zfs:subvol-900-disk-0,size=48G", "net0: name=eth0,bridge=vmbr0,hwaddr=BC:24:11:23:27:E5,ip=dhcp,type=veth",
             "description: VoiceChat bootstrap " + self.state["identity"]))
         self.render = Path("/dev/dri/renderD128")
 
@@ -37,7 +37,7 @@ class ProvisionTests(unittest.TestCase):
 
     def test_conflicting_config_never_adopted(self):
         bad = [self.text.replace("memory: 16384", "memory: 8192"), self.text.replace("unprivileged: 1", "unprivileged: 0"),
-               self.text.replace("disk-0,size=48G", "disk-0,size=96G"), self.text.replace("subvol-581", "subvol-580"),
+               self.text.replace("disk-0,size=48G", "disk-0,size=96G"), self.text.replace("subvol-900", "subvol-580"),
                self.text.replace("bridge=vmbr0", "bridge=vmbr1"), self.text + "\nmp0: /array/models-other,mp=/opt/models,acl=1,replicate=0",
                self.text + "\nmp0: /array/models,mp=/somewhere-else,acl=1,replicate=0", self.text + "\nmp1: /other,mp=/other",
                self.text + "\nlxc.mount.entry: /etc etc none bind 0 0", self.text + "\nhookscript: local:snippets/shell.sh",
@@ -84,9 +84,14 @@ class ProvisionTests(unittest.TestCase):
         self.assertTrue(provision.mapped_grant(text, 100000, 65536))
         self.assertFalse(provision.mapped_grant(text, 999, 2))
 
+    def test_ctid_must_be_explicit(self):
+        with self.assertRaises(SystemExit) as error:
+            provision.main([])
+        self.assertEqual(error.exception.code, 2)
+
     def test_pct_child_sets_scoped_public_umask(self):
         with patch.object(provision.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout="")) as run:
-            provision.command(["pct", "status", "581"])
+            provision.command(["pct", "status", "900"])
         child = run.call_args.kwargs["preexec_fn"]
         with patch.object(provision.os, "umask") as umask:
             child()

@@ -1,9 +1,9 @@
 # Validation record and its limits
 
-This is a runnable **bootstrap/application foundation**, with a documented route
-to the complete conversational product. Validation evidence is separated into
-source/fixture checks performed here, previously supplied hardware measurements,
-and deployment/listening/browser acceptance that still needs the actual system.
+This repository contains a runnable **bootstrap/application foundation**, with a
+documented route to the complete conversational product. Validation separates
+repository checks, isolated Ubuntu 24.04 VM acceptance, historical RX 5700 XT evidence,
+and production/physical target acceptance. None substitutes for another.
 
 ## Checks included in the repository
 
@@ -94,18 +94,37 @@ is recorded as a marker, not an independent attestation. The archive never embed
 an invented commit SHA or a self-referential checksum. A source package is not a
 signed release and contains no pretrained models.
 
-## Current workspace check
+## Current workspace and evidence status
 
 On 2026-12-09, `python3 scripts/package.py --manifest && python3 scripts/validate_package.py --run-tests` passed. The validator checked 34 Python files, 3 Bash scripts, 1 JavaScript file, 8 JSON files, 33 Markdown link sets, and 89 manifest files. All 127 tests passed.
 
-The validator reported `native_deployment_tested: false`, `gpu_tested_here: false`, and `browser_acceptance_tested: false`. This workspace has no deployed `/etc/voicechat/config.json`, installed Firefox or Chromium executable, or browser relay. Real LLM, STT, TTS, and Windows/Firefox acceptance remain pending.
+The workspace runs inside an LXC with QEMU 8.2.2, `qemu-img`, `cloud-localds`,
+`/dev/kvm`, and `/dev/dri/renderD128`. It has 16 effective CPUs and no observed
+cgroup memory/PID cap. The Navi 10 GPU is bound to `amdgpu` and accessible to root.
+The Ubuntu 24.04 cloud image SHA-256 matched `04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94`.
+The VM booted with 8 vCPUs and 16 GiB RAM. Cloud-init completed and the VM shut down
+cleanly. The `pristine-cloudinit` qcow2 snapshot exists. The guest has no `/dev/dri`.
 
-## Deployment checks still required
+No app, local LLM, Ollama, Whisper, TTS service, or `/etc/voicechat` configuration
+is installed in the VM. No VM install, GPU inference, runtime benchmark, M1 acceptance,
+or M2 implementation is established. Do not detach or rebind the host GPU.
+The RX 5700 XT Vulkan and timing measurements in [the verified baseline](VERIFIED-BASELINE.md) are historical owner-supplied evidence. They are preserved with their original scope and do not establish current workspace or test-VM results.
 
-Run the [acceptance gates](ACCEPTANCE.md) on the actual Ubuntu guest and Windows
-browser. At minimum: new guest creation, install/update/rollback/uninstall,
-account/GID mapping, model-store writes, native runtime build, real synthesis and
-recognition, port ownership, secure-context microphone capture, certificate trust,
-streamed browser playback, cancellation, and listening comparisons of the requested
-delivery styles. The earlier RX 5700 XT results are recorded separately in
-[the verified baseline](VERIFIED-BASELINE.md), with their scope and unknowns intact.
+## Acceptance still required
+
+Use the [acceptance gates](ACCEPTANCE.md) and record separate evidence for:
+
+- **Isolated Ubuntu 24.04 VM:** source/install separation, snapshot/restore, install,
+  update, rollback, uninstall, HTTPS, and integration/lifecycle checks.
+- **VM application integration:** real local inference where practical; CPU inference
+  and hardware-independent tests when GPU passthrough is unavailable; automated
+  browser with simulated microphone; audio-library save/export/Trash/restore; diagnostic
+  self-analysis and explicit missing-evidence reporting.
+- **GPU requests:** fail explicitly unless physical hardware acceleration is verified.
+  Never report CPU or software Vulkan fallback as GPU coverage.
+- **Physical target gates:** Windows/Firefox certificate trust, microphone, speaker,
+  actual audio/listening quality, and actual Proxmox guest/device/mount/identity
+  behavior. Simulated nested-Proxmox evidence remains labeled simulation.
+
+These VM checks are pending; documentation of the gates does not claim M0 or M1
+complete. M2 remains unimplemented until the source implements its planned behavior.
