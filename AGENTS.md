@@ -20,11 +20,16 @@ audio library. Conversation quality is the primary product, not a model leaderbo
 
 - Perform all application builds, native runtime compilation, installation testing, integration testing and destructive lifecycle testing inside an isolated Ubuntu 24.04 test VM. Keep the source checkout separate from the installed test application. Use VM snapshots and restore them for repeatable clean states.
 - CT 581 is not an active deployment dependency and must never be recreated. Preserve user data and never destroy or rewrite an existing container as part of bootstrap.
-- Reuse the service account and its actual primary GID. Never assume `voice` is a
-  newly creatable user-private group; the observed guest uses GID 22.
+- Reuse the target system's service account and actual primary GID. GID 22 was
+  observed in the original guest and is historical evidence, not a current VM fact.
+  Never assume `voice` is a newly creatable user-private group.
 - Keep production Proxmox host actions separate from guest packages, services, and application code. Retain the unprivileged LXC path with managed `devN` GPU attachments, the verified GID1000 mapping, the array bind mount, and the existing service account.
 - Do not depend on an external LXC or production deployment for development and testing. Validate nested Proxmox behavior only in an isolated test environment where practical, and label simulated results.
 - Discover local virtualization, GPU, render-node, permission, and Vulkan capabilities before GPU work. Do not silently substitute software Vulkan or CPU inference for a requested GPU test. Never change parent GPU bindings or detach shared devices without explicit approval.
+- Bare-metal PCIe/SR-IOV passthrough is distinct from `/dev/dri` sharing and Venus
+  paravirtualized Vulkan. VFIO requires host `vfio-pci` binding and explicit LXC device
+  access. Do not count Venus as bare-metal inference or change host binding/LXC access
+  without explicit approval.
 - Keep the model/runtime/revision/backend/voice/delivery combination explicit. A model
   family name or OpenAI-compatible route does not imply capability compatibility.
 - The pinned Qwen CustomVoice model supports delivery instructions. The pinned Base

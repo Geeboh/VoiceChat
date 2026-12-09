@@ -31,6 +31,8 @@ acceptance. CT 581 is not an active or required deployment.
   acceleration. Software Vulkan or CPU fallback is not GPU success.
 - For a GPU profile, prove the selected physical Radeon device, not llvmpipe or another
   software device. Record runtime/model identity, output validity, and failures.
+- Record PCIe/VFIO or SR-IOV passthrough separately from Venus paravirtualized Vulkan.
+  A Venus workload is not bare-metal passthrough evidence.
 - Test CPU and GPU profiles across cold, warm, idle, voice change, concurrency,
   cancellation, and mixed workloads before drawing optimizer conclusions.
 - Warm-up emits valid PCM silently; failure prevents a false ready state.

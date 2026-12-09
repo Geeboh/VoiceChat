@@ -26,11 +26,11 @@ GPU results. Physical Radeon performance and Windows/Firefox microphone, speaker
 listening acceptance remain separate target gates.
 
 The current workspace is itself an LXC. QEMU 8.2.2, `qemu-img`, `cloud-localds`,
-`/dev/kvm`, and `/dev/dri/renderD128` are present. An Ubuntu 24.04 VM booted with 8
-vCPUs and 16 GiB RAM. The guest has no `/dev/dri` device. A clean cloud-init snapshot
-exists. No local inference service or installed app is established. Historical RX
-5700 XT performance evidence is retained in `VERIFIED-BASELINE.md`; those measurements
-are not current VM results.
+`/dev/kvm`, and `/dev/dri/renderD128` are present. The Ubuntu 24.04 VM booted with 8
+vCPUs and 16 GiB RAM, but has no `/dev/dri` device. Ollama 0.40.21 with Qwen3:4b
+returned a direct CPU inference response; VoiceChat has not been installed or
+configured there. Host `vulkaninfo` is unavailable. Historical RX 5700 XT results
+remain in `VERIFIED-BASELINE.md` and are not current VM results.
 
 ```mermaid
 flowchart TD
@@ -73,6 +73,13 @@ render node for Vulkan. This path does not require `/dev/kfd`, privileged LXC, r
 device-major rules, or a ROCm installation. Another future backend may have different
 requirements, which must be separately justified and probed. This production path does
 not establish GPU passthrough to the isolated test VM.
+
+Bare-metal PCIe or SR-IOV passthrough to the test VM is separate from render-node
+sharing and Venus paravirtualized Vulkan. It requires host `vfio-pci` binding and
+explicit VFIO device access through the outer LXC. The observed Navi 10 remains bound
+to `amdgpu`; no VFIO path is established here. Do not change host binding or LXC device
+access without explicit approval. Venus results must be labeled paravirtualized and
+cannot satisfy bare-metal passthrough acceptance.
 
 ## Model adapter contract
 

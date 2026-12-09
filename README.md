@@ -66,9 +66,8 @@ See [lifecycle behavior and its trust boundary](docs/LIFECYCLE.md).
 ### Production Proxmox LXC
 
 Use this route only for production provisioning on the Proxmox host. The creator
-previews by default. Supply an unused CTID explicitly for both preview and apply:
-Set `CTID` to an unused numeric ID before running either command:
-
+previews by default. The installer script is downloaded in the earlier install
+section. Supply an unused numeric CTID explicitly for both preview and apply:
 ```bash
 read -r -p 'Unused CTID: ' CTID
 bash /tmp/voicechat-bootstrap.sh proxmox --ctid "$CTID"

@@ -11,9 +11,14 @@ Run these commands on the development host:
 ```bash
 set -euo pipefail
 VM_DIR="$HOME/.local/share/voicechat-test-vm"
-umask 077
-mkdir -p "$VM_DIR"
-ssh-keygen -q -t ed25519 -N '' -f "$VM_DIR/id_ed25519"
+if [[ -e "$VM_DIR/id_ed25519" || -e "$VM_DIR/id_ed25519.pub" ]]; then
+  [[ -s "$VM_DIR/id_ed25519" && -s "$VM_DIR/id_ed25519.pub" ]] || {
+    echo "Incomplete SSH key pair in $VM_DIR" >&2
+    exit 1
+  }
+else
+  ssh-keygen -q -t ed25519 -N '' -f "$VM_DIR/id_ed25519"
+fi
 CLOUD_IMAGE="$VM_DIR/ubuntu-24.04-server-cloudimg-amd64.img"
 CHECKSUMS="$VM_DIR/SHA256SUMS"
 curl -fsSLo "$CHECKSUMS" https://cloud-images.ubuntu.com/releases/noble/release/SHA256SUMS
@@ -50,6 +55,7 @@ packages:
   - pkg-config
   - python3-venv
   - python3-pip
+  - libnss3-tools
   - xz-utils
   - vulkan-tools
   - libvulkan-dev
@@ -62,7 +68,11 @@ EOF
 sed -i "s/INSTANCE_ID/$(date +%s)/" "$VM_DIR/meta-data"
 cloud-localds -f iso "$VM_DIR/seed.iso" "$VM_DIR/user-data" "$VM_DIR/meta-data"
 OVERLAY="$VM_DIR/test.qcow2"
-qemu-img create -f qcow2 -F qcow2 -b "$CLOUD_IMAGE" "$OVERLAY" 64G
+if [[ ! -e "$OVERLAY" ]]; then
+  qemu-img create -f qcow2 -F qcow2 -b "$CLOUD_IMAGE" "$OVERLAY" 64G
+else
+  qemu-img info "$OVERLAY"
+fi
 ```
 
 Start a private VM with 8 vCPUs, 16 GiB RAM, a 64 GiB overlay, and outbound QEMU user networking. SSH binds to host loopback only.
@@ -99,18 +109,44 @@ sudo install -d -o root -g root -m 0755 /opt/models
 
 ## Snapshot and restore
 
-Power off the VM before changing qcow2 snapshots. Create a clean base after cloud-init finishes:
+Power off the VM and confirm that QEMU has exited before changing qcow2 snapshots.
+Use the QEMU PID file created by the start command:
 
 ```bash
-ssh -i "$VM_DIR/id_ed25519" -o UserKnownHostsFile="$VM_DIR/known_hosts" \
-  -p 2222 ubuntu@127.0.0.1 'sudo poweroff'
-qemu-img snapshot -c pristine-cloudinit "$OVERLAY"
+if [[ -s "$VM_DIR/qemu.pid" ]]; then
+  QEMU_PID="$(<"$VM_DIR/qemu.pid")"
+  if kill -0 "$QEMU_PID" 2>/dev/null; then
+    ssh -i "$VM_DIR/id_ed25519" -o UserKnownHostsFile="$VM_DIR/known_hosts" \
+      -p 2222 ubuntu@127.0.0.1 'sudo poweroff'
+    for _ in {1..60}; do
+      kill -0 "$QEMU_PID" 2>/dev/null || break
+      sleep 1
+    done
+    if kill -0 "$QEMU_PID" 2>/dev/null; then
+      echo "QEMU is still running; do not edit the qcow2 image." >&2
+      exit 1
+    fi
+  fi
+fi
+```
+
+Create a clean base after cloud-init finishes. Keep an existing snapshot:
+
+```bash
+qemu-img snapshot -l "$OVERLAY"
+if qemu-img snapshot -l "$OVERLAY" | grep -Fq 'pristine-cloudinit'; then
+  echo "Keeping existing pristine-cloudinit snapshot"
+else
+  qemu-img snapshot -c pristine-cloudinit "$OVERLAY"
+fi
 qemu-img snapshot -l "$OVERLAY"
 ```
 
-Restore the base before each fresh-install run. Confirm the selected snapshot before booting:
+Restore the base before each fresh-install run. Confirm the selected snapshot before
+booting. Restore changes the VM disk state:
 
 ```bash
+qemu-img snapshot -l "$OVERLAY"
 qemu-img snapshot -a pristine-cloudinit "$OVERLAY"
 qemu-img snapshot -l "$OVERLAY"
 ```
@@ -124,7 +160,39 @@ Do not mount the development checkout over `/opt/voicechat`.
 
 Inspect the guest's PCI, DRM, and Vulkan devices before a GPU test. A listed Vulkan device is not proof of hardware acceleration. Run a real inference workload and record the device and output. Reject llvmpipe, software Vulkan, and CPU fallback as GPU evidence.
 
-The current nested VM has no `/dev/dri` device. Do not detach or rebind the host GPU to change that. GPU inference and Radeon benchmarks remain unavailable in this VM. Continue CPU and hardware-independent tests. A requested GPU run must report failure when no physical accelerator is available.
+Bare-metal PCIe or SR-IOV passthrough requires the host GPU bound to `vfio-pci` and
+explicit VFIO device access through the outer LXC. `/dev/dri` sharing is not PCIe
+passthrough. Venus is paravirtualized Vulkan and must be recorded separately. Do not
+change host bindings or LXC device access without explicit approval.
+
+The current nested VM has no `/dev/dri` device; the host Navi 10 remains bound to
+`amdgpu`, and no VFIO passthrough path is established. Do not detach or rebind the host
+GPU to change that. GPU inference and Radeon benchmarks remain unavailable in this VM.
+Continue CPU and hardware-independent tests. A requested GPU run must report failure
+when no physical accelerator is available.
+
+## Automated browser runner
+
+Install Playwright and Chromium inside the VM, outside the source checkout:
+
+```bash
+python3 -m venv "$HOME/.venvs/voicechat-playwright"
+"$HOME/.venvs/voicechat-playwright/bin/pip" install playwright
+"$HOME/.venvs/voicechat-playwright/bin/python" -m playwright install chromium
+```
+Use `certutil` from `libnss3-tools` to trust a test CA only in the temporary browser
+profile. Keep normal hostname and certificate validation enabled.
+
+Use simulated input only for repeatable VM coverage:
+
+```text
+--use-fake-device-for-media-stream --use-fake-ui-for-media-stream
+```
+
+Serve the app on a trusted HTTPS test origin. Use a VM-local test CA and normal
+certificate validation; do not ignore TLS errors or disable browser security.
+Fixture STT/TTS services can exercise UI flow, but do not count as real inference
+or physical microphone, speaker, or audio-quality evidence.
 
 ## Evidence boundaries
 
