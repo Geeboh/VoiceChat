@@ -64,15 +64,36 @@ def probe(path, max_seconds):
         result = json.loads(raw)
         streams = result["streams"]
         audio = [s for s in streams if s.get("codec_type") == "audio"]
-        duration = float(result.get("format", {}).get("duration", audio[0].get("duration", "nan")))
         if len(audio) != 1 or any(s.get("codec_type") != "audio" for s in streams):
             raise AssetError("Upload one audio track without video or embedded cover art")
+        duration_value = result.get("format", {}).get("duration")
+        if duration_value in (None, "N/A"):
+            duration_value = audio[0].get("duration")
+        if duration_value in (None, "N/A"):
+            packets = run_media(["ffprobe", "-v", "error", *MEDIA_INPUT_OPTIONS, "-select_streams", "a:0",
+                                 "-show_packets", "-show_entries", "packet=pts_time,duration_time",
+                                 "-of", "csv=p=0", str(path)], 30)
+            first = math.inf
+            last = -math.inf
+            for row in packets.splitlines():
+                timestamp, packet_duration = (float(value) for value in row.split(b",", 1))
+                if not math.isfinite(timestamp) or not math.isfinite(packet_duration) or packet_duration <= 0:
+                    raise ValueError("invalid packet timing")
+                first = min(first, timestamp)
+                last = max(last, timestamp + packet_duration)
+            duration = last - first
+            if not math.isfinite(duration):
+                raise ValueError("missing audio packet timing")
+        else:
+            duration = float(duration_value)
         if not 0 < duration <= max_seconds or int(audio[0]["channels"]) not in (1, 2):
             raise AssetError("Audio must be mono/stereo and within the configured duration limit")
         return {"codec": audio[0]["codec_name"], "sample_format": audio[0].get("sample_fmt", ""),
                 "bits_per_raw_sample": audio[0].get("bits_per_raw_sample", ""),
                 "sample_rate": int(audio[0]["sample_rate"]), "channels": int(audio[0]["channels"]),
                 "duration_seconds": duration}
+    except AssetError:
+        raise
     except (ValueError, TypeError, KeyError, IndexError) as exc:
         raise AssetError("Audio metadata is incomplete or unsupported") from exc
 
