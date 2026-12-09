@@ -14,6 +14,14 @@ executed in the source-authoring container. A later CI result is evidence for th
 automated checks only; actual tools, cloning/refinement, scenes, GPU/browser rendering
 and listening acceptance remain unimplemented or pending as their work plan states.
 
+The first extension CI run at commit `d521404182efc66459f59afb59bd3a85be6adc88`
+confirmed an Amazon VM and completed 144 tests with 9 FFmpeg-dependent skips
+(135 passed). The 99-contract/two-manual structural check and source ZIP build
+also passed: [recorded run](https://github.com/Geeboh/VoiceChat/actions/runs/48254775468).
+The workflow now explicitly installs FFmpeg inside the VM so those existing audio
+tests execute on subsequent runs. Use the exact published commit's CI result for
+its final counts; the earlier run does not certify a later revision.
+
 The earlier 127-test record below belongs to the original bootstrap. Do not count its
 historical authoring environment as satisfying the newer VM-only policy retroactively.
 
