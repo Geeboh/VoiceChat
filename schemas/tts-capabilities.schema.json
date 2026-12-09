@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Geeboh/VoiceChat/schemas/tts-capabilities.schema.json",
+  "title": "Planned adapter capability contract v1",
+  "description": "Specific runtime plus checkpoint capabilities; source catalog entries are descriptive and are not instances of this schema yet.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "adapter_id", "runtime_revision", "model_revision", "instruction_control", "cloning", "streaming_text_input", "streaming_audio_output", "audio", "max_concurrency", "evidence_level"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "adapter_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "runtime_revision": {"type": "string", "minLength": 1, "maxLength": 128},
+    "model_revision": {"type": "string", "minLength": 1, "maxLength": 128},
+    "instruction_control": {"enum": ["natural_language_best_effort", "structured_controls", "unsupported"]},
+    "cloning": {"type": "boolean"},
+    "voice_design": {"type": "boolean"},
+    "streaming_text_input": {"type": "boolean"},
+    "streaming_audio_output": {"type": "boolean"},
+    "cancellation": {"enum": ["acknowledged", "disconnect_only", "unsupported", "unverified"]},
+    "max_concurrency": {"type": "integer", "minimum": 1, "maximum": 64},
+    "preset_voices": {"type": "array", "maxItems": 1000, "items": {"type": "string", "maxLength": 128}},
+    "languages": {"type": "array", "maxItems": 300, "items": {"type": "string", "maxLength": 64}},
+    "audio": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["encoding", "sample_rate", "channels"],
+      "properties": {
+        "encoding": {"enum": ["pcm_s16le", "pcm_f32le", "wav", "opus", "flac"]},
+        "sample_rate": {"type": "integer", "minimum": 8000, "maximum": 192000},
+        "channels": {"type": "integer", "minimum": 1, "maximum": 8}
+      }
+    },
+    "evidence_level": {"enum": ["declared", "source_reviewed", "fixture_tested", "backend_tested", "listening_qualified"]},
+    "limitations": {"type": "array", "maxItems": 30, "items": {"type": "string", "maxLength": 500}}
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Geeboh/VoiceChat/schemas/diagnostic-event.schema.json",
+  "title": "Planned content-free diagnostic event v1",
+  "description": "Production orchestration event contract. Default events contain no raw prompt, transcript, reference audio or credentials.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "utc", "request_id", "stage", "status"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "utc": {"type": "string", "format": "date-time"},
+    "request_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "generation_id": {"type": "string", "maxLength": 128},
+    "session_id": {"type": "string", "maxLength": 128},
+    "stage": {"enum": ["capture", "turn_end", "stt", "llm", "segment", "tts", "transport", "playback", "cancel", "archive", "lifecycle"]},
+    "status": {"enum": ["started", "progress", "completed", "cancelled", "failed", "not_run"]},
+    "elapsed_ms": {"type": "number", "minimum": 0},
+    "duration_ms": {"type": "number", "minimum": 0},
+    "adapter_id": {"type": "string", "maxLength": 128},
+    "model_revision": {"type": "string", "maxLength": 128},
+    "error_class": {"type": "string", "maxLength": 128},
+    "metrics": {
+      "type": "object",
+      "maxProperties": 30,
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_]{0,63}$"},
+      "additionalProperties": {"type": ["number", "boolean", "null"]}
+    }
+  }
+}

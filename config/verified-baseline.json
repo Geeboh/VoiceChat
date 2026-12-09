@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "observed_utc": "2026-12-03",
+  "evidence": "User-supplied preflight results; raw audio and host logs deliberately not published.",
+  "evidence_archive_sha256": "20e370827ce9b5c273d5fd47b80a532d9837af910287c618782ac6654969c15e",
+  "hardware": {
+    "gpu": "AMD Radeon RX 5700 XT (RADV NAVI10)",
+    "vram_gib": 7.984,
+    "cpu": "AMD EPYC 7302 16-Core Processor",
+    "container_cores": 4,
+    "container_memory_mib": 16384
+  },
+  "runtime": {
+    "repository": "https://github.com/ServeurpersoCom/qwentts.cpp.git",
+    "commit": "2edb35f87b709a070b2d5379f77e5c52a1daa585",
+    "ggml_commit": "ef4555b7aede4467a5de803b103615e0a5f30dd8",
+    "cmake_options": [
+      "CMAKE_BUILD_TYPE=Release",
+      "GGML_VULKAN=ON"
+    ]
+  },
+  "models": {
+    "repository": "Serveurperso/Qwen3-TTS-GGUF",
+    "revision": "b7ee2e8c7459c3bea99da23e3d178125a7d1713c",
+    "files": [
+      {
+        "filename": "qwen-talker-1.7b-customvoice-Q8_0.gguf",
+        "bytes": 2042834304,
+        "sha256": "cab2cff67a0a557310febe558dc83076b28ed790e491867eb2751759f4cd89fa"
+      },
+      {
+        "filename": "qwen-tokenizer-12hz-Q8_0.gguf",
+        "bytes": 291150624,
+        "sha256": "1883beeed99348fc35e23dd225e9082f93f6f8c109330a33d935baa8acdbfd94"
+      }
+    ]
+  },
+  "trials": [
+    {
+      "label": "first_request",
+      "status": "completed",
+      "complete": true,
+      "time_to_first_pcm_ms": 7930.406,
+      "total_request_seconds": 9.564681,
+      "audio_seconds": 5.76,
+      "rtf": 1.660535,
+      "largest_inter_chunk_gap_ms": 326.527
+    },
+    {
+      "label": "warm_01",
+      "status": "completed",
+      "complete": true,
+      "time_to_first_pcm_ms": 54.849,
+      "total_request_seconds": 1.232761,
+      "audio_seconds": 5.76,
+      "rtf": 0.214021,
+      "largest_inter_chunk_gap_ms": 133.573
+    },
+    {
+      "label": "first_request",
+      "status": "completed",
+      "complete": true,
+      "time_to_first_pcm_ms": 4333.026,
+      "total_request_seconds": 5.518054,
+      "audio_seconds": 5.76,
+      "rtf": 0.957996,
+      "largest_inter_chunk_gap_ms": 131.249
+    },
+    {
+      "label": "warm_01",
+      "status": "completed",
+      "complete": true,
+      "time_to_first_pcm_ms": 54.237,
+      "total_request_seconds": 1.228105,
+      "audio_seconds": 5.76,
+      "rtf": 0.213213,
+      "largest_inter_chunk_gap_ms": 130.845
+    },
+    {
+      "label": "warm_02",
+      "status": "completed",
+      "complete": true,
+      "time_to_first_pcm_ms": 54.187,
+      "total_request_seconds": 1.229647,
+      "audio_seconds": 5.76,
+      "rtf": 0.21348,
+      "largest_inter_chunk_gap_ms": 131.066
+    },
+    {
+      "label": "style_amused",
+      "status": "completed",
+      "complete": true,
+      "time_to_first_pcm_ms": 56.534,
+      "total_request_seconds": 1.056664,
+      "audio_seconds": 4.88,
+      "rtf": 0.21653,
+      "largest_inter_chunk_gap_ms": 133.623
+    },
+    {
+      "label": "style_firm",
+      "status": "completed",
+      "complete": true,
+      "time_to_first_pcm_ms": 57.03,
+      "total_request_seconds": 0.950631,
+      "audio_seconds": 4.4,
+      "rtf": 0.216052,
+      "largest_inter_chunk_gap_ms": 131.08
+    },
+    {
+      "label": "style_subdued",
+      "status": "completed",
+      "complete": true,
+      "time_to_first_pcm_ms": 56.3,
+      "total_request_seconds": 1.445925,
+      "audio_seconds": 6.8,
+      "rtf": 0.212636,
+      "largest_inter_chunk_gap_ms": 130.842
+    },
+    {
+      "label": "long_reply",
+      "status": "completed",
+      "complete": true,
+      "time_to_first_pcm_ms": 200.422,
+      "total_request_seconds": 8.603944,
+      "audio_seconds": 40.8,
+      "rtf": 0.210881,
+      "largest_inter_chunk_gap_ms": 132.718
+    },
+    {
+      "label": "first_request",
+      "status": "completed",
+      "complete": true,
+      "time_to_first_pcm_ms": 3763.623,
+      "total_request_seconds": 4.949008,
+      "audio_seconds": 5.76,
+      "rtf": 0.859203,
+      "largest_inter_chunk_gap_ms": 131.068
+    },
+    {
+      "label": "warm_01",
+      "status": "completed",
+      "complete": true,
+      "time_to_first_pcm_ms": 55.506,
+      "total_request_seconds": 1.232749,
+      "audio_seconds": 5.76,
+      "rtf": 0.214019,
+      "largest_inter_chunk_gap_ms": 131.634
+    },
+    {
+      "label": "cancel_request",
+      "status": "client_disconnected",
+      "complete": false,
+      "time_to_first_pcm_ms": 137.959,
+      "total_request_seconds": 1.161497,
+      "audio_seconds": 4.48,
+      "rtf": null,
+      "largest_inter_chunk_gap_ms": 131.755
+    },
+    {
+      "label": "after_disconnect",
+      "status": "completed",
+      "complete": true,
+      "time_to_first_pcm_ms": 241.02,
+      "total_request_seconds": 1.007004,
+      "audio_seconds": 3.76,
+      "rtf": 0.26782,
+      "largest_inter_chunk_gap_ms": 131.297
+    }
+  ],
+  "limitations": [
+    "No browser audible-onset measurement.",
+    "No human listening scores provided.",
+    "No STT/LLM end-to-end benchmark.",
+    "Cancellation proves client disconnect recovery, not measured compute-stop latency.",
+    "Memory-priority and graphics-queue A/B not completed; prior launches collided on port 8080."
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "purpose": "Small repeatable listening set, not a delivery-style vocabulary limit.",
+  "default_seed": 42,
+  "default_temperature": 0.8,
+  "human_ratings_required": ["naturalness", "direction_following", "speaker_identity", "word_accuracy", "conversation_suitability"],
+  "cases": [
+    {"id": "natural", "text": "I wasn't expecting that. Come in, take a seat, and tell me what happened.", "delivery": "Relaxed, warm conversation with natural phrasing and restrained expression."},
+    {"id": "amused", "text": "I wasn't expecting that. Come in, take a seat, and tell me what happened.", "delivery": "Lightly amused, with a brief genuine chuckle, then clear conversational words. Avoid exaggerated laughing."},
+    {"id": "assured", "text": "I wasn't expecting that. Come in, take a seat, and tell me what happened.", "delivery": "Firm and assured, with decisive endings and measured emphasis. Do not shout."},
+    {"id": "subdued", "text": "I wasn't expecting that. Come in, take a seat, and tell me what happened.", "delivery": "Subdued and tender, slower than usual, with restrained emotion and clear words."},
+    {"id": "intimate", "text": "I wasn't expecting that. Come in, take a seat, and tell me what happened.", "delivery": "Warm, intimate and unhurried, softly spoken with a close conversational cadence. Preserve the same speaker identity."},
+    {"id": "focus", "text": "Let your attention settle. Take your time, and focus on one thing at a time.", "delivery": "Even and calm, with gentle downward intonation and deliberate pauses. Avoid sudden volume changes."},
+    {"id": "serious", "text": "We need to check the result carefully before we decide what to do next.", "delivery": "Serious, clear and measured, with a small pause around the important point. Keep the delivery natural."},
+    {"id": "brash", "text": "All right. We have a plan, and we can get started right now.", "delivery": "Confident and lively, a little rough-edged, with quick emphatic starts and clean endings. Keep it intelligible."},
+    {"id": "transition", "text": "That surprised me. Still, I think we can make this work together.", "delivery": "Begin with a brief surprised lift, then soften into calm, reassuring confidence. Make the transition gradual."},
+    {"id": "technical", "text": "The appointment is at three thirty on Thursday. The total is one hundred and twenty dollars, and the version number is two point four.", "delivery": "Clear conversational explanation. Articulate the numbers accurately without sounding like a list."}
+  ]
+}

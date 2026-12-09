@@ -1,0 +1,35 @@
+# Managed by Geeboh/VoiceChat
+[Unit]
+Description=VoiceChat pinned Qwen TTS runtime
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/opt/models
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=voice
+WorkingDirectory=/var/lib/voicechat
+RuntimeDirectory=voicechat-tts
+RuntimeDirectoryMode=0700
+Environment=XDG_CACHE_HOME=/var/lib/voicechat/cache
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStartPre=/usr/bin/python3 /opt/voicechat/current/scripts/tts-launch.py --preflight
+ExecStart=/usr/bin/python3 /opt/voicechat/current/scripts/tts-launch.py
+ExecStartPost=/usr/bin/python3 /opt/voicechat/current/scripts/warm-tts.py
+ExecStopPost=/usr/bin/rm -f /var/lib/voicechat/tts-ready.json
+TimeoutStartSec=600
+TimeoutStopSec=30
+KillMode=control-group
+Restart=on-failure
+RestartSec=5
+UMask=0027
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/voicechat /run/voicechat-tts
+
+[Install]
+WantedBy=multi-user.target

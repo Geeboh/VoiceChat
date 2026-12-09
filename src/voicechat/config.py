@@ -1,0 +1,98 @@
+"""Configuration is administrator-owned; credentials are never sent to the UI."""
+from __future__ import annotations
+
+import copy
+import ipaddress
+import json
+from pathlib import Path
+from urllib.parse import urlsplit
+
+
+DEFAULTS = {
+    "listen_host": "127.0.0.1", "listen_port": 8765, "access_token": "",
+    "allowed_origins": [], "state_dir": "/var/lib/voicechat",
+    "audio_dir": "/opt/models/voice-chat/voicechat-assets",
+    "max_upload_bytes": 32 * 1024 * 1024, "max_audio_seconds": 600,
+    "llm": {"base_url": "", "model": "", "api_key_env": "", "timeout_seconds": 120,
+            "json_response_format": False, "max_tokens": 1024},
+    "tts": {"base_url": "http://127.0.0.1:8080", "voice": "ryan", "language": "English",
+            "sample_rate": 24000, "timeout_seconds": 120, "max_new_tokens": 2048,
+            "supports_instructions": True},
+    "stt": {"base_url": "", "language": "en", "timeout_seconds": 120},
+}
+
+
+def validate_url(value: str) -> None:
+    if not value:
+        return
+    p = urlsplit(value)
+    if p.scheme not in {"http", "https"} or not p.hostname or p.username or p.password:
+        raise ValueError("Backend URLs must be HTTP(S), with no embedded credentials")
+    if p.query or p.fragment or any(c in value for c in "\r\n\x00"):
+        raise ValueError("Backend base URLs cannot contain query strings, fragments or controls")
+    _ = p.port  # Validate the numeric port.
+
+
+def load(path: str | Path | None = None, *, require_token: bool = True) -> dict:
+    config = copy.deepcopy(DEFAULTS)
+    if path:
+        incoming = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not isinstance(incoming, dict):
+            raise ValueError("Configuration must be a JSON object")
+        unknown = set(incoming) - set(DEFAULTS)
+        if unknown:
+            raise ValueError("Unknown configuration keys: " + ", ".join(sorted(unknown)))
+        for key, value in incoming.items():
+            if key in {"llm", "tts", "stt"}:
+                if not isinstance(value, dict) or set(value) - set(DEFAULTS[key]):
+                    raise ValueError(f"Unknown or invalid {key} configuration")
+                config[key].update(value)
+            else:
+                config[key] = value
+    # The foundation is deliberately a loopback application, served through a LAN TLS proxy.
+    try:
+        is_loopback = ipaddress.ip_address(config["listen_host"]).is_loopback
+    except ValueError:
+        is_loopback = False
+    if not is_loopback:
+        raise ValueError("listen_host must be a loopback address; use the documented LAN HTTPS proxy")
+    if not isinstance(config["listen_port"], int) or not 1024 <= config["listen_port"] <= 65535:
+        raise ValueError("listen_port must be in 1024..65535")
+    if not isinstance(config["access_token"], str) or (require_token and len(config["access_token"]) < 32):
+        raise ValueError("Set a random access_token containing at least 32 characters")
+    origins = config["allowed_origins"]
+    if not isinstance(origins, list) or any(not isinstance(o, str) for o in origins):
+        raise ValueError("allowed_origins must be a list of exact HTTPS origins")
+    for origin in origins:
+        p = urlsplit(origin)
+        if (p.scheme != "https" or not p.hostname or p.username or p.password or p.path or p.query or p.fragment
+                or any(c in origin for c in "\r\n\x00")):
+            raise ValueError("allowed_origins entries must be exact HTTPS origins without a trailing slash")
+        _ = p.port
+    for key in ("state_dir", "audio_dir"):
+        if not isinstance(config[key], str) or not Path(config[key]).is_absolute() or Path(config[key]) == Path("/"):
+            raise ValueError(f"{key} must be an absolute dedicated directory")
+    for key, low, high in (("max_upload_bytes", 1024, 128 * 1024 * 1024), ("max_audio_seconds", 1, 1800)):
+        if type(config[key]) is not int or not low <= config[key] <= high:
+            raise ValueError(f"{key} is outside the supported bounds")
+    for name in ("llm", "tts", "stt"):
+        block = config[name]
+        if not isinstance(block["base_url"], str):
+            raise ValueError(f"{name}.base_url must be a string")
+        validate_url(block["base_url"])
+        if type(block["timeout_seconds"]) is not int or not 5 <= block["timeout_seconds"] <= 600:
+            raise ValueError(f"{name}.timeout_seconds must be in 5..600")
+    if config["tts"]["sample_rate"] != 24000:
+        raise ValueError("This qwentts adapter requires 24000 Hz mono PCM")
+    if type(config["tts"]["supports_instructions"]) is not bool:
+        raise ValueError("tts.supports_instructions must be boolean")
+    if type(config["llm"]["json_response_format"]) is not bool:
+        raise ValueError("llm.json_response_format must be boolean")
+    for block, key in (("llm", "model"), ("llm", "api_key_env"), ("tts", "voice"),
+                       ("tts", "language"), ("stt", "language")):
+        if not isinstance(config[block][key], str) or len(config[block][key]) > 256:
+            raise ValueError(f"Invalid {block}.{key}")
+    for block, key in (("llm", "max_tokens"), ("tts", "max_new_tokens")):
+        if type(config[block][key]) is not int or not 32 <= config[block][key] <= 8192:
+            raise ValueError(f"{block}.{key} must be in 32..8192")
+    return config

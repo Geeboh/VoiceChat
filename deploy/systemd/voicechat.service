@@ -1,0 +1,36 @@
+# Managed by Geeboh/VoiceChat
+[Unit]
+Description=VoiceChat local web application
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=voice
+WorkingDirectory=/var/lib/voicechat
+Environment=PYTHONPATH=/opt/voicechat/current/src
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-/etc/voicechat/secrets.env
+ExecStart=/usr/bin/python3 -m voicechat --config /etc/voicechat/config.json
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+UMask=0007
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/voicechat /opt/models/voice-chat/voicechat-assets
+
+[Install]
+WantedBy=multi-user.target

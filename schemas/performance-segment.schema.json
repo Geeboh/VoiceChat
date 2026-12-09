@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Geeboh/VoiceChat/schemas/performance-segment.schema.json",
+  "title": "Planned VoiceChat performance segment v1",
+  "description": "M2 protocol target. The application assigns generation and segment IDs. The foundation currently uses only spoken_text and delivery strings.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "generation_id", "segment_id", "spoken_text", "delivery"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "generation_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_-]+$"},
+    "segment_id": {"type": "integer", "minimum": 0, "maximum": 1000000},
+    "spoken_text": {"type": "string", "minLength": 1, "maxLength": 2000},
+    "delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instruction"],
+      "properties": {
+        "instruction": {"type": "string", "maxLength": 800},
+        "intensity": {"type": "number", "minimum": 0, "maximum": 1},
+        "pace_hint": {"type": "string", "maxLength": 80},
+        "pause_after_ms": {"type": "integer", "minimum": 0, "maximum": 3000}
+      }
+    }
+  }
+}

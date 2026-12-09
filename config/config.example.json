@@ -1,0 +1,32 @@
+{
+  "listen_host": "127.0.0.1",
+  "listen_port": 8765,
+  "access_token": "",
+  "allowed_origins": [],
+  "state_dir": "/var/lib/voicechat",
+  "audio_dir": "/opt/models/voice-chat/voicechat-assets",
+  "max_upload_bytes": 33554432,
+  "max_audio_seconds": 600,
+  "llm": {
+    "base_url": "",
+    "model": "",
+    "api_key_env": "",
+    "timeout_seconds": 120,
+    "json_response_format": false,
+    "max_tokens": 1024
+  },
+  "tts": {
+    "base_url": "http://127.0.0.1:8080",
+    "voice": "ryan",
+    "language": "English",
+    "sample_rate": 24000,
+    "timeout_seconds": 120,
+    "max_new_tokens": 2048,
+    "supports_instructions": true
+  },
+  "stt": {
+    "base_url": "",
+    "language": "en",
+    "timeout_seconds": 120
+  }
+}

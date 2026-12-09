@@ -1,0 +1,302 @@
+{
+  "schema_version": 1,
+  "reviewed_on": "2026-12-09",
+  "purpose": "Human-reviewed capability catalog; not an automatic download or execution manifest.",
+  "policy": {
+    "unknown_is_not_supported": true,
+    "candidate_models_auto_download": false,
+    "capabilities_are_model_and_runtime_specific": true,
+    "hardware_promotion_requires_measured_audio_and_performance": true,
+    "licenses_are_recorded_separately_for_code_weights_and_voice_assets": true
+  },
+  "runtimes": [
+    {
+      "id": "qwentts-cpp-pinned",
+      "repository": "https://github.com/ServeurpersoCom/qwentts.cpp",
+      "revision": "2edb35f87b709a070b2d5379f77e5c52a1daa585",
+      "ggml_repository": "https://github.com/ServeurpersoCom/ggml",
+      "ggml_revision": "ef4555b7aede4467a5de803b103615e0a5f30dd8",
+      "license": "MIT",
+      "qualification": "user_observed_rx5700xt_vulkan_tts_baseline",
+      "speech_endpoint": "/v1/audio/speech",
+      "request_mapping": {
+        "spoken_text": "input",
+        "delivery_instruction": "instructions",
+        "voice_id": "voice",
+        "language": "language",
+        "streaming": "response_format=pcm"
+      },
+      "pcm": {
+        "encoding": "s16le",
+        "rate": 24000,
+        "channels": 1
+      },
+      "native_speed_control": false,
+      "clone_registry_persistent": false,
+      "client_disconnect_abort": "implemented_and_observed_once; compute_stop_latency_unmeasured",
+      "sources": [
+        "https://github.com/ServeurpersoCom/qwentts.cpp/blob/2edb35f87b709a070b2d5379f77e5c52a1daa585/README.md",
+        "https://github.com/ServeurpersoCom/qwentts.cpp/blob/2edb35f87b709a070b2d5379f77e5c52a1daa585/src/tts-server.h",
+        "https://github.com/ServeurpersoCom/qwentts.cpp/blob/2edb35f87b709a070b2d5379f77e5c52a1daa585/src/qwen.cpp"
+      ]
+    },
+    {
+      "id": "llama-cpp-candidate",
+      "repository": "https://github.com/ggml-org/llama.cpp",
+      "reviewed_revision": "4a31d3ebe52d0c407e039e34224ac7d5c9cead70",
+      "license": "MIT",
+      "qualification": "source_review_only",
+      "speech_endpoint": "/v1/audio/speech",
+      "speech_instructions_field": "ignored_at_reviewed_revision",
+      "pcm": {
+        "encoding": "s16le",
+        "rate": "model_specific",
+        "channels": "model_specific"
+      },
+      "streaming_request": {
+        "response_format": "pcm",
+        "stream_format": "audio"
+      },
+      "native_tts_pcm_difference": "/tts pcm is float32; /tts pcm16 is signed PCM16",
+      "sources": [
+        "https://github.com/ggml-org/llama.cpp/blob/4a31d3ebe52d0c407e039e34224ac7d5c9cead70/docs/multimodal/tts.md",
+        "https://github.com/ggml-org/llama.cpp/blob/4a31d3ebe52d0c407e039e34224ac7d5c9cead70/tools/server/README.md"
+      ]
+    },
+    {
+      "id": "ik-llama-cpp-llm-candidate",
+      "repository": "https://github.com/ikawrakow/ik_llama.cpp",
+      "reviewed_revision": "acb18b1da8df7cbaf76203da4d7a28c0574883e7",
+      "license": "MIT",
+      "qualification": "source_review_only_cpu_conversational_llm_candidate",
+      "upstream_supported_performant_backends": [
+        "CPU AVX2+",
+        "CPU ARM_NEON+",
+        "CUDA"
+      ],
+      "rx5700xt_tts_recommended": false,
+      "sources": [
+        "https://github.com/ikawrakow/ik_llama.cpp/blob/acb18b1da8df7cbaf76203da4d7a28c0574883e7/README.md"
+      ]
+    }
+  ],
+  "models": [
+    {
+      "id": "qwen3-tts-1.7b-customvoice-q8",
+      "status": "baseline",
+      "runtime_id": "qwentts-cpp-pinned",
+      "weight_license": "Apache-2.0",
+      "model_repository": "Serveurperso/Qwen3-TTS-GGUF",
+      "model_revision": "b7ee2e8c7459c3bea99da23e3d178125a7d1713c",
+      "artifacts": [
+        {
+          "role": "talker",
+          "filename": "qwen-talker-1.7b-customvoice-Q8_0.gguf",
+          "size_bytes": 2042834304,
+          "sha256": "cab2cff67a0a557310febe558dc83076b28ed790e491867eb2751759f4cd89fa"
+        },
+        {
+          "role": "codec",
+          "filename": "qwen-tokenizer-12hz-Q8_0.gguf",
+          "size_bytes": 291150624,
+          "sha256": "1883beeed99348fc35e23dd225e9082f93f6f8c109330a33d935baa8acdbfd94"
+        }
+      ],
+      "hash_provenance": "Supplied preflight verified manifest; this audit did not redownload weights.",
+      "capabilities": {
+        "named_voices": true,
+        "natural_language_delivery": true,
+        "zero_shot_clone": false,
+        "voice_design": false,
+        "audio_streaming": true,
+        "incremental_text_input_in_one_http_request": false,
+        "exact_pitch_timing_or_emotion_guarantee": false
+      },
+      "default_voice": "ryan",
+      "voices": [
+        "serena",
+        "vivian",
+        "uncle_fu",
+        "ryan",
+        "aiden",
+        "ono_anna",
+        "sohee",
+        "eric",
+        "dylan"
+      ],
+      "target_hardware_evidence": "TTS generation and one cancellation observed; subjective quality and complete browser conversation not yet accepted.",
+      "sources": [
+        "https://github.com/QwenLM/Qwen3-TTS/blob/022e286b98fbec7e1e916cb940cdf532cd9f488e/README.md",
+        "https://github.com/ServeurpersoCom/qwentts.cpp/blob/2edb35f87b709a070b2d5379f77e5c52a1daa585/README.md"
+      ]
+    },
+    {
+      "id": "qwen3-tts-base",
+      "status": "candidate_cloning",
+      "runtime_id": "qwentts-cpp-pinned",
+      "weight_license": "Apache-2.0",
+      "parameter_sizes": [
+        "0.6B",
+        "1.7B"
+      ],
+      "artifacts": [],
+      "capabilities": {
+        "zero_shot_clone": true,
+        "natural_language_delivery": false,
+        "audio_streaming": true
+      },
+      "caveat": "Pinned runtime rejects nonempty instructions for Base. Do not promise expressive control parity with CustomVoice. Exact artifacts and target-machine fidelity/latency remain to qualify.",
+      "sources": [
+        "https://github.com/ServeurpersoCom/qwentts.cpp/blob/2edb35f87b709a070b2d5379f77e5c52a1daa585/src/qwen.cpp"
+      ]
+    },
+    {
+      "id": "qwen3-tts-1.7b-voicedesign",
+      "status": "candidate_studio",
+      "runtime_id": "qwentts-cpp-pinned",
+      "weight_license": "Apache-2.0",
+      "capabilities": {
+        "voice_design": true,
+        "natural_language_delivery": true,
+        "zero_shot_clone": false,
+        "audio_streaming": true
+      },
+      "caveat": "Description is required. Consistent identity across segments and designed-voice-to-Base workflow need listening tests.",
+      "sources": [
+        "https://github.com/QwenLM/Qwen3-TTS/blob/022e286b98fbec7e1e916cb940cdf532cd9f488e/README.md"
+      ]
+    },
+    {
+      "id": "pocket-tts",
+      "status": "candidate_cpu_fallback",
+      "code_license": "MIT",
+      "weight_license": "CC-BY-4.0 as reviewed; pin the selected checkpoint and retain its terms",
+      "voice_asset_license": "per_asset",
+      "source_revision_reviewed": "e6d97d446bb145d0f188088e8f589753354ffe09",
+      "capabilities": {
+        "zero_shot_clone": true,
+        "audio_streaming": true,
+        "natural_language_delivery": "not_qualified"
+      },
+      "caveat": "Several language/checkpoint variants exist. CPU speed claims from other hardware are not EPYC measurements. Clone-enabled and no-cloning weight releases differ.",
+      "sources": [
+        "https://github.com/kyutai-labs/pocket-tts/blob/e6d97d446bb145d0f188088e8f589753354ffe09/README.md",
+        "https://huggingface.co/kyutai/pocket-tts/blob/main/README.md"
+      ],
+      "unpinned_metadata_notice": "These main links were reviewed on 2026-12-09; pin selected checkpoint revisions and license notices before installation."
+    },
+    {
+      "id": "kokoro-82m",
+      "status": "candidate_lightweight_comparison",
+      "weight_license": "Apache-2.0",
+      "capabilities": {
+        "named_voices": true,
+        "zero_shot_clone": false,
+        "natural_language_delivery": false,
+        "phoneme_frontend": true
+      },
+      "caveat": "G2P does not guarantee error-free speech. No target-machine quality/speed result in this project.",
+      "sources": [
+        "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/README.md"
+      ],
+      "unpinned_metadata_notice": "These main links were reviewed on 2026-12-09; pin selected checkpoint revisions and license notices before installation."
+    },
+    {
+      "id": "fish-audio-s2-pro",
+      "status": "candidate_optional_research",
+      "parameters": "4B",
+      "weight_license": "Fish Audio Research License",
+      "commercial_use": "separate_license_required",
+      "capabilities": {
+        "inline_delivery_instructions": true,
+        "zero_shot_clone": true,
+        "multiple_speakers": true,
+        "audio_streaming": "runtime_specific"
+      },
+      "caveat": "llama.cpp support is documented; RX5700XT correctness, speed and memory remain unmeasured. Do not confuse current Fish repository code license with S2-Pro weight license.",
+      "sources": [
+        "https://huggingface.co/fishaudio/s2-pro/blob/1de9996b6be38b745688de084d87a5633f714e4e/LICENSE.md",
+        "https://github.com/ggml-org/llama.cpp/blob/4a31d3ebe52d0c407e039e34224ac7d5c9cead70/docs/multimodal/tts.md"
+      ],
+      "weight_metadata_revision_reviewed": "1de9996b6be38b745688de084d87a5633f714e4e"
+    },
+    {
+      "id": "chatterbox-family",
+      "status": "candidate_archived_research",
+      "code_license": "MIT",
+      "weight_license": "verify_exact_variant_and_asset",
+      "upstream_maintenance": "retired_research_notice_august_2026",
+      "variants": [
+        "Nano 110M",
+        "Turbo 350M",
+        "Multilingual V3 500M"
+      ],
+      "capabilities": {
+        "zero_shot_clone": true,
+        "paralinguistic_tags": "Nano_and_Turbo_documented",
+        "natural_language_delivery": "not_qualified"
+      },
+      "caveat": "Current README retirement notice coexists with older promotional text. Qualify the actual variant and complete codec path before use.",
+      "sources": [
+        "https://github.com/resemble-ai/chatterbox/blob/ab55923c27757c90cfcc407baa57dc25a7d25217/README.md"
+      ]
+    },
+    {
+      "id": "orpheus-3b",
+      "status": "candidate_research",
+      "weight_license": "Apache-2.0 metadata with Llama-3.2 base provenance; exact redistribution terms need review",
+      "capabilities": {
+        "paralinguistic_tags": true,
+        "zero_shot_clone": "checkpoint_and_runtime_specific",
+        "audio_streaming": "runtime_specific"
+      },
+      "caveat": "Do not promise a universal 6\u20138 GiB footprint or a 100\u2013200 ms first-audio result on the target GPU.",
+      "sources": [
+        "https://github.com/canopyai/Orpheus-TTS/blob/e64661fe6d02c414fc77c53578c9d64082614861/README.md",
+        "https://huggingface.co/canopylabs/orpheus-3b-0.1-pretrained/blob/main/README.md"
+      ],
+      "source_revision_reviewed": "e64661fe6d02c414fc77c53578c9d64082614861",
+      "unpinned_metadata_notice": "These main links were reviewed on 2026-12-09; pin selected checkpoint revisions and license notices before installation."
+    },
+    {
+      "id": "dia2",
+      "status": "candidate_dialogue_studio",
+      "code_license": "Apache-2.0",
+      "weight_license": "verify_selected_checkpoint_and_Mimi_assets",
+      "parameter_sizes": [
+        "1B",
+        "2B"
+      ],
+      "documented_limits": {
+        "language": "English",
+        "generation_duration_seconds": 120
+      },
+      "capabilities": {
+        "multiple_speakers": true,
+        "audio_streaming": true,
+        "natural_language_delivery": "not_qualified"
+      },
+      "caveat": "Upstream recommended environment is CUDA-oriented; no qualified Navi10 route in this project.",
+      "sources": [
+        "https://github.com/nari-labs/dia2/blob/8687268f4ed3ed20704638fd353b51491de3b476/README.md"
+      ],
+      "source_revision_reviewed": "8687268f4ed3ed20704638fd353b51491de3b476"
+    },
+    {
+      "id": "f5-tts",
+      "status": "candidate_cloning_research",
+      "code_license": "MIT",
+      "weight_license": "CC-BY-NC per upstream pretrained-model notice; verify exact variant",
+      "capabilities": {
+        "zero_shot_clone": true,
+        "natural_language_delivery": "not_qualified",
+        "audio_streaming": "runtime_specific"
+      },
+      "caveat": "No project-specific target-hardware benchmark or subjective ranking.",
+      "sources": [
+        "https://github.com/SWivid/F5-TTS/blob/aed054c8d7f5f2ad1d9e87901b45bb8b1edbe3ba/README.md"
+      ],
+      "source_revision_reviewed": "aed054c8d7f5f2ad1d9e87901b45bb8b1edbe3ba"
+    }
+  ]
+}

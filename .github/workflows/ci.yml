@@ -1,0 +1,27 @@
+name: Source and fixture validation
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voicechat-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # actions/checkout v6, resolved from its official tag on 2026-12-09.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Validate source, complete manifest, and fixture tests
+        run: python3 scripts/validate_package.py --run-tests
+      - name: Build source-only bootstrap archive
+        run: python3 scripts/package.py --output-dir dist
