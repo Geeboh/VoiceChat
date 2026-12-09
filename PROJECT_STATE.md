@@ -52,6 +52,22 @@ run on the owner's infrastructure.
    explicit WAV export, and reversible Trash before permanent deletion.
 8. Prefer a modular native installation over adding a container engine inside the LXC.
 
+## Active milestone: M1 acceptance
+
+M1 covers C01-C04, V01, V03, A01, A03, B01, D07, P01-P03, and Q01. It depends on
+the installed M0 foundation and the configured local inference services.
+
+| Workstream | Owned files | Dependency | Acceptance evidence |
+| --- | --- | --- | --- |
+| Local adapter and API contracts | `src/voicechat/backends.py`, `src/voicechat/config.py`, `src/voicechat/server.py`; `tests/test_app.py`, `tests/test_app_safety.py`, `tests/test_stt.py` | Foundation and local LLM, STT, and TTS services | Current source and fixture validation; real backend requests and recovery |
+| Browser conversation and audio library | `src/voicechat/static/`, `src/voicechat/assets.py`; `tests/capture-regression.cjs` | Deployed app, trusted LAN HTTPS, Windows Firefox, microphone and output devices | Ten ordinary turns, technical and long turns, Stop, save/export, Trash and restore |
+| Deployment acceptance record | `PROJECT_STATE.md`, `docs/VALIDATION.md` | Existing guest, exact LLM endpoint/model and target browser access | Direct guest and browser evidence; pending gates remain explicit |
+
+This workspace has no deployed `/etc/voicechat/config.json`, installed Firefox or
+Chromium executable, or browser relay. Real service and browser acceptance cannot run
+here. Keep M1 open until the actual guest and Windows/Firefox gates pass.
+
+
 ## Unresolved inputs
 
 - The real local LLM base URL, exact model ID, authentication method, structured-output

@@ -94,6 +94,12 @@ is recorded as a marker, not an independent attestation. The archive never embed
 an invented commit SHA or a self-referential checksum. A source package is not a
 signed release and contains no pretrained models.
 
+## Current workspace check
+
+On 2026-12-09, `python3 scripts/package.py --manifest && python3 scripts/validate_package.py --run-tests` passed. The validator checked 34 Python files, 3 Bash scripts, 1 JavaScript file, 8 JSON files, 33 Markdown link sets, and 89 manifest files. All 127 tests passed.
+
+The validator reported `native_deployment_tested: false`, `gpu_tested_here: false`, and `browser_acceptance_tested: false`. This workspace has no deployed `/etc/voicechat/config.json`, installed Firefox or Chromium executable, or browser relay. Real LLM, STT, TTS, and Windows/Firefox acceptance remain pending.
+
 ## Deployment checks still required
 
 Run the [acceptance gates](ACCEPTANCE.md) on the actual Ubuntu guest and Windows
