@@ -42,6 +42,16 @@ class ConfigurationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             load()
 
+    def test_reasoning_effort_configuration_is_bounded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            path.write_text(json.dumps({"access_token": "x" * 32, "llm": {"reasoning_effort": "none"}}))
+            self.assertEqual(load(path)["llm"]["reasoning_effort"], "none")
+            for invalid in ("disabled", [], 1):
+                path.write_text(json.dumps({"access_token": "x" * 32, "llm": {"reasoning_effort": invalid}}))
+                with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                    load(path)
+
     def test_lan_bind_must_use_proxy(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"
@@ -185,6 +195,7 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(status, 200)
         result = json.loads(raw)
         self.assertEqual(result["spoken_text"], "I hear you.")
+        self.assertNotIn("reasoning_effort", self.backend.recorded[-1][1])
         status, headers, audio = self.request("POST", "/api/speak", {"spoken_text": result["spoken_text"], "delivery": result["delivery"], "generation_id": identifier})
         self.assertEqual(status, 200)
         self.assertEqual(headers["X-Sample-Format"], "s16le")
@@ -193,6 +204,17 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(path, "/v1/audio/speech")
         self.assertEqual(payload["instructions"], "Warm, composed and unhurried.")
         self.assertNotIn("Warm", payload["input"])
+
+    def test_chat_passes_optional_reasoning_effort(self):
+        block = self.application.config["llm"]
+        previous = block["reasoning_effort"]
+        block["reasoning_effort"] = "none"
+        try:
+            status, _, _ = self.request("POST", "/api/chat", {"message": "Hello", "history": [], "generation_id": uuid.uuid4().hex})
+            self.assertEqual(status, 200)
+            self.assertEqual(self.backend.recorded[-1][1]["reasoning_effort"], "none")
+        finally:
+            block["reasoning_effort"] = previous
 
     def test_truncated_backend_pcm_fails_completion(self):
         self.backend.truncate = True

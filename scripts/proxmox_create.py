@@ -212,7 +212,7 @@ def main(argv=None):
     p.add_argument("--source-root", type=Path, default=Path(__file__).resolve().parents[1])
     p.add_argument("--apply", action="store_true")
     p.add_argument("--resume", action="store_true")
-    p.add_argument("--ctid", type=int, default=581)
+    p.add_argument("--ctid", type=int, required=True)
     p.add_argument("--cores", type=int, default=4)
     p.add_argument("--memory", type=int, default=16384)
     p.add_argument("--disk", type=int, default=48)

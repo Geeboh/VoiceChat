@@ -4,6 +4,7 @@ __pycache__/
 .env
 .voicechat-source-revision
 .pytest_cache/
+.codegraph/
 dist/
 build/
 local/
@@ -17,3 +18,4 @@ local/
 *.key
 *.pem
 *.log
+.codegraph/

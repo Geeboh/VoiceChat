@@ -1,9 +1,29 @@
 # Validation record and its limits
 
-This is a runnable **bootstrap/application foundation**, with a documented route
-to the complete conversational product. Validation evidence is separated into
-source/fixture checks performed here, previously supplied hardware measurements,
-and deployment/listening/browser acceptance that still needs the actual system.
+This repository contains a runnable **bootstrap/application foundation**, with a documented route to the complete conversational product. Validation separates repository checks, isolated Ubuntu 24.04 VM acceptance, historical RX 5700 XT evidence, and production/physical target acceptance. None substitutes for another.
+
+## Latest published and owner-reported checkpoints
+
+These records describe separate source histories pending integration:
+
+| Snapshot | Evidence | Scope |
+| --- | --- | --- |
+| Published feature `13ccba2d60a4ca4568f247e55fb1c7d7c31ec4ec` | [GitHub VM run](https://github.com/Geeboh/VoiceChat/actions/runs/48260519427): 144 tests passed, zero skips; catalog/manual check, complete 108-entry manifest and source archive passed | Source/fixture validation in an isolated Ubuntu VM; no native speech/GPU or physical browser claim |
+| Owner-reported OMP `90484be`, `7d84de9`, `aca8127` | 2026-12-09 report: 133 tests passed, 92-file manifest, trusted-HTTPS Chromium with synthetic microphone, actual local Qwen3:4b chat, fixture STT/TTS and audio save/export/Trash/restore | Reported T6 browser checkpoint; commits and underlying evidence not independently reviewed in this published tree |
+
+GitHub did not resolve `aca8127` in Geeboh/VoiceChat at the handoff check. Do not add these counts, overwrite the active OMP work, or treat a fixture-backed browser pass as native speech/listening acceptance. The reported QEMU VM was deliberately left running; inspect its actual state before reusing it. See [the continuation prompt](../prompts/RECONCILE-M1-VM.md).
+
+M1 remains open. Actual application install/update/rollback/uninstall and CPU STT can proceed in the isolated VM without the Radeon. Physical GPU exposure must be observed; Windows/Firefox LAN, physical audio, and listening remain separate gates. The reported Qwen3:4b endpoint is not automatically qualified under C11.
+
+## Voice-tools and scene extension
+
+This extension adds an offline catalog/manual helper, 17 authored regression tests, 99 operation contracts, 128 preset specifications, schemas, and implementation plans. The helper reads documentation and exports schemas; it has no live tool dispatcher, audio processing, network, subprocess, or backend execution path.
+
+All new builds/tests are required to run in an isolated VM. The CI workflow checks its VM environment before source/fixture validation, validates the catalog/manual mapping, and builds the source archive there. No new application build or test was executed in the source-authoring container. CI covers automated checks only; actual tools, cloning/refinement, scenes, GPU/browser rendering, and listening acceptance remain unimplemented or pending as their work plan states.
+
+The first extension CI run at commit `d521404182efc66459f59afb59bd3a85be6adc88` confirmed an Amazon VM and completed 144 tests with 9 FFmpeg-dependent skips (135 passed). The 99-contract/two-manual structural check and source ZIP build also passed: [recorded run](https://github.com/Geeboh/VoiceChat/actions/runs/48254775468). The workflow now explicitly installs FFmpeg inside the VM so those existing audio tests execute on subsequent runs. Use the exact published commit's CI result for its final counts; the earlier run does not certify a later revision.
+
+The earlier 127-test record belongs to the original bootstrap. Do not count its historical authoring environment as satisfying the newer VM-only policy retroactively.
 
 ## Checks included in the repository
 
@@ -47,21 +67,22 @@ publish a signed binary release.
 
 ## Recorded integrated result
 
-On **2026-12-09**, the final application/installer/runtime source passed:
+On **2026-12-09**, the final reviewed source passed package validation in the isolated
+Ubuntu 24.04 VM:
 
 ```text
-python3 scripts/package.py --manifest
+python3 scripts/package.py --check-manifest
 python3 scripts/validate_package.py --run-tests
-Ran 127 tests in 4.585s
+Manifest verified: 91 source files
+Ran 130 tests in 30.323s
 OK
 unittest_exit_code: 0
 ```
 
-No tests were skipped in that run. The environment supplied Python 3.12.16,
-Node.js 24.22.3, and FFmpeg/ffprobe 7.1.6. The source checks covered 34 Python
-files, 3 Bash scripts, 1 application JavaScript file, and 8 JSON files. Markdown
-links and the complete manifest were also checked; release-note documentation is
-validated again after this result is recorded.
+The previous validation run covered 34 Python files, 3 Bash scripts, 8 JSON files,
+34 Markdown link sets, and 91 manifest files. Node.js 18.19.1 ran JavaScript syntax
+checks and the browser-callback regression. This predated the WebM fix and separate
+browser run; native deployment, GPU, and browser acceptance were not included.
 
 The suite includes real local HTTP/TCP restart tests, a Node callback regression
 for browser capture sequencing, real FFmpeg asset conversions, and temporary
@@ -94,12 +115,27 @@ is recorded as a marker, not an independent attestation. The archive never embed
 an invented commit SHA or a self-referential checksum. A source package is not a
 signed release and contains no pretrained models.
 
-## Deployment checks still required
+## Current workspace and evidence status
 
-Run the [acceptance gates](ACCEPTANCE.md) on the actual Ubuntu guest and Windows
-browser. At minimum: new guest creation, install/update/rollback/uninstall,
-account/GID mapping, model-store writes, native runtime build, real synthesis and
-recognition, port ownership, secure-context microphone capture, certificate trust,
-streamed browser playback, cancellation, and listening comparisons of the requested
-delivery styles. The earlier RX 5700 XT results are recorded separately in
-[the verified baseline](VERIFIED-BASELINE.md), with their scope and unknowns intact.
+On 2026-12-09, package validation in the isolated Ubuntu 24.04 VM verified 92 source files and passed all 133 tests. It checked 34 Python files, 3 Bash scripts, 1 JavaScript file, 8 JSON files, and 34 Markdown link sets. This package-validator command did not run browser acceptance, GPU tests, or native deployment; separate browser evidence follows.
+
+The development workspace runs inside an LXC with QEMU 8.2.2, `qemu-img`, `cloud-localds`, `/dev/kvm`, and `/dev/dri/renderD128`. It has 16 effective CPUs and no observed cgroup memory/PID cap. The Navi 10 GPU is bound to `amdgpu` and accessible to root. The Ubuntu 24.04 cloud image SHA-256 matched `04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94`. The VM booted with 8 vCPUs and 16 GiB RAM. Cloud-init completed and the VM shut down cleanly. The `pristine-cloudinit` qcow2 snapshot exists. The guest has no `/dev/dri`.
+
+The VM has Ollama 0.40.21 and Qwen3:4b. Authenticated Playwright Chromium submitted a browser turn over locally trusted test HTTPS to the current source checkout. The Ollama config used `http://127.0.0.1:11434/v1`, JSON response format, `reasoning_effort=none`, and a 256-token limit. `/api/chat` returned HTTP 200 with `spoken_text` and `delivery`. The browser rendered the answer and showed the delivery note separately.
+
+The browser captured a synthetic-tone MediaRecorder WebM and sent it to a loopback STT fixture. The fixture returned its fixed transcript. Loopback TTS returned 24 kHz s16le PCM. Chromium consumed the response and reached `Ready to listen`. The browser saved generated speech, downloaded a WAV that decoded as mono 24 kHz 24-bit PCM, moved the asset to Trash, and restored it. These checks do not establish real STT/TTS inference, physical microphone or speaker use, or subjective audio quality.
+
+The installed immutable app release was not updated. Its config has an empty STT `base_url` and a TTS endpoint at `127.0.0.1:8080`, with no matching listener or service. No real STT/TTS inference has been tested.
+
+A source archive install succeeded in the VM, but the archive came from the local checkout, not a fresh GitHub install. The VM has no `/dev/dri`; the host GPU remains bound to `amdgpu`, and bare-metal PCIe/VFIO passthrough was not established. Venus paravirtualized Vulkan is a separate profile, not PCIe passthrough acceptance. No GPU inference, runtime benchmark, or Vulkan summary is established. Host `vulkaninfo` is unavailable. Historical RX 5700 XT measurements remain in [the verified baseline](VERIFIED-BASELINE.md).
+
+## Acceptance still required
+
+Use the [acceptance gates](ACCEPTANCE.md) and record separate evidence for each:
+
+- **Isolated Ubuntu 24.04 VM:** fresh GitHub install, source/install separation, snapshot/restore, repeat install, update, rollback, preservation-checked uninstall/reinstall, and interrupted-install recovery. Verify service-account identity and model-store access.
+- **VM application integration:** real local LLM with qualified uncensored production configuration, CPU recognition using known speech, browser protocol tests, real local STT/TTS inference where practical, additional chat scenarios, backend failure and recovery, diagnostic collection and self-analysis, and explicit missing-evidence reporting. The browser smoke run above used a real local LLM with fixture STT/TTS.
+- **GPU requests:** inspect device exposure and fail explicitly unless physical hardware acceleration is verified through real inference. Never report CPU or software Vulkan fallback as GPU coverage.
+- **Physical and deployment gates:** Windows/Firefox certificate trust, microphone, speaker, audio quality, listening, and actual Proxmox guest/device/mount/identity behavior. Simulated nested-Proxmox evidence remains labeled simulation.
+
+M0 and M1 remain incomplete. M2 remains unimplemented until the source implements its planned behavior.

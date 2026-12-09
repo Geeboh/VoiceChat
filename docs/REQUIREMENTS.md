@@ -1,9 +1,9 @@
 # Product requirements and traceability
 
 The intended product is a private, lifelike conversation system. The foundation is
-an implementation starting point. **F** below means a foundation path exists and
-still needs target-machine acceptance; **P** means planned; **E** means supported by
-the supplied preflight evidence. Milestones are defined in `ROADMAP.md`.
+an implementation starting point. **F** means a foundation path exists and still
+needs acceptance; **P** means planned; **E** means supported by supplied preflight
+evidence. Milestones are defined in `ROADMAP.md`.
 
 ## Conversation and voice
 
@@ -19,6 +19,7 @@ the supplied preflight evidence. Milestones are defined in `ROADMAP.md`.
 | C08 | Echo cancellation and speaker/headset handling; self-audio must not become a new user turn | P | M2: headset and speakers, double-talk, device change and reconnect |
 | C09 | Conversation persistence, titles, search, export, deletion and context limits | P | M3: restart/reconnect preserve intentional state and explain truncation |
 | C10 | Local LLM capability discovery and adapter-specific streaming/structured-output behavior | F/P | M3: OpenAI-compatible baseline plus native Ollama contract tests |
+| C11 | All runtime LLM roles and execution/fallback targets use qualified uncensored models; no added content moderation or silent sanitization | Required / P | M1/M3/M6 and VT/SA: exact model/prompt/middleware evidence under [the model policy](UNCENSORED-MODELS.md); no universal zero-refusal claim |
 | V01 | Automatic tone/emotion/cadence from context without selecting a style each turn | F | M1/M3: same conversational LLM produces speech plus delivery metadata |
 | V02 | Open-ended expressive language, mixed emotions and transitions; no exhaustive style enum | F | M3: unseen directions work as input and unsupported controls remain explicit |
 | V03 | Direction text is never accidentally spoken or confused with assistant dialogue | F/P | M1/M3: strict field separation exists; semantic stage-direction leakage still needs prompt/listening tests |
@@ -49,33 +50,57 @@ the supplied preflight evidence. Milestones are defined in `ROADMAP.md`.
 | A08 | Exports, live audio buffers, references, generated masters and model cache have distinct lifecycles | Design | M5: backup/retention rules tested for each category |
 | B01 | Audition arbitrary text and direction with captured exact settings | F/P | M1/M3: text/direction/voice are saved; seed, sampling and exact runtime/model provenance still need complete recipe capture |
 | B02 | Subjective quality ratings and blind comparisons accompany timing metrics | P | M3: ratings are required for quality claims, not inferred from file length/RMS |
-| B03 | Hardware/runtime optimizer tests a finite declared candidate set and can roll back | P | M6: one change at a time initially; no overclocking or forced unknown flags |
-| B04 | Tests distinguish cold, warm, idle, voice change, concurrency and cancellation behavior | E/P | M6: randomized repeated scenarios with enough samples for stated statistics |
+| B03 | Hardware/runtime optimizer tests a finite declared candidate set and can roll back | P | M6: one change at a time initially; no overclocking or forced unknown flags; first establish CPU/GPU × cold/warm/idle/voice-change/concurrency/cancellation baseline |
+| B04 | Tests distinguish cold, warm, idle, voice change, concurrency and cancellation behavior | E/P | M6: randomized repeated scenarios with enough samples for stated statistics; include CPU and requested-GPU profiles |
 | B05 | Multiple TTS/STT/LLM adapters are selectable only after a capability and license check | Design | M6: probe results, versions and limitations displayed before activation |
 
 ## Deployment, operation, privacy and quality
 
 | ID | Requirement | Initial state | Milestone / acceptance |
 | --- | --- | --- | --- |
-| D01 | GitHub-launchable install, update and uninstall; exact source commit recorded | F | M0: immutable archive/manifest verification, interrupted operation and idempotence |
-| D02 | Optional new Ubuntu24.04 CT581 with managed GPU attachment, nesting/keyctl and no host driver changes | F | M0: fresh disposable Proxmox guest test |
-| D03 | Preserve host-data GID1000 passthrough and models array bind with real service-user access tests | E/F | M0: read/write/traverse/create/rename/delete as voice |
-| D04 | Reuse existing voice group/user and preserve unrelated CTs, storage grants and ownership | F | M0: known GID22/GID1000 regression fixtures |
-| D05 | APT cache support, bounded network readiness/retry, private stage logs, resume after failure | F | M0: unavailable DHCP/proxy then successful retry without destruction |
-| D06 | Atomic app update, rollback, persistent config/state, owned service checks and port conflict refusal | F | M0: failed candidate and unrelated listener tests |
-| D07 | One supervised resident TTS worker with accessible working directory and silent warm-up | F | M1: restart, slow warm-up, occupied port and invalid model tests |
-| D08 | Explicit CPU/GPU budgeting, GPU-wide memory telemetry and coexistence with Jellyfin | E/design | M6: contention test; no claim of VRAM isolation or pinning |
+| D01 | GitHub-launchable install, update and uninstall; exact source commit recorded | F | M0: immutable archive/manifest verification, interrupted operation and idempotence in isolated Ubuntu 24.04 VM |
+| D02 | Optional production Proxmox LXC provisioning with managed GPU attachment, nesting/keyctl, no host driver changes, and no fixed container ID | F | M0: test separately in isolated nested Proxmox where practical, then actual Proxmox guest/device/mount/identity acceptance; CT581 is not a development dependency |
+| D03 | Preserve host-data GID1000 passthrough and models array bind with real service-user access tests | E/F | M0: read/write/traverse/create/rename/delete as `voice`; VM fixtures do not establish production mount access |
+| D04 | Reuse existing voice group/user and preserve unrelated LXC guests, storage grants and ownership | F | M0: known GID22/GID1000 regression fixtures plus actual Proxmox evidence |
+| D05 | APT cache support, bounded network readiness/retry, private stage logs, resume after failure | F | M0: unavailable DHCP/proxy then successful retry without destruction in the isolated VM |
+| D06 | Atomic app update, rollback, persistent config/state, owned service checks and port conflict refusal | F | M0: failed candidate and unrelated listener tests in the isolated VM |
+| D07 | One supervised resident TTS worker with accessible working directory and silent warm-up | F | M1: real local inference where available; exercise restart, slow warm-up, occupied port and invalid model; requested GPU mode must fail rather than fall back |
+| D08 | Explicit CPU/GPU budgeting, GPU-wide memory telemetry and coexistence with Jellyfin | E/design | M6: CPU/GPU contention matrix; no claim of VRAM isolation or pinning |
 | D09 | Models, application code, mutable state and audio use separate storage/backup policies | F/design | M5: restore drill including array data outside vzdump |
-| D10 | Uninstall preserves models, audio, config and certificate state; no implicit CT destruction | F | M0: byte-for-byte preservation fixtures and disposable-guest verification |
-| P01 | Local HTTPS, explicit authentication and exact-origin controls; internal model APIs stay loopback | F | M1: unauthorized API, wrong-origin, browser trust and microphone tests |
+| D10 | Uninstall preserves models, audio, config and certificate state; no implicit LXC destruction | F | M0: byte-for-byte preservation fixtures and disposable-VM verification |
+| D11 | All application builds, native compilation, installation, integration and destructive lifecycle tests run in an isolated Ubuntu 24.04 VM with separate source checkout and installed app; snapshots/restores provide clean states | F | M0: record VM identity, checkout/install separation, snapshot restore and results; VM evidence does not certify physical hardware or actual Proxmox |
+| P01 | Local HTTPS, explicit authentication and exact-origin controls; internal model APIs stay loopback | F | M1: automated VM HTTPS/browser test with simulated microphone, then separate Windows/Firefox trust and physical microphone/playback test |
 | P02 | Secrets never appear in URLs, browser source, normal logs or exported diagnostic bundles | F/design | M1/M5: token/key redaction and archive content inspection |
-| P03 | No automatic conversation recording/upload or sharing; user understands saved audio scope | F/design | M1/M5: visible recording state, save intent and deletion controls |
+| P03 | No automatic conversation recording/upload or sharing; user understands saved audio scope | F/design | M1/M5: automated browser coverage plus physical Windows acceptance for actual device behavior |
 | P04 | Model/reference licenses and permitted provenance are attached to exports and model entries | Design | M4/M6: code license does not override checkpoint license |
-| Q01 | Structured logs, correlation/generation IDs, stage timings, diagnostics enabled by default | F/P | M1/M2: one request trace through every stage without raw private content by default |
+| Q01 | Structured logs, correlation/generation IDs, stage timings, diagnostics enabled by default | F/P | M1/M2: request trace through every stage without raw private content by default; diagnostic self-analysis checks completeness and omissions |
 | Q02 | Support export has a completeness manifest and reports missing tests as missing | F/P | M5: incomplete preflight cannot pass as complete end-to-end evidence |
 | Q03 | Tests distinguish measured, inferred, implemented, planned and unverified claims | Design | Every milestone: evidence and documentation review |
 | Q04 | Keyboard navigation, readable focus/status, accessible playback controls and clear errors | F/P | M3: actual browser/accessibility review |
 | Q05 | Architecture permits replacing the foundation server/transport without replacing model/data contracts | Design | M2: stable versioned DTO/adapter tests and compatibility notes |
+
+## Voice tools, reusable identities and scenes
+
+These additions are **planned contracts**, not implemented runtime capabilities.
+Their VT/SA work plan is in `config/voice-tools-roadmap.json`; M milestone IDs remain.
+
+| ID | Requirement | State / acceptance |
+| --- | --- | --- |
+| T01 | Conversational LLM discovers permitted tools, retrieves exact schemas/manual topics and operates the same domain services as the UI | P / VT1: real local LLM preset select, audition and undo; bounded loop |
+| T02 | Saved user clone can be the assistant's voice, a persona voice, a scene actor or standalone speaker for arbitrary new dialogue | P / VT2–VT3: persistent registry, restart reconstruction, authorized reuse |
+| T03 | Curated references can refine a clone through immutable candidates, held-out evaluation, promotion and restore | P / VT3: genuine-source filtering, fixed baseline, actual evaluation lineage |
+| T04 | Reference improvement, multi-reference conditioning and weight fine-tuning are distinct qualified capabilities | P / VT3: no implicit online learning or unsupported fusion |
+| T05 | Younger/older and masculine/feminine/androgynous vocal variants preserve source lineage and declare transformation method | P / VT4: native/DSP/conversion distinctions and identity listening gate |
+| T06 | Persona/profile/preferences have scoped versioned updates and undo; ordinary delivery remains freeform | P / VT2–VT5: revision/idempotency and genuine feedback provenance |
+| T07 | Multiple actors interact in bounded scenarios with separate roles, knowledge, voices and user agency | P / SA4: actual turn/overlap scheduling, no fabricated real-user actions |
+| T08 | Listener/source positions, directions, motion, distance and output modes have explicit coordinate and renderer semantics | P / SA2: real HRTF/pan/output tests, declared near-field/occlusion limits |
+| T09 | Measured IRs, synthetic rooms and physical solvers are separate; imported assets retain license/layout/hash/provenance | P / SA2: channel/gain/import and attribution evidence |
+| T10 | Weather, ambience, voice effects and scene buses are independently adjustable and composable | P / SA3: bounded graphs, smooth changes, headroom/latency and dry source preservation |
+| T11 | Inner narration, ear-separated binaural beats, monaural patterns and pulses have distinct routes; preset labels do not claim measured brain states | P / SA3: actual signal/channel tests and listening feedback |
+| T12 | States, interactive journeys, loops and bookmarks use one audio clock, bounded resources and reliable cancellation | P / SA4: seek/restart/loop/late-event tests |
+| T13 | Scene exports include optional dry stems, mix and reproducible recipe/attribution pack | P / SA5: render/export and reconstruction evidence |
+| T14 | Actor Stop, scene Stop and emergency all-audio Stop have explicit scopes and actual acknowledgements | P / SA1–SA5: no orphaned loops/tails/jobs or stale restart |
+| T15 | All builds and tests run in a VM; no external preflight LXC dependency | Policy / every VT/SA task: recorded environment and separate GPU/browser/listening gates |
 
 ## Scope discipline
 

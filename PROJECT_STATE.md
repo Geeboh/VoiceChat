@@ -2,7 +2,50 @@
 
 Last consolidated: 2026-12-09. Package version: `0.1.0-bootstrap`.
 
+## Current development policy and extension
+
+CT 581 was removed after the preflight work. All builds/tests belong in an isolated
+test VM; earlier instructions to adopt a running CT 581 are superseded. Nesting is
+enabled, and GPU tests must be attempted using actual discovered access. See
+`docs/DEVELOPMENT-ENVIRONMENT.md`.
+
+The voice-tools and audio-scene extension adds machine-readable contracts, two
+model-facing manuals, an offline discovery helper, schemas, a preset catalog and a
+parallel VT/SA implementation plan. **It does not connect live tool calls or implement
+cloning/refinement, scene rendering or effects.** See `docs/VOICE-TOOLS.md`,
+`docs/SCENE-AUDIO.md` and `config/voice-tools-roadmap.json`.
+
+The owner reported OMP commit `fe3af5dc81` and subsequent browser checkpoint commits
+`90484be`, `7d84de9` and `aca8127` in a separate active checkout. At this handoff check,
+GitHub did not resolve `aca8127` in Geeboh/VoiceChat. Reconcile that work with the
+published feature branch rather than resetting it to this bootstrap. Keep existing
+M IDs; VT/SA tracks do not rename M2 or erase its conversation requirements.
+
+## Owner-reported browser checkpoint
+
+The 2026-12-09 continuation report states that Chromium used trusted HTTPS, synthetic
+microphone input, actual local Qwen3:4b chat and fixture STT/TTS; audio save/export,
+Trash and restore were exercised. It reports 133 passing tests and a 92-file manifest
+in the test VM. These results have not been independently reviewed in this published
+source tree. The separate published feature revision `13ccba2` passed 144 tests with
+no skips in CI and had 108 manifest entries; the counts describe different snapshots.
+
+T6 is reported complete within that browser-test scope. **M1 remains open.** Real
+CPU STT and actual installed application lifecycle checks can proceed in the VM;
+physical GPU, Windows/Firefox LAN and listening gates retain their distinct evidence
+requirements. Qwen3:4b protocol success does not establish C11 model qualification.
+
+Use [the M1 VM continuation prompt](prompts/RECONCILE-M1-VM.md). Publication to
+Geeboh/VoiceChat was already authorized. Preserve the running QEMU test VM if still
+healthy, inspect its actual state, and publish reviewed integration work without
+treating unavailable hardware as a global implementation blocker.
+
 ## Intent and priority
+
+All runtime LLMs must meet the owner's [uncensored model policy](docs/UNCENSORED-MODELS.md),
+including directors, personas, summarizers, browser/native workers and fallback models.
+VoiceChat adds no content moderation or silent sanitization. Actual checkpoint/service
+qualification is pending; a universal zero-refusal guarantee is not established.
 
 The owner wants the most expressive and lifelike local conversation practical on the
 existing hardware. Voice cloning and standalone generation are secondary. The browser
@@ -11,15 +54,37 @@ more than a small isolated kernel-speed gain.
 
 ## Established facts
 
-- The existing unprivileged CT581 runs Ubuntu 24.04 and can open the shared AMD render
-  device as `voice`. RADV identifies an RX 5700 XT with roughly 8 GiB dedicated VRAM.
-- GID1000 passthrough and `/opt/models` array access were verified with real write tests.
-- The pinned qwentts.cpp/CustomVoice Q8 combination generated real audio on Vulkan.
-  Warm short first-PCM results are roughly 54–57 ms; long-response RTF is roughly 0.21.
-- The same service can be used initially by this app. Its old foreground launcher and
-  new owned systemd unit must never compete for port8080.
-- Measured source/model hashes are in `config/verified-baseline.json`; raw recordings,
-  host logs and private identifiers are not committed.
+- CT 581 is removed from active deployment and must not be recreated or treated as a
+  development prerequisite. Its results remain historical evidence.
+- The former unprivileged CT 581 ran Ubuntu 24.04. The `voice` account opened the shared
+  AMD render device. RADV identified an RX 5700 XT with about 8 GiB of dedicated VRAM.
+  GID1000 access and `/opt/models` array access passed real write tests.
+- The pinned qwentts.cpp and CustomVoice Q8 combination generated audio on Vulkan in
+  that historical guest. Warm short first-PCM results were about 54–57 ms; long-response
+  RTF was about 0.21. These are not measurements from the current VM.
+- The earlier TTS worker and endpoint are no longer available. A future worker must own
+  its configured port. Source and model hashes remain in `config/verified-baseline.json`.
+  Raw recordings, host logs, and private identifiers are not committed.
+- The test host is an LXC with QEMU 8.2.2, `qemu-img`, `cloud-localds`, and `/dev/kvm`.
+  It has 16 effective CPUs and no observed cgroup memory or PID cap.
+- The Navi 10 GPU remains bound to host `amdgpu`; QEMU has no `/dev/dri` device. No
+  bare-metal VFIO passthrough was established. Do not rebind it or change LXC access.
+- An isolated Ubuntu 24.04 VM booted with 8 vCPUs and 16 GiB RAM. Its cloud image
+  matched Ubuntu's published SHA-256 `04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94`.
+  The `pristine-cloudinit` qcow2 snapshot exists.
+- The VM has Ollama 0.40.21 and Qwen3:4b on CPU. Playwright Chromium sent a browser
+  turn over trusted test HTTPS to the source checkout. `/api/chat` returned HTTP 200
+  with separate `spoken_text` and `delivery`. The test config used Ollama's `/v1`
+  endpoint, JSON response format, `reasoning_effort=none`, and a 256-token limit.
+  Chromium displayed the spoken text and separate delivery note.
+- Browser MediaRecorder capture reached `/api/transcribe`, but a loopback fixture
+  returned a fixed transcript for a synthetic tone. Fixture TTS returned 24 kHz s16le
+  PCM, and Chromium reached `Ready to listen`. The browser saved generated audio,
+  exported a mono 24 kHz 24-bit PCM WAV, moved the asset to Trash, and restored it.
+  These results do not establish real STT/TTS, physical microphone use, or audio quality.
+- The installed immutable release was not updated. Its config has no STT endpoint. Its
+  TTS endpoint at `127.0.0.1:8080` has no service or listener. Real STT/TTS inference,
+  GPU inference, and complete M1 acceptance remain open.
 
 ## Delivered in this bootstrap
 
@@ -27,12 +92,13 @@ An executable application foundation, lifecycle tools, optional host and native 
 provisioning, local HTTPS setup, selected legacy diagnostic helpers, and the complete
 design/build handoff. The foundation provides explicit turn submission and browser
 TTS streaming. It is not the continuous conversational state machine specified for
-the next milestone. See `docs/APP-FOUNDATION.md` for endpoint-level scope.
+M2. See `docs/APP-FOUNDATION.md` for endpoint-level scope.
 
-`docs/VALIDATION.md` records the checks actually performed. Source/unit checks and
-fixture tests do not certify a fresh Proxmox installation, the latest native builds,
-browser microphone behavior or perceived voice quality. Those gates stay open until
-run on the owner's infrastructure.
+`docs/VALIDATION.md` records checks actually performed and separates fixture, VM,
+and production target gates. Unit and fixture checks do not certify a fresh VM install,
+real local inference, physical Radeon performance, Windows/Firefox audio, or actual
+Proxmox provisioning. Run feasible gates in the isolated VM and keep physical/LAN gates
+pending until those target profiles are exercised.
 
 ## Decisions to preserve
 
@@ -50,22 +116,47 @@ run on the owner's infrastructure.
    cloning from a checkpoint whose runtime rejects instructions.
 7. Use FLAC/native originals for references and masters, Opus for listening archives,
    explicit WAV export, and reversible Trash before permanent deletion.
-8. Prefer a modular native installation over adding a container engine inside the LXC.
+8. Prefer a modular native installation in the Ubuntu guest. Development uses the VM;
+   optional production LXC provisioning is a separate path and acceptance profile.
+
+## Active milestones
+
+M0 implementation exists. A single install from this local source archive succeeded in
+the isolated Ubuntu 24.04 VM. Fresh GitHub install, update/rollback, restore, uninstall,
+and repeatable lifecycle acceptance remain pending. Production Proxmox acceptance is
+separate.
+
+M1 remains open. Playwright Chromium exercised the current source checkout over a
+trusted test HTTPS endpoint with local Qwen3:4b CPU inference and loopback STT/TTS
+fixtures. The browser displayed a real model reply, played fixture PCM, and completed
+save/export/Trash/restore. Real STT/TTS, physical audio quality, installed-release
+integration, diagnostics, and remaining M1 acceptance are still pending. CPU inference
+and hardware-independent tests remain valid if VM GPU passthrough is unavailable.
+
+M2 remains unimplemented until source supports its continuous conversation state
+machine, incremental segmentation, bounded queues, and generation-wide cancellation.
+The GPU test matrix remains a separate requirement for GPU optimization claims.
 
 ## Unresolved inputs
 
-- The real local LLM base URL, exact model ID, authentication method, structured-output
-  ability and response speed have not been supplied. Configure these locally; no
-  invented endpoint is embedded in the package.
-- The guest LAN address/DNS name and Windows trust policy need site-specific setup.
+The test VM has a local Qwen3:4b CPU endpoint, as recorded above. That protocol smoke
+test does not qualify the production checkpoint or serving configuration. The
+production LLM base URL, exact model ID, authentication method, structured-output
+support, and response speed remain unspecified. Do not embed an invented endpoint
+or credentials in the package. The published source contains no live endpoint or
+qualified production model configuration.
+- The guest LAN address or DNS name and Windows trust policy need site-specific setup.
 - Human voice/style ratings and preferred assistant/reference voice are not recorded.
 - Cloning quality, CPU STT quality/latency, sustained browser playback, long idle tests,
   double-talk behavior and complete cancellation remain to be measured.
 
 ## Next implementation step
 
-Run the foundation acceptance pass on the existing guest, connect the actual LLM,
-and complete milestone M1: a real microphone-to-local-LLM-to-local-voice loop with
-visible timings and explicit Stop. Then implement M2 streaming segmentation and
-generation-wide interruption. Do not claim the product complete by only expanding
-documentation or adding more model download buttons.
+Use the [M1 VM continuation prompt](prompts/RECONCILE-M1-VM.md). Preserve the running
+QEMU VM if it remains healthy. Publish reviewed integration work and run actual GitHub
+installation, lifecycle, and CPU STT checks in the test VM. Inspect GPU exposure before
+attempting pinned native TTS preparation. Continue independent M2 and VT1 implementation
+while target-only gates remain pending. The first voice-tool slice is discovery, supported
+session voice selection, audition, and undo. Persistent personas and clones and the bounded
+scene layer follow. Do not treat schemas or documentation as live tools or a completed
+product. Do not treat unavailable external LXC access as a global development blocker.

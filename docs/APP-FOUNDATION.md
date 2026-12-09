@@ -69,7 +69,8 @@ including `/v1`, and `model` to its exact available model ID. The adapter append
     "api_key_env": "",
     "timeout_seconds": 120,
     "json_response_format": false,
-    "max_tokens": 1024
+    "max_tokens": 1024,
+    "reasoning_effort": ""
   }
 }
 ```
@@ -85,6 +86,9 @@ only on the server and is not returned by the status API. Do not put credentials
 in the base URL. `json_response_format` can be enabled when the selected backend
 supports `response_format: {"type": "json_object"}`; it is off by default to avoid
 assuming that every local server implements that optional request field.
+`reasoning_effort` is omitted when empty. Set it only when the selected backend
+supports one of `none`, `low`, `medium` or `high`. On the tested Ollama Qwen3:4b
+endpoint, `none` prevents reasoning from consuming the bounded response budget.
 
 ### The Performance Director
 
@@ -137,8 +141,7 @@ busy response. The browser schedules up to roughly two seconds of audio ahead an
 checks the generation identity before scheduling more samples. Requests, total
 audio length and upload bodies have limits. An incomplete PCM sample or truncated
 HTTP body is an error, not a completed recording. A Stop action closes the upstream
-socket and invalidates queued browser playback, but real backend compute-stop
-latency still requires measurement on CT 581.
+socket and invalidates queued browser playback, but backend compute-stop latency still needs a backend-specific measurement. Historical Radeon measurements and limits are in [the verified baseline](VERIFIED-BASELINE.md).
 
 The UI reports first nonempty PCM arrival at the browser. Server logs separately
 record first PCM at the gateway, transported audio duration and transport RTF.

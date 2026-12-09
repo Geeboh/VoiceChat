@@ -1,10 +1,18 @@
 # Install, update, uninstall, and recovery
 
-The GitHub entry point is [`bootstrap.sh`](../bootstrap.sh). It installs the runnable
-VoiceChat application foundation into an **Ubuntu 24.04 guest**. Runtime/model
-preparation and LAN HTTPS setup are separate explicit steps. A successful
-application install does not mean an LLM, speech recognizer, synthesizer, or
-trusted browser microphone connection has been configured.
+The GitHub entry point is [`bootstrap.sh`](../bootstrap.sh). Use an isolated
+Ubuntu 24.04 VM for development and installation tests. Keep the source checkout
+separate from the installed application under `/opt/voicechat`, and restore a clean
+VM snapshot before repeating a fresh install. Production deployment on Proxmox LXC
+remains supported as a separate route. Runtime/model preparation and LAN HTTPS setup
+are explicit steps. A successful app install does not mean an LLM, recognizer,
+synthesizer, or trusted browser microphone connection is configured.
+
+**Development and acceptance use an isolated Ubuntu 24.04 VM.** Run all builds,
+application execution, automated tests and lifecycle mutations there. CT581 was
+removed after preflight; it is not a working installation to adopt. Keep the source
+checkout separate from the installed release and use VM snapshots for clean-install,
+rollback and uninstall tests. See [development policy](DEVELOPMENT-ENVIRONMENT.md).
 
 ## Supported layout
 
@@ -34,43 +42,46 @@ The web service binds loopback at port 8765. The LAN interface is an explicitly
 configured HTTPS proxy. The native synthesizer remains on its configured local
 port (normally 8080); application updates do not rebuild or replace model files.
 
-## Install directly from GitHub
+## Install in the isolated VM
 
-Run these commands **inside the Ubuntu LXC**, as root, after the shared models
-directory has been mounted at `/opt/models`:
+Run these commands inside an isolated Ubuntu 24.04 test VM as root. Keep the host checkout, VM checkout, and `/opt/voicechat` separate. Use a VM-owned test volume or isolated dataset at `/opt/models`, take a clean VM snapshot, and restore it before each fresh-install test. Follow the [QEMU workflow](VM-TESTING.md). Native runtime preparation requires `/opt/models` to be an actual mount; the foundation installer checks only the directory and service-account access. Ensure `voice` has numeric GID1000 access to the intended test namespace. VM checks do not establish production host GID mapping or shared-array access.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Geeboh/VoiceChat/main/bootstrap.sh -o /tmp/voicechat-bootstrap.sh
 bash /tmp/voicechat-bootstrap.sh install --ref main
 ```
 
-For the specified apt-cacher-ng installation:
+`main` is resolved once through GitHub to a full commit SHA. The source archive then
+comes from that immutable SHA. For a reproducible run, replace `main` in both the
+bootstrap URL and `--ref` with the reviewed full commit SHA. The installer records
+the resolved revision in release metadata.
+
+For apt-cache use, add the configured proxy to the VM install command:
 
 ```bash
 bash /tmp/voicechat-bootstrap.sh install --ref main --apt-proxy http://192.168.1.106:3142
 ```
 
-An equivalent pipe invocation is supported when inspection is not needed:
+A pipe invocation is also supported when inspection is not needed:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Geeboh/VoiceChat/main/bootstrap.sh | bash -s -- install --ref main
 ```
 
-`main` is resolved once through GitHub to a full commit SHA; the source archive
-then comes from that immutable SHA. For a reproducible rollout, replace `main`
-in **both** the bootstrap URL and `--ref` with the reviewed full commit SHA.
-The resolved revision is printed and retained in the installed release metadata.
+For acceptance, replace `main` in both the bootstrap URL and `--ref` with the same reviewed full commit SHA. The bootstrap resolves a branch once and fetches its source archive from that immutable SHA; a GitHub bootstrap cannot fetch an unpublished OMP-only commit. The resolved revision is recorded in installed release metadata.
 
-The bootstrap download needs `curl`, `python3`, working DNS, and HTTPS access
-to GitHub's API/raw-content/archive hosts. Ubuntu's package stage installs
+The bootstrap download needs `curl`, `python3`, working DNS, and HTTPS access to GitHub's API, raw-content, and archive hosts. Ubuntu's package stage installs
 Python, curl, CA certificates, FFmpeg, and OpenSSL; it does not upgrade the OS.
-`--skip-packages` skips that stage for an already prepared or offline guest.
-It does not install missing prerequisites by some other route.
+`--skip-packages` skips that stage for a prepared or offline guest. It does not
+install missing prerequisites by another route.
 
-The installer rejects a Proxmox host and unsupported guests. The separate
-`bootstrap.sh proxmox` entry point invokes the host provisioning script, previews
-by default, and requires its explicit `--apply` option to create a container.
-Read the main README and provisioning documentation before using that command.
+## Provision a production Proxmox LXC
+
+The guest installer rejects Proxmox hosts and unsupported guests. The separate `bootstrap.sh proxmox` entry point runs on a deliberately selected Proxmox host. It previews by default and requires an explicitly inspected free `--ctid <CTID>` plus `--apply` to create a container. It refuses occupied IDs and does not destroy or recreate existing containers; CT581 is not a default or test target.
+
+Provisioning owns render-device attachment and guest GID mapping. It mounts shared models at `/opt/models` with GID1000 access. The guest installer reuses the existing `voice` account and preserves its UID, GID, home, and shell. It does not recursively change shared model data. HTTPS stays on the dedicated managed proxy and supervision on managed systemd units. Existing unrelated services and containers remain outside this lifecycle manager. See [installation](INSTALL.md) for the complete production layout.
+
+Test the provisioner only in an isolated nested Proxmox environment with test storage where practical. This is separate from native VM lifecycle testing and does not authorize changes to the production parent host. Build the application and run lifecycle, integration, and automated browser tests in the isolated Ubuntu 24.04 VM. Simulated microphone input does not establish Windows/Firefox trust, physical audio, secure LAN access, or actual Proxmox acceptance. Label nested-Proxmox simulation separately from real Proxmox evidence.
 
 ### What installation does
 
@@ -108,16 +119,11 @@ the maintainer or a defense against a compromised repository/commit. Do not
 describe this bootstrap as cryptographically authenticated beyond its actual
 HTTPS/commit/hash checks. Release signing is a later distribution hardening task.
 
-### Existing preflight container 581
+### Historical preflight data
 
-Keep the working CT and its model directory. Installing the new application in
-that guest reuses its service account and shared GID access. The application can
-point at the already running TTS endpoint during migration. Do not start a new
-managed TTS service on port 8080 until the actual existing socket owner has been
-identified and intentionally stopped through its own supervisor/terminal.
+CT581 and its service endpoint are no longer available. Preserve its benchmark records and any separately retained model/media files as historical assets; do not recreate or adopt that container for testing. Configure actual VM backends. Identify the owner of an occupied service port before replacing an intended worker through its own supervisor; the installer does not terminate unrelated workers.
 
-The new app asset root is distinct from the previous CLI audio library. Neither
-the installer nor the archive browser treats old preflight files as disposable.
+The application asset root remains distinct from the previous CLI audio library. Neither the installer nor the archive browser treats retained preflight files, existing audio, or model files as disposable.
 
 ## Update
 
@@ -205,11 +211,18 @@ shared model array is never a recursive uninstall target.
 
 ## Validation boundary
 
+Record real VM lifecycle acceptance separately: actual account/package/systemd work,
+fresh install, repeat, pinned update, controlled failure recovery, rollback and
+preservation-checked uninstall/reinstall. Compare hashes of the intended preserved
+test data. VM-volume results do not establish production ZFS/bind-mount backup or
+Proxmox mapping behaviour; those belong to their own supported-deployment gates.
+
 Automated tests exercise manifest verification, hostile archive entries,
 existing-group reuse, idempotent source staging, private-umask traversal, source
 and release path containment, occupied-port refusal, failed-candidate isolation,
 failed-health rollback, proxy validation, ownership checks, and preservation of
 state/config/shared models on uninstall. They use temporary directories and
-mock account/APT/systemd mutations. They do **not** claim a fresh Proxmox creation,
-real systemd restart, browser certificate trust, GPU workload, or acoustic quality
-was tested on the user's server during package generation.
+mock account/APT/systemd mutations. Run those automated tests inside the test VM too.
+Fixture passes do **not** claim a fresh Proxmox creation, real systemd restart,
+browser certificate trust, GPU workload, or acoustic quality. Exact evidence belongs
+in the validation record with its environment, source revision and observed scope.

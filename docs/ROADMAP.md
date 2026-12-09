@@ -4,36 +4,67 @@ The bootstrap implements a useful foundation and records the full target. Work p
 through observable end-to-end milestones. Infrastructure tuning must not indefinitely
 delay a conversation the owner can actually use.
 
+## Parallel voice-tools and audio-scene track
+
+`config/voice-tools-roadmap.json` adds VT1–VT5 and SA1–SA5 without renaming existing
+M milestones. It covers LLM-operated voice/profile/persona tools, reusable user clones,
+reference-bank refinement, spatial audio, environments, actors/scenarios, effects,
+patterns and journeys. See [the voice design](VOICE-TOOLS.md) and
+[scene design](SCENE-AUDIO.md).
+
+Implementation dependencies and acceptance evidence are separate. All builds/tests
+run in the isolated VM; CT 581 is removed. A missing physical/listening gate blocks
+the corresponding claim or release, not independent registry/protocol/UI work.
+Earlier CT adoption examples are historical. Reconcile the active OMP checkout before
+merging this track; do not replace its task history with an older published snapshot.
+
 ## M0 — Reproducible foundation and lifecycle
 
-**Current state:** implementation delivered; local/fixture validation recorded; fresh
-target-machine installation and rollback acceptance pending.
+**Current state:** implementation delivered; one install from a local source archive
+succeeded in the isolated Ubuntu 24.04 VM. Fresh GitHub install, update/rollback,
+uninstall, and snapshot/restore acceptance remain pending.
 
 Deliverables: GitHub bootstrap, immutable source/manifest, application/systemd install,
-new-LXC provisioning, account/GID/mount guards, pinned runtime installers, local HTTPS,
-code rollback and data-preserving uninstall. Existing CT581 remains an adoption path.
+production Proxmox LXC provisioning without a fixed ID, account/GID/mount guards,
+pinned runtime installers, local HTTPS, code rollback and data-preserving uninstall.
+CT581 is historical and not an active or required deployment.
 
-Gate: install in a disposable Ubuntu guest, repeat safely, simulate an interrupted
-operation, reject unrelated listeners/units, update/rollback, and uninstall while
-hashes of preserved data remain unchanged. Check the actual Proxmox device/mount state.
+VM gate: keep source checkout separate from installed application; install, repeat,
+exercise safe interrupted-stage recovery and reject unrelated listeners/units; update,
+rollback and uninstall with preservation hashes; take and restore clean snapshots. Test
+HTTPS and independent application paths in the VM. Fixture or simulated nested-Proxmox
+evidence must be labeled as such. Actual Proxmox device, mount, GID and guest acceptance
+remains a separate target gate.
 
 ## M1 — Real microphone-to-answer vertical slice
 
-**Current state:** foundation paths implemented; real LLM/browser/STT integration pending.
+**Current state:** the current source checkout passed a one-turn Qwen3:4b CPU
+integration and a Playwright Chromium browser smoke test over trusted test HTTPS.
+The browser showed the model's spoken text and separate delivery note. Synthetic
+MediaRecorder WebM reached a fixture STT endpoint. Fixture TTS PCM played in the
+browser. The browser also saved generated audio, exported WAV, moved it to Trash,
+and restored it. These checks do not verify real STT/TTS inference, physical
+microphone use, audio quality, or the installed release. Qwen3:4b does not by itself
+qualify the production model and serving configuration under C11. M1 remains incomplete.
 
-Configure the actual local LLM, test its structured answer protocol, and verify the
-pinned TTS and optional CPU STT on the target guest. From Windows/Firefox, record,
-inspect/correct transcript, send, hear the answer, interrupt with Stop, and save/export
-a clip. Add useful stage timing and error states. Collect a real listening report.
+Configure a real local LLM where available and exercise its structured answer protocol.
+Test TTS/STT inference on CPU when VM GPU passthrough is unavailable. Requested GPU
+tests must fail explicitly if the VM has no usable physical GPU; never count software
+Vulkan or CPU fallback as GPU success. Use an automated browser with simulated
+microphone input for repeatable VM coverage. Cover HTTPS, audio-library save/export/
+Trash/restore, and diagnostic self-analysis, including incomplete-evidence reporting.
 
-Gate: ten ordinary turns, a technical/numerical turn, a long answer, an interruption,
-backend failure/recovery, and audio save/Trash/restore over trusted LAN HTTPS. No raw
-directions spoken, no cloud calls, no stale playback. This is the first milestone to
-finish before adding additional TTS engines.
+VM gate: add ten ordinary turns, a technical/numerical turn, a long answer, Stop,
+backend failure and recovery, diagnostic self-analysis, and explicit missing-evidence
+reporting. Exercise real local STT/TTS inference where practical. Current browser
+evidence covers one chat turn and fixture-backed media only. Keep Windows/Firefox
+trust, physical microphone, output devices, and listening acceptance as separate
+target gates. No raw directions spoken, no cloud calls, no stale playback. Finish
+the remaining M1 gates before adding TTS engines.
 
 ## M2 — Continuous conversation and complete cancellation
 
-**Current state:** planned beyond the foundation's explicit turns.
+**Current state:** unimplemented; planned beyond the foundation's explicit turns.
 
 Implement VAD/turn completion, push-to-talk fallback, incremental answer parsing,
 coherent segment planning, bounded LLM/TTS/audio queues, generation-wide cancellation
@@ -43,6 +74,7 @@ based on actual transport tests. Add speaker echo/double-talk and reconnect beha
 Gate: pauses do not prematurely steal the turn; speaking/Stop cancels old audio and
 upstream work; no stale events after reconnect; no accumulating latency over a longer
 session. Measure audible onset and compute cancellation separately.
+
 
 ## M3 — Expressive coherence, profiles and persistent conversations
 
@@ -81,12 +113,19 @@ rollback policy is explicit.
 
 Implement comparison sessions, human ratings, capability probes, finite experiment
 budgets, resource dashboards and reviewed runtime presets. Compare priority/queue
-options, STT profiles and selected alternative TTS engines. Test GPU sharing deliberately.
+options, STT profiles and selected alternative TTS engines. Establish a CPU/GPU test
+matrix across cold, warm, idle, voice change, concurrency, cancellation, and mixed
+workloads before optimizer conclusions. GPU-requested tests require verified hardware
+acceleration and must report failure when it is unavailable, not substitute CPU or
+software Vulkan. Test GPU sharing deliberately.
+Bare-metal PCIe/SR-IOV passthrough and Venus paravirtualized Vulkan are separate
+profiles; Venus does not satisfy PCIe passthrough acceptance.
 Optional acoustic affect is a separately evaluated extension, not inferred certainty.
 
 Gate: reproducible evidence, no false automatic quality winner, safe cancellation,
 known-good profile restoration and license-aware model selection. Changes to CPU/GPU
-allocation require a measured bottleneck and an explicit deployment decision.
+allocation require a measured bottleneck and an explicit deployment decision. A GPU
+matrix plan or CPU-only coverage does not establish GPU results or complete M6.
 
 ## M7 — Release hardening
 

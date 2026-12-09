@@ -2,71 +2,121 @@
   "schema_version": 1,
   "reviewed_date": "2026-12-09",
   "project": "VoiceChat",
-  "next_action": "Qualify the installed foundation on the existing guest with the actual local LLM and Windows/Firefox, then complete M1 before expanding engines.",
+  "next_action": "Follow prompts/RECONCILE-M1-VM.md. Preserve the reported OMP browser work and current test VM. Integrate and publish reviewed source, then complete real VM lifecycle and CPU STT checks. Inspect VM GPU access before pinned native TTS preparation. Keep physical, LAN, listening, and Proxmox acceptance separate. CT581 is removed and must not be recreated.",
   "milestones": [
     {
       "id": "M0",
       "name": "Reproducible foundation and lifecycle",
       "status": "implemented_target_acceptance_pending",
       "depends_on": [],
-      "requirements": ["D01", "D02", "D03", "D04", "D05", "D06", "D10"],
-      "gate": "Disposable-guest fresh install, repeat, interrupted-stage recovery, update, rollback and preservation-checked uninstall."
+"requirements": ["D01", "D02", "D03", "D04", "D05", "D06", "D10", "D11"],
+      "gate": "In an isolated Ubuntu 24.04 VM with a separate source checkout and installed application, install, repeat, recover an interrupted stage, update, roll back, and verify data-preserving uninstall. Use snapshots for clean states. Actual Proxmox LXC device, mount, and identity acceptance is separate; label simulated nested-Proxmox evidence as simulation."
     },
     {
       "id": "M1",
       "name": "Real microphone-to-answer vertical slice",
       "status": "foundation_implemented_integration_pending",
-      "depends_on": ["M0"],
-      "requirements": ["C01", "C02", "C03", "C04", "V01", "V03", "A01", "A03", "B01", "D07", "P01", "P02", "P03", "Q01"],
-      "gate": "Real local LLM/STT/TTS, trusted Windows/Firefox microphone/playback, ten turns, Stop, save/export and basic archive recovery."
+"depends_on": ["M0"],
+      "requirements": ["C01", "C02", "C03", "C04", "V01", "V03", "A01", "A03", "B01", "D07", "P01", "P02", "P03", "Q01", "C11"],
+      "gate": "VM: real local LLM, real CPU STT with known speech, supported real TTS where available, automated browser with simulated microphone, HTTPS, audio save/export/Trash/restore, and diagnostic self-analysis. Production model claims require exact checkpoint and serving-configuration qualification under C11. Separate target gates: Windows/Firefox trust and audio, physical microphone/playback/listening, Radeon performance, and actual Proxmox."
     },
     {
       "id": "M2",
       "name": "Continuous conversation and complete cancellation",
       "status": "planned",
-      "depends_on": ["M1"],
+"depends_on": ["M1"],
       "requirements": ["C05", "C06", "C07", "C08", "Q01", "Q05"],
-      "gate": "VAD/turn taking, bounded incremental segmentation, measured playback and backend cancellation, reconnect without stale events."
+      "gate": "Implement VAD and turn taking, bounded incremental segmentation, measured playback and backend cancellation, and reconnect without stale events. Preserve the explicit-turn fallback."
     },
     {
       "id": "M3",
       "name": "Expressive coherence and persistent profiles",
       "status": "planned",
-      "depends_on": ["M2"],
-      "requirements": ["C09", "C10", "V02", "V04", "V05", "V06", "V07", "V08", "V09", "B02", "Q04"],
+      "depends_on": [
+        "M2"
+      ],
+      "requirements": [
+        "C09",
+        "C10",
+        "V02",
+        "V04",
+        "V05",
+        "V06",
+        "V07",
+        "V08",
+        "V09",
+        "B02",
+        "Q04",
+        "C11"
+      ],
       "gate": "Listening matrix, identity/accuracy continuity, pronunciation checks, profile inheritance and persistent interrupted-history semantics."
     },
     {
       "id": "M4",
       "name": "Voice Studio and cloning",
       "status": "planned",
-      "depends_on": ["M3"],
-      "requirements": ["S01", "S02", "S03", "S05", "A02", "P04"],
+      "depends_on": [
+        "M3"
+      ],
+      "requirements": [
+        "S01",
+        "S02",
+        "S03",
+        "S05",
+        "A02",
+        "P04"
+      ],
       "gate": "Authorized reference processing, model-specific capabilities, held-out clone audition, persistent registry and protected references."
     },
     {
       "id": "M5",
       "name": "Generation, durable assets and operations",
       "status": "planned",
-      "depends_on": ["M3", "M4"],
-      "requirements": ["S04", "S05", "A04", "A05", "A06", "A07", "A08", "D09", "Q02"],
+      "depends_on": [
+        "M3",
+        "M4"
+      ],
+      "requirements": [
+        "S04",
+        "S05",
+        "A04",
+        "A05",
+        "A06",
+        "A07",
+        "A08",
+        "D09",
+        "Q02"
+      ],
       "gate": "Resumable long generation, pack import/export, usage-aware cleanup, consistent backup/restore and explicit migrations."
     },
     {
       "id": "M6",
       "name": "Laboratory and additional engines",
       "status": "planned",
-      "depends_on": ["M3", "M5"],
-      "requirements": ["V10", "B03", "B04", "B05", "D08"],
-      "gate": "Bounded reproducible experiments, approved quality gates, known-good restoration, sharing tests and license-aware model selection."
+"depends_on": ["M3", "M5"],
+      "requirements": ["V10", "B03", "B04", "B05", "D08", "C11"],
+      "gate": "Run a bounded, reproducible CPU/GPU matrix across cold, warm, idle, voice-change, concurrency, cancellation, and mixed workloads. Require verified physical GPU acceleration for GPU results, with no CPU or software-Vulkan fallback. Preserve quality gates, known-good restoration, sharing tests, license-aware model selection, and C11 qualification for every model role."
     },
     {
       "id": "M7",
       "name": "Release hardening",
       "status": "planned",
-      "depends_on": ["M0", "M1", "M2", "M3", "M4", "M5", "M6"],
-      "requirements": ["Q03"],
+      "depends_on": [
+        "M0",
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6"
+      ],
+      "requirements": [
+        "Q03"
+      ],
       "gate": "Complete supported-profile evidence, long-session/failure/recovery tests, verified lifecycle and documented limitations."
     }
-  ]
+  ],
+  "development_environment": "isolated_test_vm",
+  "parallel_feature_plan": "voice-tools-roadmap.json",
+  "milestone_policy": "Preserve M IDs. Implementation dependencies do not globally block independent work on unrelated target acceptance."
 }
