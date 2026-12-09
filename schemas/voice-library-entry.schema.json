@@ -1,0 +1,393 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Geeboh/VoiceChat/schemas/voice-library-entry.schema.json",
+  "title": "Proposed versioned voice and scene library metadata",
+  "description": "Private bytes/paths/credentials are not fields. Presentation labels are user/asset descriptors, not inferred personal age, sex or gender. Fields are filtered by caller grants.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "item_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "voice_profile",
+        "persona",
+        "reference",
+        "reference_bank",
+        "audio",
+        "pack",
+        "scene",
+        "environment",
+        "effect_preset",
+        "pattern",
+        "journey"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "revision": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "maxItems": 30
+    },
+    "owner_scope": {
+      "type": "string",
+      "enum": [
+        "user",
+        "shared_approved",
+        "session"
+      ]
+    },
+    "origin": {
+      "type": "string",
+      "enum": [
+        "preset",
+        "real_user_reference",
+        "synthetic_design",
+        "derived_transform",
+        "generated_audio",
+        "licensed_asset",
+        "user_uploaded",
+        "scene_recipe"
+      ]
+    },
+    "lineage": {
+      "type": "object",
+      "properties": {
+        "source_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+          },
+          "maxItems": 64
+        },
+        "source_hashes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "maxItems": 64
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "runtime_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "model_revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "recipe_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "human_selected": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "source_ids",
+        "method"
+      ],
+      "additionalProperties": false
+    },
+    "language_labels": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "maxItems": 20
+    },
+    "presentation_labels": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160
+      },
+      "maxItems": 20
+    },
+    "label_provenance": {
+      "type": "string",
+      "enum": [
+        "user_supplied",
+        "upstream_description",
+        "qualified_measurement",
+        "unknown"
+      ]
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+      },
+      "maxItems": 64
+    },
+    "compatible_runtime_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+      },
+      "maxItems": 20
+    },
+    "allowed_uses": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "assistant_voice",
+          "persona_voice",
+          "scene_actor",
+          "standalone_generation",
+          "audition",
+          "reference_refinement"
+        ]
+      },
+      "maxItems": 6
+    },
+    "selection_policy": {
+      "type": "string",
+      "enum": [
+        "explicit_only",
+        "when_context_matches_preferences"
+      ]
+    },
+    "retention": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "enum": [
+            "session",
+            "saved"
+          ]
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "trashed": {
+          "type": "boolean"
+        },
+        "expires_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "scope",
+        "pinned",
+        "trashed"
+      ],
+      "additionalProperties": false
+    },
+    "dependency_counts": {
+      "type": "object",
+      "properties": {
+        "references": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "voices": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "personas": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "active_jobs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "renders": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "license": {
+      "type": "object",
+      "properties": {
+        "identifier": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "attribution": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "source_url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "redistribution": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "restricted",
+            "unknown"
+          ]
+        },
+        "reviewed_revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        }
+      },
+      "required": [
+        "identifier",
+        "redistribution"
+      ],
+      "additionalProperties": false
+    },
+    "ratings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "rating_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "user_rating",
+              "qualified_measurement",
+              "assistant_proposal"
+            ]
+          },
+          "dimension": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "value": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+          }
+        },
+        "required": [
+          "rating_id",
+          "origin",
+          "dimension",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 32
+    },
+    "unknown_fields": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "maxItems": 32
+    }
+  },
+  "required": [
+    "schema_version",
+    "item_id",
+    "kind",
+    "name",
+    "revision",
+    "created_at",
+    "updated_at",
+    "owner_scope",
+    "origin",
+    "retention",
+    "unknown_fields"
+  ],
+  "additionalProperties": false
+}

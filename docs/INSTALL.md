@@ -1,10 +1,15 @@
 # Installation and first use
 
+**Current development policy:** CT 581 was removed after preflight. All builds and
+tests run inside an isolated test VM. The production LXC path remains supported;
+do not use it to replace the VM testing workflow. See
+[development and testing](DEVELOPMENT-ENVIRONMENT.md).
+
 ## Choose the correct entry point
 
 | Situation | Action |
 | --- | --- |
-| The working preflight CT581 already exists | Install the application inside that guest; initially reuse its working TTS server |
+| A prepared Ubuntu test VM exists | Run the guest installer there; configure and qualify local backends |
 | You want a new guest from scratch | Run the `proxmox` bootstrap on the host with a free CTID |
 | Ubuntu24.04 is already prepared elsewhere | Provide the shared storage/GID/render access, then run the guest installer |
 | You only want to work on the source | Clone the repository and run the package checks; do not run a root installer |
@@ -13,9 +18,13 @@ The supplied scripts target the measured Ubuntu24.04/Proxmox/RADV environment. T
 do not install GPU drivers on the host or take exclusive ownership of the Radeon.
 Keep the existing Jellyfin and Agentic guest configurations unchanged.
 
-## Existing CT 581
+## Historical CT 581 adoption example
 
-Your working guest already has the useful prerequisites: nesting/keyctl, the managed
+The original preflight CT581 has been removed. The example below describes the earlier
+adoption path and is not a current deployment instruction. Do not run `pct exec 581`
+unless a separately authorized actual guest exists; testing belongs in the VM.
+
+The earlier working guest had the useful prerequisites: nesting/keyctl, the managed
 render device, `voice`, `render`, shared GID1000 and `/opt/models`. Install the
 foundation from the Proxmox host:
 

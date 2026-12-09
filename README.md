@@ -11,6 +11,13 @@ and conversation path, and a detailed implementation/acceptance package for fini
 the product. The distinction is deliberate: the measured TTS results are real, while
 browser naturalness, full interruption and cloning still need their own evidence.
 
+**Development update:** the former preflight CT 581 has been removed. All builds and
+testing run in an isolated VM; see [the environment policy](docs/DEVELOPMENT-ENVIRONMENT.md).
+The new [LLM voice-tools design](docs/VOICE-TOOLS.md) and
+[interactive audio-scene design](docs/SCENE-AUDIO.md) cover reusable user clones,
+reference-bank refinement, personas, spatial sound, environments, effects and journeys.
+Their catalogs/manuals are specifications, not enabled runtime tools.
+
 ## What is here
 
 | Area | Bootstrap scope |
@@ -68,8 +75,9 @@ bash /tmp/voicechat-bootstrap.sh proxmox --apply --apt-proxy http://192.168.1.10
 
 Defaults are CT581, 4 cores, 16 GiB RAM, 48 GiB `local-zfs`, `vmbr0`, the existing
 `/chunk01/ai-workspace/models` array directory, and PCI `0000:83:00.0`. An occupied
-CT581 is refused. For the already working preflight container, use the guest installer
-instead; see [adopting the existing guest](docs/INSTALL.md#existing-ct-581).
+CT581 is refused if occupied. The original preflight container no longer exists;
+use the [installation guide](docs/INSTALL.md) for a prepared guest or later production
+LXC, and the test VM for development.
 
 ### Enable actual voice services
 

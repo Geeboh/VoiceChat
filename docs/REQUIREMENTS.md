@@ -77,6 +77,29 @@ the supplied preflight evidence. Milestones are defined in `ROADMAP.md`.
 | Q04 | Keyboard navigation, readable focus/status, accessible playback controls and clear errors | F/P | M3: actual browser/accessibility review |
 | Q05 | Architecture permits replacing the foundation server/transport without replacing model/data contracts | Design | M2: stable versioned DTO/adapter tests and compatibility notes |
 
+## Voice tools, reusable identities and scenes
+
+These additions are **planned contracts**, not implemented runtime capabilities.
+Their VT/SA work plan is in `config/voice-tools-roadmap.json`; M milestone IDs remain.
+
+| ID | Requirement | State / acceptance |
+| --- | --- | --- |
+| T01 | Conversational LLM discovers permitted tools, retrieves exact schemas/manual topics and operates the same domain services as the UI | P / VT1: real local LLM preset select, audition and undo; bounded loop |
+| T02 | Saved user clone can be the assistant's voice, a persona voice, a scene actor or standalone speaker for arbitrary new dialogue | P / VT2–VT3: persistent registry, restart reconstruction, authorized reuse |
+| T03 | Curated references can refine a clone through immutable candidates, held-out evaluation, promotion and restore | P / VT3: genuine-source filtering, fixed baseline, actual evaluation lineage |
+| T04 | Reference improvement, multi-reference conditioning and weight fine-tuning are distinct qualified capabilities | P / VT3: no implicit online learning or unsupported fusion |
+| T05 | Younger/older and masculine/feminine/androgynous vocal variants preserve source lineage and declare transformation method | P / VT4: native/DSP/conversion distinctions and identity listening gate |
+| T06 | Persona/profile/preferences have scoped versioned updates and undo; ordinary delivery remains freeform | P / VT2–VT5: revision/idempotency and genuine feedback provenance |
+| T07 | Multiple actors interact in bounded scenarios with separate roles, knowledge, voices and user agency | P / SA4: actual turn/overlap scheduling, no fabricated real-user actions |
+| T08 | Listener/source positions, directions, motion, distance and output modes have explicit coordinate and renderer semantics | P / SA2: real HRTF/pan/output tests, declared near-field/occlusion limits |
+| T09 | Measured IRs, synthetic rooms and physical solvers are separate; imported assets retain license/layout/hash/provenance | P / SA2: channel/gain/import and attribution evidence |
+| T10 | Weather, ambience, voice effects and scene buses are independently adjustable and composable | P / SA3: bounded graphs, smooth changes, headroom/latency and dry source preservation |
+| T11 | Inner narration, ear-separated binaural beats, monaural patterns and pulses have distinct routes; preset labels do not claim measured brain states | P / SA3: actual signal/channel tests and listening feedback |
+| T12 | States, interactive journeys, loops and bookmarks use one audio clock, bounded resources and reliable cancellation | P / SA4: seek/restart/loop/late-event tests |
+| T13 | Scene exports include optional dry stems, mix and reproducible recipe/attribution pack | P / SA5: render/export and reconstruction evidence |
+| T14 | Actor Stop, scene Stop and emergency all-audio Stop have explicit scopes and actual acknowledgements | P / SA1–SA5: no orphaned loops/tails/jobs or stale restart |
+| T15 | All builds and tests run in a VM; no external preflight LXC dependency | Policy / every VT/SA task: recorded environment and separate GPU/browser/listening gates |
+
 ## Scope discipline
 
 The first release targets a trusted household LAN and one active conversation worker.

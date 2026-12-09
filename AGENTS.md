@@ -18,8 +18,12 @@ audio library. Conversation quality is the primary product, not a model leaderbo
 
 ## Working rules
 
-- Preserve existing user work and the working CT 581. A bootstrap invocation never
-  authorizes destruction of an existing container. The new-container command refuses it.
+- Preserve existing user work. CT 581 was removed after feasibility checks; retain its
+  measurements as historical evidence and do not depend on or recreate it for testing.
+  All builds and tests run in an isolated VM. Source authoring may occur in the checkout.
+  Read `docs/DEVELOPMENT-ENVIRONMENT.md`; attempt real GPU tests using observed access,
+  without assuming nesting proves GPU passthrough or changing parent-host bindings.
+  A bootstrap invocation never authorizes destruction of an existing container.
 - Reuse the service account and its actual primary GID. Never assume `voice` is a
   newly creatable user-private group; the observed guest uses GID 22.
 - Keep Proxmox host actions separate from guest packages, services, and application code.
@@ -48,6 +52,16 @@ audio library. Conversation quality is the primary product, not a model leaderbo
   code. Regenerate `MANIFEST.sha256` after the final file change and validate it.
 - Prefer focused commits and independent agent work with explicit file ownership.
   Do all useful authorized work before requesting missing deployment information.
+- The voice/scenes catalogs are contracts, not working runtime handlers. Read
+  `docs/VOICE-TOOLS.md`, `docs/SCENE-AUDIO.md` and `docs/VOICE-CLONE-LIFECYCLE.md`.
+  Advertise only implemented, granted, supported operations. Keep full manuals and
+  catalogs discoverable on demand rather than inserting them into every LLM turn.
+- Reusable user clones may be assistant/persona/scene voices under existing grants.
+  Preserve originals and versions; reference-bank refinement creates evaluated
+  candidates, not silent online model learning. Character roles never change identity
+  or tool authorization. Scene/audio effects use bounded declarative operations.
+- Track implementation, automated VM verification, real runtime/GPU acceptance and
+  listening separately. Unavailable acceptance gates do not block independent work.
 
 ## Commands
 
@@ -57,5 +71,5 @@ python3 scripts/package.py --manifest
 python3 scripts/package.py --check-manifest
 ```
 
-These repository checks do not install anything on the host. Real install tests use a
-disposable Ubuntu guest and the target GPU acceptance procedure.
+Run these repository checks in the test VM. They do not install anything on its host.
+Real install tests use a disposable Ubuntu VM/snapshot and the GPU acceptance procedure.

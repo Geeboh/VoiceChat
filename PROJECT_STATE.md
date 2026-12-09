@@ -2,6 +2,23 @@
 
 Last consolidated: 2026-12-09. Package version: `0.1.0-bootstrap`.
 
+## Current development policy and extension
+
+CT 581 was removed after the preflight work. All builds/tests belong in an isolated
+test VM; earlier instructions to adopt a running CT 581 are superseded. Nesting is
+enabled, and GPU tests must be attempted using actual discovered access. See
+`docs/DEVELOPMENT-ENVIRONMENT.md`.
+
+The voice-tools and audio-scene extension adds machine-readable contracts, two
+model-facing manuals, an offline discovery helper, schemas, a preset catalog and a
+parallel VT/SA implementation plan. **It does not connect live tool calls or implement
+cloning/refinement, scene rendering or effects.** See `docs/VOICE-TOOLS.md`,
+`docs/SCENE-AUDIO.md` and `config/voice-tools-roadmap.json`.
+
+The owner reported OMP commit `fe3af5dc81` in a separate active checkout. Reconcile
+that work rather than resetting it to this published bootstrap. Keep existing M IDs;
+VT/SA tracks do not rename M2 or erase its conversation requirements.
+
 ## Intent and priority
 
 The owner wants the most expressive and lifelike local conversation practical on the
@@ -11,13 +28,13 @@ more than a small isolated kernel-speed gain.
 
 ## Established facts
 
-- The existing unprivileged CT581 runs Ubuntu 24.04 and can open the shared AMD render
+- The former unprivileged CT581 ran Ubuntu 24.04 and could open the shared AMD render
   device as `voice`. RADV identifies an RX 5700 XT with roughly 8 GiB dedicated VRAM.
 - GID1000 passthrough and `/opt/models` array access were verified with real write tests.
 - The pinned qwentts.cpp/CustomVoice Q8 combination generated real audio on Vulkan.
   Warm short first-PCM results are roughly 54–57 ms; long-response RTF is roughly 0.21.
-- The same service can be used initially by this app. Its old foreground launcher and
-  new owned systemd unit must never compete for port8080.
+- The earlier service is historical evidence; no running endpoint in removed CT581 is
+  available. A future worker still needs exclusive ownership of its configured port.
 - Measured source/model hashes are in `config/verified-baseline.json`; raw recordings,
   host logs and private identifiers are not committed.
 
@@ -64,8 +81,9 @@ run on the owner's infrastructure.
 
 ## Next implementation step
 
-Run the foundation acceptance pass on the existing guest, connect the actual LLM,
-and complete milestone M1: a real microphone-to-local-LLM-to-local-voice loop with
-visible timings and explicit Stop. Then implement M2 streaming segmentation and
-generation-wide interruption. Do not claim the product complete by only expanding
-documentation or adding more model download buttons.
+Run the foundation acceptance pass in the isolated test VM with real local services.
+Continue independent implementation while target-only gates remain pending. The first
+voice-tool slice is discovery, supported session voice selection, audition and undo;
+then persistent personas/clones and the bounded scene layer. Complete M1/M2 conversation
+evidence without treating missing external LXC access as a global development blocker.
+Do not claim live tools or a completed product merely from schemas or documentation.

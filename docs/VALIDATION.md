@@ -1,5 +1,22 @@
 # Validation record and its limits
 
+## Voice-tools and scene extension
+
+This extension adds an offline catalog/manual helper, 17 authored regression tests,
+99 operation contracts, 128 preset specifications, schemas and implementation plans.
+The helper reads documentation and exports schemas; it has no live tool dispatcher,
+audio processing, network, subprocess or backend execution path.
+
+All new builds/tests are required to run in an isolated VM. The CI workflow now checks
+its VM environment before source/fixture validation, validates the catalog/manual
+mapping, and builds the source archive there. No new application build or test was
+executed in the source-authoring container. A later CI result is evidence for those
+automated checks only; actual tools, cloning/refinement, scenes, GPU/browser rendering
+and listening acceptance remain unimplemented or pending as their work plan states.
+
+The earlier 127-test record below belongs to the original bootstrap. Do not count its
+historical authoring environment as satisfying the newer VM-only policy retroactively.
+
 This is a runnable **bootstrap/application foundation**, with a documented route
 to the complete conversational product. Validation evidence is separated into
 source/fixture checks performed here, previously supplied hardware measurements,
