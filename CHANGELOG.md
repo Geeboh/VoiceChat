@@ -2,6 +2,10 @@
 
 ## Unreleased — LLM voice tools and interactive audio scenes
 
+- Add a continuation prompt for the owner-reported T6 browser checkpoint: preserve
+  active OMP commits, integrate the published feature branch, and publish to the
+  already authorized repository. Separate runnable CPU/lifecycle VM checks from
+  physical GPU, Windows/Firefox and listening gates; correct stale CT581 examples.
 - Require uncensored local runtime models across all LLM roles and execution/fallback
   targets; prohibit added content moderation and silent sanitization. Record actual
   model qualification separately from any universal zero-refusal claim.

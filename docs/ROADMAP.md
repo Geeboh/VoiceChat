@@ -28,13 +28,17 @@ new-LXC provisioning, account/GID/mount guards, pinned runtime installers, local
 code rollback and data-preserving uninstall. CT581 adoption is historical; use the
 isolated test VM for builds and acceptance work.
 
-Gate: install in a disposable Ubuntu guest, repeat safely, simulate an interrupted
+Gate: install in a disposable Ubuntu VM, repeat safely, simulate an interrupted
 operation, reject unrelated listeners/units, update/rollback, and uninstall while
-hashes of preserved data remain unchanged. Check the actual Proxmox device/mount state.
+hashes of preserved data remain unchanged. Check the optional Proxmox device/mount
+and ID mapping separately in an isolated nested-Proxmox acceptance environment.
 
 ## M1 — Real microphone-to-answer vertical slice
 
-**Current state:** foundation paths implemented; real LLM/browser/STT integration pending.
+**Current state:** foundation paths implemented. A separate OMP checkpoint reports
+trusted-HTTPS Chromium with a real local LLM, synthetic microphone and fixture
+STT/TTS. Source reconciliation and native/physical acceptance remain pending; see
+`prompts/RECONCILE-M1-VM.md` and `docs/VALIDATION.md`.
 
 Configure the actual local LLM, test its structured answer protocol, and verify the
 pinned TTS and optional CPU STT on the target guest. From Windows/Firefox, record,

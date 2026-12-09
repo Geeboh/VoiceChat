@@ -2,7 +2,7 @@
   "schema_version": 1,
   "reviewed_date": "2026-12-09",
   "project": "VoiceChat",
-  "next_action": "Use the isolated test VM for builds and tests; CT581 is removed. Continue independent M and VT/SA implementation while keeping actual backend/GPU/browser/listening gates separate.",
+  "next_action": "Follow prompts/RECONCILE-M1-VM.md: preserve the reported OMP browser commits, integrate the published feature branch and publish to Geeboh/VoiceChat; complete real VM lifecycle and CPU STT checks while physical GPU/browser/listening gates remain separate. CT581 is removed.",
   "milestones": [
     {
       "id": "M0",
@@ -18,7 +18,7 @@
         "D06",
         "D10"
       ],
-      "gate": "Disposable-guest fresh install, repeat, interrupted-stage recovery, update, rollback and preservation-checked uninstall."
+      "gate": "Disposable Ubuntu VM fresh install, repeat, interrupted-stage recovery, update, rollback and preservation-checked uninstall; optional provisioner acceptance separately in isolated nested Proxmox."
     },
     {
       "id": "M1",

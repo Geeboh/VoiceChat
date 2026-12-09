@@ -176,7 +176,7 @@ idle VRAM is available. An 8 GiB budget includes model weights, KV cache, comput
 buffers, other processes and driver allocations. GTT capacity is not extra dedicated
 VRAM or memory reserved for a 16 GiB container.
 
-The EPYC exposes many logical CPUs, but CT581 initially has four cores. Record guest
+The EPYC exposes many logical CPUs; the removed preflight CT581 had four cores. Record guest
 affinity/cgroup limits before selecting threads/build jobs. If recognition becomes the
 bottleneck, compare a larger guest allocation and models under representative load.
 Do not change CPU pinning, host power settings or Jellyfin configuration automatically.

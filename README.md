@@ -1,8 +1,8 @@
 # VoiceChat
 
 Local voice conversation with local LLMs, expressive speech, and a browser interface.
-The first hardware profile is an Ubuntu 24.04 unprivileged Proxmox LXC sharing an AMD
-RX 5700 XT through Vulkan.
+The first measured hardware profile used an Ubuntu 24.04 unprivileged Proxmox LXC
+sharing an AMD RX 5700 XT through Vulkan. Current builds and tests use an isolated VM.
 
 **This repository is a build bootstrap and a working application foundation. It is
 not yet the completed hands-free conversational product.** It includes executable
@@ -68,30 +68,44 @@ After installation, `voicechatctl update`, `voicechatctl doctor`,
 preserves config, state, models, reference audio, exports, certificates and accounts.
 See [lifecycle behavior and its trust boundary](docs/LIFECYCLE.md).
 
-### New Proxmox guest
+### Optional production Proxmox guest
 
-On the **Proxmox host**, the same downloaded bootstrap previews by default:
+Development uses the test VM. If separately choosing the production LXC path, select
+and inspect a free CTID explicitly on the **Proxmox host**. Set `VOICECHAT_CTID` to
+that ID first. The downloaded bootstrap previews by default:
 
 ```bash
-bash /tmp/voicechat-bootstrap.sh proxmox --apt-proxy http://192.168.1.106:3142
-bash /tmp/voicechat-bootstrap.sh proxmox --apply --apt-proxy http://192.168.1.106:3142
+: "${VOICECHAT_CTID:?Set VOICECHAT_CTID to an inspected, free cluster ID}"
+bash /tmp/voicechat-bootstrap.sh proxmox --ctid "$VOICECHAT_CTID" \
+  --apt-proxy http://192.168.1.106:3142
+bash /tmp/voicechat-bootstrap.sh proxmox --apply --ctid "$VOICECHAT_CTID" \
+  --apt-proxy http://192.168.1.106:3142
 ```
 
-Defaults are CT581, 4 cores, 16 GiB RAM, 48 GiB `local-zfs`, `vmbr0`, the existing
-`/chunk01/ai-workspace/models` array directory, and PCI `0000:83:00.0`. An occupied
-CT581 is refused if occupied. The original preflight container no longer exists;
-use the [installation guide](docs/INSTALL.md) for a prepared guest or later production
-LXC, and the test VM for development.
+Resource defaults are 4 cores, 16 GiB RAM, 48 GiB `local-zfs`, `vmbr0`, the existing
+`/chunk01/ai-workspace/models` array directory, and PCI `0000:83:00.0`. Occupied IDs
+are refused. The script retains a historical CTID default of 581, so pass an explicit
+chosen ID; the removed CT581 is not to be recreated for testing. Use the
+[installation guide](docs/INSTALL.md) for the Ubuntu VM and this separate deployment
+path. Provisioner acceptance belongs in an isolated nested-Proxmox environment.
 
 ### Enable actual voice services
 
-After installing the foundation inside the guest:
+After installing the foundation and preparing the mounted model store inside the
+Ubuntu VM, CPU STT and HTTPS can be prepared independently of the GPU. Run as root
+inside the VM:
 
 ```bash
-bash /opt/voicechat/current/scripts/prepare-runtime.sh --install-service
 python3 /opt/voicechat/current/scripts/prepare-stt.py --install-service
 python3 /opt/voicechat/current/scripts/configure-https.py \
   --host voicechat.home.arpa --apply
+```
+
+The pinned TTS preparer requires the physical RX5700XT/RADV device. Inspect actual
+VM access first; nesting alone is not evidence of passthrough. When it is present:
+
+```bash
+bash /opt/voicechat/current/scripts/prepare-runtime.sh --install-service
 ```
 
 Configure local DNS for that name and trust the generated public CA certificate on
@@ -99,9 +113,9 @@ Windows/Firefox. The default browser URL is `https://voicechat.home.arpa:8443`.
 The [installation guide](docs/INSTALL.md) includes the exact certificate location,
 LLM configuration, private access-token retrieval and validation sequence.
 
-If the old TTS server already owns `127.0.0.1:8080`, keep using it initially. The new
-runtime installer refuses to kill it. An operator can identify and stop that exact
-foreground/service owner when ready to move to the supervised unit.
+If a process already owns `127.0.0.1:8080` in the actual target, identify it before
+changing services. The runtime installer refuses to kill an unrelated listener.
+The removed preflight container does not provide a current endpoint.
 
 ## Why this baseline
 
@@ -126,12 +140,17 @@ Use [OMP-KICKOFF.md](prompts/OMP-KICKOFF.md) with an agent working in this repos
 It directs the agent to inspect the actual state, implement the next end-to-end
 milestone, test it, and keep evidence current. [CONTINUE.md](prompts/CONTINUE.md)
 resumes without rebuilding the project from scratch each turn.
+For the reported Chromium browser checkpoint, use
+[RECONCILE-M1-VM.md](prompts/RECONCILE-M1-VM.md) to preserve the active OMP commits,
+integrate the published branch and complete the available native VM checks.
 
 The [documentation index](docs/INDEX.md) links every design and operating document.
 The [roadmap](docs/ROADMAP.md) prioritizes a usable conversation loop before more
 runtime tuning or extra models.
 
 ## Local repository verification
+
+Run these commands inside the isolated test VM:
 
 ```bash
 python3 scripts/validate_package.py --run-tests

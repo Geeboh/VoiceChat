@@ -15,6 +15,8 @@ audio library. Conversation quality is the primary product, not a model leaderbo
 
 `prompts/OMP-KICKOFF.md` is the orchestration master prompt for implementation;
 `prompts/CONTINUE.md` resumes work without repeating completed stages.
+`prompts/RECONCILE-M1-VM.md` resumes the reported T6 browser checkpoint, preserving
+the active OMP history and completing available VM acceptance work.
 
 ## Working rules
 

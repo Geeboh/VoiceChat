@@ -59,7 +59,7 @@ the supplied preflight evidence. Milestones are defined in `ROADMAP.md`.
 | ID | Requirement | Initial state | Milestone / acceptance |
 | --- | --- | --- | --- |
 | D01 | GitHub-launchable install, update and uninstall; exact source commit recorded | F | M0: immutable archive/manifest verification, interrupted operation and idempotence |
-| D02 | Optional new Ubuntu24.04 CT581 with managed GPU attachment, nesting/keyctl and no host driver changes | F | M0: fresh disposable Proxmox guest test |
+| D02 | Optional new Ubuntu24.04 production LXC with an explicitly selected free ID, managed GPU attachment, nesting/keyctl and no host driver changes | F | M0: separate isolated nested-Proxmox provisioning test; removed CT581 is not a development dependency |
 | D03 | Preserve host-data GID1000 passthrough and models array bind with real service-user access tests | E/F | M0: read/write/traverse/create/rename/delete as voice |
 | D04 | Reuse existing voice group/user and preserve unrelated CTs, storage grants and ownership | F | M0: known GID22/GID1000 regression fixtures |
 | D05 | APT cache support, bounded network readiness/retry, private stage logs, resume after failure | F | M0: unavailable DHCP/proxy then successful retry without destruction |

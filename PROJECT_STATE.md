@@ -15,9 +15,30 @@ parallel VT/SA implementation plan. **It does not connect live tool calls or imp
 cloning/refinement, scene rendering or effects.** See `docs/VOICE-TOOLS.md`,
 `docs/SCENE-AUDIO.md` and `config/voice-tools-roadmap.json`.
 
-The owner reported OMP commit `fe3af5dc81` in a separate active checkout. Reconcile
-that work rather than resetting it to this published bootstrap. Keep existing M IDs;
-VT/SA tracks do not rename M2 or erase its conversation requirements.
+The owner reported OMP commit `fe3af5dc81` and subsequent browser checkpoint commits
+`90484be`, `7d84de9` and `aca8127` in a separate active checkout. At this handoff check,
+GitHub did not resolve `aca8127` in Geeboh/VoiceChat. Reconcile that work with the
+published feature branch rather than resetting it to this bootstrap. Keep existing
+M IDs; VT/SA tracks do not rename M2 or erase its conversation requirements.
+
+## Owner-reported browser checkpoint
+
+The 2026-12-09 continuation report states that Chromium used trusted HTTPS, synthetic
+microphone input, actual local Qwen3:4b chat and fixture STT/TTS; audio save/export,
+Trash and restore were exercised. It reports 133 passing tests and a 92-file manifest
+in the test VM. These results have not been independently reviewed in this published
+source tree. The separate published feature revision `13ccba2` passed 144 tests with
+no skips in CI and had 108 manifest entries; the counts describe different snapshots.
+
+T6 is reported complete within that browser-test scope. **M1 remains open.** Real
+CPU STT and actual installed application lifecycle checks can proceed in the VM;
+physical GPU, Windows/Firefox LAN and listening gates retain their distinct evidence
+requirements. Qwen3:4b protocol success does not establish C11 model qualification.
+
+Use [the M1 VM continuation prompt](prompts/RECONCILE-M1-VM.md). Publication to
+Geeboh/VoiceChat was already authorized. Preserve the running QEMU test VM if still
+healthy, inspect its actual state, and publish reviewed integration work without
+treating unavailable hardware as a global implementation blocker.
 
 ## Intent and priority
 
@@ -53,8 +74,8 @@ the next milestone. See `docs/APP-FOUNDATION.md` for endpoint-level scope.
 
 `docs/VALIDATION.md` records the checks actually performed. Source/unit checks and
 fixture tests do not certify a fresh Proxmox installation, the latest native builds,
-browser microphone behavior or perceived voice quality. Those gates stay open until
-run on the owner's infrastructure.
+browser microphone behavior or perceived voice quality. Run the applicable gates in
+the isolated VM and the remaining physical/LAN gates on their actual target profiles.
 
 ## Decisions to preserve
 
@@ -72,13 +93,15 @@ run on the owner's infrastructure.
    cloning from a checkpoint whose runtime rejects instructions.
 7. Use FLAC/native originals for references and masters, Opus for listening archives,
    explicit WAV export, and reversible Trash before permanent deletion.
-8. Prefer a modular native installation over adding a container engine inside the LXC.
+8. Prefer a modular native installation in the Ubuntu guest. Development uses the VM;
+   optional production LXC provisioning is a separate path and acceptance profile.
 
 ## Unresolved inputs
 
-- The real local LLM base URL, exact model ID, authentication method, structured-output
-  ability and response speed have not been supplied. Configure these locally; no
-  invented endpoint is embedded in the package.
+- The separate VM report identifies a working local Qwen3:4b endpoint. Recover its
+  actual configuration and evidence from that checkout before asking for deployment
+  inputs again. The published source has no live endpoint, credentials or qualified
+  production model configuration embedded in it.
 - The guest LAN address/DNS name and Windows trust policy need site-specific setup.
 - Human voice/style ratings and preferred assistant/reference voice are not recorded.
 - Cloning quality, CPU STT quality/latency, sustained browser playback, long idle tests,
@@ -86,7 +109,9 @@ run on the owner's infrastructure.
 
 ## Next implementation step
 
-Run the foundation acceptance pass in the isolated test VM with real local services.
+Reconcile the reported OMP browser work with the published feature branch, publish
+the integrated source and run actual lifecycle and CPU STT checks in the test VM.
+Inspect physical GPU exposure before attempting the pinned native TTS preparation.
 Continue independent implementation while target-only gates remain pending. The first
 voice-tool slice is discovery, supported session voice selection, audition and undo;
 then persistent personas/clones and the bounded scene layer. Complete M1/M2 conversation

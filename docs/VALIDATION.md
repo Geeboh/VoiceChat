@@ -1,5 +1,25 @@
 # Validation record and its limits
 
+## Latest published and owner-reported checkpoints
+
+These records describe separate source histories pending integration:
+
+| Snapshot | Evidence | Scope |
+| --- | --- | --- |
+| Published feature `13ccba2d60a4ca4568f247e55fb1c7d7c31ec4ec` | [GitHub VM run](https://github.com/Geeboh/VoiceChat/actions/runs/48260519427): 144 tests passed, zero skips; catalog/manual check, complete 108-entry manifest and source archive passed | Source/fixture validation in an isolated Ubuntu VM; no native speech/GPU or physical browser claim |
+| Owner-reported OMP `90484be`, `7d84de9`, `aca8127` | 2026-12-09 report: 133 tests passed, 92-file manifest, trusted-HTTPS Chromium with synthetic microphone, actual local Qwen3:4b chat, fixture STT/TTS and audio save/export/Trash/restore | Reported T6 browser checkpoint; commits and underlying evidence not independently reviewed in this published tree |
+
+GitHub did not resolve `aca8127` in Geeboh/VoiceChat at the handoff check. Do not add
+these counts, overwrite the active OMP work, or treat a fixture-backed browser pass
+as native speech/listening acceptance. The reported QEMU VM was deliberately left
+running; inspect its actual state before reusing it. See
+[the continuation prompt](../prompts/RECONCILE-M1-VM.md).
+
+M1 remains open. Actual application install/update/rollback/uninstall and CPU STT
+can proceed in the isolated VM without the Radeon. Physical GPU exposure must be
+observed; Windows/Firefox LAN, physical audio and listening remain separate gates.
+The reported Qwen3:4b endpoint is not automatically qualified under C11.
+
 ## Voice-tools and scene extension
 
 This extension adds an offline catalog/manual helper, 17 authored regression tests,
@@ -121,10 +141,11 @@ signed release and contains no pretrained models.
 
 ## Deployment checks still required
 
-Run the [acceptance gates](ACCEPTANCE.md) on the actual Ubuntu guest and Windows
-browser. At minimum: new guest creation, install/update/rollback/uninstall,
-account/GID mapping, model-store writes, native runtime build, real synthesis and
-recognition, port ownership, secure-context microphone capture, certificate trust,
-streamed browser playback, cancellation, and listening comparisons of the requested
-delivery styles. The earlier RX 5700 XT results are recorded separately in
+Run the [acceptance gates](ACCEPTANCE.md) in the isolated Ubuntu VM and on the actual
+Windows browser where the gate requires it. Complete real install/update/rollback/
+uninstall, account identity, model-store writes, CPU recognition and browser protocol
+checks independently of physical GPU access. Native Radeon synthesis, physical
+microphone/output, LAN trust, interruption and listening require their actual target
+profiles. Optional Proxmox creation/GID mapping is a distinct nested-Proxmox gate.
+The earlier RX 5700 XT results are recorded separately in
 [the verified baseline](VERIFIED-BASELINE.md), with their scope and unknowns intact.

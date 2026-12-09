@@ -10,10 +10,11 @@ executable. Do not claim the full voice toolset is installed after merging docum
 
 ## Reconcile before editing
 
-The owner reported an active OMP checkout containing commit `fe3af5dc81`; it was not
-present on published `main` at this handoff's starting point. Preserve and inspect that
-work. Merge/cherry-pick the extension into the active checkout; do not reset local
-state to the older public bootstrap. Resolve manifest/doc conflicts intentionally.
+The owner reported an active OMP checkout containing `fe3af5dc81` and later browser
+checkpoint commits `90484be`, `7d84de9` and `aca8127`. Preserve and inspect that work.
+Follow `prompts/RECONCILE-M1-VM.md` to integrate the current published feature branch
+without resetting local state to the older public bootstrap. Resolve manifest/doc
+conflicts intentionally and publish to the already authorized Geeboh/VoiceChat target.
 Keep existing M IDs; VT tasks are a parallel feature track, not a renaming of M2.
 
 CT 581 no longer exists. All builds and tests run inside the isolated test VM. Source

@@ -6,6 +6,12 @@ preparation and LAN HTTPS setup are separate explicit steps. A successful
 application install does not mean an LLM, speech recognizer, synthesizer, or
 trusted browser microphone connection has been configured.
 
+**Development and acceptance use an isolated Ubuntu 24.04 VM.** Run all builds,
+application execution, automated tests and lifecycle mutations there. CT581 was
+removed after preflight; it is not a working installation to adopt. Keep the source
+checkout separate from the installed release and use VM snapshots for clean-install,
+rollback and uninstall tests. See [development policy](DEVELOPMENT-ENVIRONMENT.md).
+
 ## Supported layout
 
 | Location | Purpose | Default uninstall |
@@ -36,8 +42,12 @@ port (normally 8080); application updates do not rebuild or replace model files.
 
 ## Install directly from GitHub
 
-Run these commands **inside the Ubuntu LXC**, as root, after the shared models
-directory has been mounted at `/opt/models`:
+Run these commands **inside the isolated Ubuntu 24.04 VM**, as root. Prepare a mounted
+model/data filesystem at `/opt/models` and GID1000 access to the intended test namespace.
+Use a VM-owned volume or isolated test dataset for lifecycle and preservation checks.
+The installer creates/reuses `voice` and its group memberships. It checks that
+`/opt/models` exists as a directory; it does not itself prove a mount or a production
+host's GID mapping. The native runtime preparers additionally require an actual mount.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Geeboh/VoiceChat/main/bootstrap.sh -o /tmp/voicechat-bootstrap.sh
@@ -60,6 +70,8 @@ curl -fsSL https://raw.githubusercontent.com/Geeboh/VoiceChat/main/bootstrap.sh 
 then comes from that immutable SHA. For a reproducible rollout, replace `main`
 in **both** the bootstrap URL and `--ref` with the reviewed full commit SHA.
 The resolved revision is printed and retained in the installed release metadata.
+Publish the integrated test revision before testing this GitHub entry point; it cannot
+download a commit that exists only in an OMP checkout.
 
 The bootstrap download needs `curl`, `python3`, working DNS, and HTTPS access
 to GitHub's API/raw-content/archive hosts. Ubuntu's package stage installs
@@ -67,10 +79,13 @@ Python, curl, CA certificates, FFmpeg, and OpenSSL; it does not upgrade the OS.
 `--skip-packages` skips that stage for an already prepared or offline guest.
 It does not install missing prerequisites by some other route.
 
-The installer rejects a Proxmox host and unsupported guests. The separate
-`bootstrap.sh proxmox` entry point invokes the host provisioning script, previews
-by default, and requires its explicit `--apply` option to create a container.
-Read the main README and provisioning documentation before using that command.
+The installer rejects a Proxmox host and unsupported guests. The optional production
+`bootstrap.sh proxmox` entry point is a different operation: it invokes a host
+provisioner, previews by default, and requires `--apply` to create a container. Choose
+and inspect a free CTID explicitly; do not use the removed CT581 as an assumed default.
+Test that provisioner only in an isolated nested Proxmox environment with test storage.
+It is not a substitute for native VM lifecycle testing or authorization to change the
+production parent host. See [installation](INSTALL.md).
 
 ### What installation does
 
@@ -108,16 +123,17 @@ the maintainer or a defense against a compromised repository/commit. Do not
 describe this bootstrap as cryptographically authenticated beyond its actual
 HTTPS/commit/hash checks. Release signing is a later distribution hardening task.
 
-### Existing preflight container 581
+### Historical preflight data
 
-Keep the working CT and its model directory. Installing the new application in
-that guest reuses its service account and shared GID access. The application can
-point at the already running TTS endpoint during migration. Do not start a new
-managed TTS service on port 8080 until the actual existing socket owner has been
-identified and intentionally stopped through its own supervisor/terminal.
+CT581 and its service endpoint are no longer available. Preserve its benchmark
+records and any separately retained model/media files as historical assets; do not
+recreate or try to adopt that container for testing. Configure actual VM backends.
+An occupied service port still requires identifying its real owner before an intended
+replacement through that process's own supervisor; the installer does not terminate
+unrelated workers.
 
-The new app asset root is distinct from the previous CLI audio library. Neither
-the installer nor the archive browser treats old preflight files as disposable.
+The app asset root remains distinct from the previous CLI audio library. Neither the
+installer nor the archive browser treats retained preflight files as disposable.
 
 ## Update
 
@@ -205,11 +221,18 @@ shared model array is never a recursive uninstall target.
 
 ## Validation boundary
 
+Record real VM lifecycle acceptance separately: actual account/package/systemd work,
+fresh install, repeat, pinned update, controlled failure recovery, rollback and
+preservation-checked uninstall/reinstall. Compare hashes of the intended preserved
+test data. VM-volume results do not establish production ZFS/bind-mount backup or
+Proxmox mapping behaviour; those belong to their own supported-deployment gates.
+
 Automated tests exercise manifest verification, hostile archive entries,
 existing-group reuse, idempotent source staging, private-umask traversal, source
 and release path containment, occupied-port refusal, failed-candidate isolation,
 failed-health rollback, proxy validation, ownership checks, and preservation of
 state/config/shared models on uninstall. They use temporary directories and
-mock account/APT/systemd mutations. They do **not** claim a fresh Proxmox creation,
-real systemd restart, browser certificate trust, GPU workload, or acoustic quality
-was tested on the user's server during package generation.
+mock account/APT/systemd mutations. Run those automated tests inside the test VM too.
+Fixture passes do **not** claim a fresh Proxmox creation, real systemd restart,
+browser certificate trust, GPU workload, or acoustic quality. Exact evidence belongs
+in the validation record with its environment, source revision and observed scope.
