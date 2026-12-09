@@ -4,6 +4,20 @@ The bootstrap implements a useful foundation and records the full target. Work p
 through observable end-to-end milestones. Infrastructure tuning must not indefinitely
 delay a conversation the owner can actually use.
 
+## Parallel voice-tools and audio-scene track
+
+`config/voice-tools-roadmap.json` adds VT1–VT5 and SA1–SA5 without renaming existing
+M milestones. It covers LLM-operated voice/profile/persona tools, reusable user clones,
+reference-bank refinement, spatial audio, environments, actors/scenarios, effects,
+patterns and journeys. See [the voice design](VOICE-TOOLS.md) and
+[scene design](SCENE-AUDIO.md).
+
+Implementation dependencies and acceptance evidence are separate. All builds/tests
+run in the isolated VM; CT 581 is removed. A missing physical/listening gate blocks
+the corresponding claim or release, not independent registry/protocol/UI work.
+Earlier CT adoption examples are historical. Reconcile the active OMP checkout before
+merging this track; do not replace its task history with an older published snapshot.
+
 ## M0 — Reproducible foundation and lifecycle
 
 **Current state:** implementation delivered; one install from a local source archive
@@ -13,23 +27,25 @@ uninstall, and snapshot/restore acceptance remain pending.
 Deliverables: GitHub bootstrap, immutable source/manifest, application/systemd install,
 production Proxmox LXC provisioning without a fixed ID, account/GID/mount guards,
 pinned runtime installers, local HTTPS, code rollback and data-preserving uninstall.
-CT 581 is not an active or required deployment.
+CT581 is historical and not an active or required deployment.
 
 VM gate: keep source checkout separate from installed application; install, repeat,
-exercise safe interrupted-stage recovery, update/rollback, and preservation-checked
-uninstall. Snapshot and restore clean states. Test HTTPS and independent application
-paths in the VM. Fixture or simulated nested-Proxmox evidence must be labeled as such.
-Actual Proxmox device, mount, GID, and guest acceptance remains a separate target gate.
+exercise safe interrupted-stage recovery and reject unrelated listeners/units; update,
+rollback and uninstall with preservation hashes; take and restore clean snapshots. Test
+HTTPS and independent application paths in the VM. Fixture or simulated nested-Proxmox
+evidence must be labeled as such. Actual Proxmox device, mount, GID and guest acceptance
+remains a separate target gate.
 
 ## M1 — Real microphone-to-answer vertical slice
 
 **Current state:** the current source checkout passed a one-turn Qwen3:4b CPU
 integration and a Playwright Chromium browser smoke test over trusted test HTTPS.
-The browser showed the model's spoken text and separate delivery note. Simulated
+The browser showed the model's spoken text and separate delivery note. Synthetic
 MediaRecorder WebM reached a fixture STT endpoint. Fixture TTS PCM played in the
 browser. The browser also saved generated audio, exported WAV, moved it to Trash,
 and restored it. These checks do not verify real STT/TTS inference, physical
-microphone use, audio quality, or the installed release. M1 remains incomplete.
+microphone use, audio quality, or the installed release. Qwen3:4b does not by itself
+qualify the production model and serving configuration under C11. M1 remains incomplete.
 
 Configure a real local LLM where available and exercise its structured answer protocol.
 Test TTS/STT inference on CPU when VM GPU passthrough is unavailable. Requested GPU

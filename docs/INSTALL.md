@@ -1,42 +1,47 @@
 # Installation and first use
 
-## Choose an installation route
+**Current development policy:** CT 581 was removed after preflight. All builds, application execution and automated tests run inside an isolated Ubuntu 24.04 test VM. The optional production LXC path is separate and does not replace VM testing. See [development and testing](DEVELOPMENT-ENVIRONMENT.md).
+
+## Choose the correct entry point
 
 | Situation | Action |
 | --- | --- |
-| Development or install testing | Use an isolated Ubuntu 24.04 VM. Keep the host checkout, VM checkout, and installed app under `/opt/voicechat` separate. Snapshot the clean VM and restore it before each fresh-install run. |
-| Production on Proxmox | Use the separate Proxmox LXC provisioning path with an explicitly selected unused CTID. |
-| Existing production LXC | Preserve its configuration and data, then use the guest installer. |
-| Source-only work | Clone the repository outside the test VM. Do not run the root installer on the checkout. |
+| Development or install testing | Use an isolated Ubuntu 24.04 VM. Keep the host checkout, VM checkout, and installed app under `/opt/voicechat` separate. Use a VM-owned test volume and restore a clean snapshot before each fresh-install run. |
+| Optional production Proxmox LXC | Use the separate Proxmox provisioning path with an explicitly selected unused CTID. |
+| Source-only work | Edit the checkout, but run package checks and all application tests in the VM. Do not run the root installer on the source checkout. |
 
-The VM is the development and install-test environment, not a production guest.
-The production LXC route remains supported. A successful VM check does not establish
-actual Proxmox provisioning, Radeon passthrough, or physical browser acceptance.
+The native scripts target Ubuntu 24.04. The pinned accelerated TTS preparer requires the measured RADV/Navi10 profile. Do not install GPU drivers on the parent host or take exclusive ownership of its Radeon. A VM test does not establish actual Proxmox provisioning, Radeon passthrough, or physical browser acceptance.
 
-### Install in the test VM
+## Install in the isolated Ubuntu VM
 
-Create an isolated Ubuntu 24.04 VM with the [documented QEMU workflow](VM-TESTING.md).
-Keep the host checkout separate from a VM checkout such as `~/VoiceChat` and
-`/opt/voicechat`. Take a clean snapshot before installing. Restore it before each
-fresh install. The VM workflow records the current VM facts and GPU boundary.
+Create an isolated Ubuntu 24.04 VM with the [documented QEMU workflow](VM-TESTING.md). Keep the host checkout separate from a VM checkout such as `~/VoiceChat` and the installed app at `/opt/voicechat`. Use a deliberately mounted, VM-owned model/data filesystem at `/opt/models`; do not use production array data as disposable test storage. Native runtime preparers require `/opt/models` to be an actual mount. The foundation installer checks the directory and service-account access but does not prove a mount or production host mapping. The installer creates or reuses `voice` and adds numeric GID1000 access without renumbering unrelated groups or recursively changing shared ownership.
 
-Run the bootstrap entry point inside the VM as root. Create a VM-local `/opt/models`
-directory first. Do not mount the host model directory into the test VM:
+Inspect the VM and mounted store before install:
 
 ```bash
-sudo install -d -o root -g root -m 0755 /opt/models
+systemd-detect-virt --vm
+systemctl is-system-running
+findmnt --mountpoint /opt/models
+getent group 1000
 ```
 
+Run bootstrap as root inside the VM. For acceptance, use the same reviewed full commit SHA in the raw bootstrap URL and `--ref`:
+
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Geeboh/VoiceChat/main/bootstrap.sh \
+COMMIT='<full-reviewed-commit-sha>'
+curl -fsSL "https://raw.githubusercontent.com/Geeboh/VoiceChat/${COMMIT}/bootstrap.sh" \
   -o /tmp/voicechat-bootstrap.sh
-bash /tmp/voicechat-bootstrap.sh install
+bash /tmp/voicechat-bootstrap.sh install --ref "$COMMIT"
+voicechatctl doctor
 ```
 
-For a controlled test, fetch the script from a reviewed full commit and add
-`--ref <the-same-full-commit>`. `main` is a convenience channel, not a signed
-release. The resolved commit is recorded in installed release metadata. A local
-source-archive install succeeded in the VM; the fresh GitHub install gate remains open.
+A local source-archive install is not evidence of a fresh GitHub install. A successful VM run does not establish a production LXC or hardware gate. If using the existing apt-cacher-ng service, add `--apt-proxy http://192.168.1.106:3142` to the install command.
+
+The application defaults TTS to `http://127.0.0.1:8080`; that address does not establish that a worker exists. Configure and qualify actual VM backends separately. The audio registry is `/opt/models/voice-chat/voicechat-assets`. Historical preflight media/model directories are preserved, but CT581 and its old endpoint are unavailable.
+
+## Optional production Proxmox provisioner
+
+This is a separate deployment path. Run `bootstrap.sh proxmox` on a deliberately selected Proxmox host, with `VOICECHAT_CTID` set to an inspected free cluster ID. It previews by default and requires `--apply` to create a container. Do not invoke the provisioner on the production parent merely to complete a development gate. Test it only in an isolated nested Proxmox environment with test storage where practical. The provisioner refuses occupied IDs and has no destroy/recreate mode. Existing production guests are not provisioning fixtures.
 
 ### Provision a production Proxmox LXC
 
@@ -131,7 +136,14 @@ voicechatctl doctor
 
 ## Install the pinned TTS worker
 
-For a clean guest, inside the guest:
+Run this inside the isolated Ubuntu VM only after the physical RX5700XT/RADV Navi10
+device is actually exposed and accessible there. Nesting alone does not prove access.
+This preparer qualifies the pinned Radeon/Vulkan path; it rejects llvmpipe and does
+not provide a CPU qualification mode. If the device is unavailable, record the observed
+limitation and continue CPU STT, lifecycle, protocol and independent implementation
+work. Do not detach or rebind the parent GPU to make the test pass.
+
+With the model store mounted and device access verified, run as root inside the VM:
 
 ```bash
 bash /opt/voicechat/current/scripts/prepare-runtime.sh --jobs 4 --install-service
@@ -154,9 +166,10 @@ ss -ltnp 'sport = :8080'
 systemctl status voicechat-tts --no-pager
 ```
 
-If it is the old foreground preflight process, stop it in its original terminal. If
-it is supervised elsewhere, stop its identified service. The installer never uses a
-broad `pkill -f tts-server`. It can restart only a verified owned worker.
+If a different foreground worker owns the port, inspect its origin and stop it through
+its own terminal/supervisor only when that replacement is intended. The removed
+preflight CT is not a current port owner. The installer never uses a broad
+`pkill -f tts-server`; it can restart only a verified owned worker.
 
 ```bash
 systemctl status voicechat-tts --no-pager
@@ -169,13 +182,16 @@ Do not interpret the diagnostic “first PCM” figure as browser audible onset.
 
 ## Install local speech recognition
 
+Run as root inside the VM:
+
 ```bash
 python3 /opt/voicechat/current/scripts/prepare-stt.py --install-service
 ```
 
 The initial CPU profile uses English `base.en`; `--model small.en` is available for a
-quality/latency comparison. Recognition performance on the four-core guest is not yet
-measured. The GPU remains available for expressive TTS. See [STT details](STT.md).
+quality/latency comparison. Record the VM's actual CPU allocation and measured
+recognition performance. This native CPU service can be tested without the Radeon.
+See [STT details](STT.md).
 
 The browser records explicitly, the application normalizes the submitted audio to
 16 kHz mono WAV, and the local whisper.cpp `/inference` endpoint transcribes it.
@@ -198,14 +214,14 @@ It uses a local CA without ACME/cloud certificate requests. Existing unrelated C
 configuration is not replaced. A supplied certificate/key pair is also supported;
 use `--help` for the matching inputs.
 
-For the generated CA, pull **only the public certificate** on the Proxmox host:
+For the generated CA, inspect **only the public certificate** inside the VM:
 
 ```bash
-pct pull <CTID> /etc/voicechat-proxy/root-ca.crt /root/voicechat-root-ca.crt
-openssl x509 -in /root/voicechat-root-ca.crt -noout -fingerprint -sha256
+openssl x509 -in /etc/voicechat-proxy/root-ca.crt -noout -fingerprint -sha256
 ```
 
-Copy that certificate to Windows using your normal file-transfer method and confirm
+Copy `/etc/voicechat-proxy/root-ca.crt` to the Windows test client using your normal
+file-transfer method and confirm
 its fingerprint. Import it as a trusted root for your account. If Firefox still does
 not trust it, import it under Settings → Privacy & Security → Certificates → View
 Certificates → Authorities and allow it to identify websites. Caddy's primary
@@ -217,6 +233,12 @@ context; a plain LAN HTTP address is insufficient. See Mozilla's
 [getUserMedia documentation](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia).
 The browser must resolve the chosen name to the guest and must see no certificate
 error. No SSH tunnel or internet-facing port forward is needed.
+
+Run automated browser integration in the test VM and record its actual browser and
+input/output devices. Chromium or synthetic microphone evidence does not satisfy the
+separate Windows/Firefox and physical-device acceptance profile. Keep those gates
+pending until that profile can be exercised under the agreed test arrangement; do not
+move the backend into an external LXC as a substitute.
 
 The application access token is generated during installation. Retrieve it locally
 inside the guest and paste it into the browser's authentication field:

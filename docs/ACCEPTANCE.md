@@ -3,53 +3,106 @@
 This document defines what must be demonstrated. It is not a list of tests already
 passed. Actual evidence belongs in `VALIDATION.md` and dated local acceptance reports.
 
-## A. Isolated VM lifecycle and deployment
+## A. Clean deployment and preservation
 
-Run builds, native compilation, installation, integration tests, and destructive
-lifecycle tests in an isolated Ubuntu 24.04 test VM. Keep source checkout separate from
-the installed app. Use snapshots/restores to recover repeatable clean states.
+Run builds, native compilation, application tests and destructive lifecycle tests in an
+isolated Ubuntu 24.04 test VM. Keep the source checkout separate from the installed app.
+Use VM snapshots and restore them for repeatable clean states. CT581 was removed after
+preflight and remains historical evidence only. Read [the development policy](DEVELOPMENT-ENVIRONMENT.md).
 
-| Gate | VM evidence | Separate production evidence |
+Record the source revision, VM and browser profile, real or fixture backends, synthetic
+or physical input, and measured or unobserved output for every result. An unavailable
+physical gate blocks its acceptance claim, not unrelated implementation or runnable
+CPU, protocol, and lifecycle work.
+
+### A1. Native application lifecycle in the Ubuntu VM
+
+| Gate | Isolated VM evidence | Separate production evidence |
 | --- | --- | --- |
-| Install and readiness | Fresh VM install, systemd/D-Bus readiness, bounded APT/network handling | Actual Proxmox LXC guest readiness |
-| Service identity and storage | Account/GID fixture behavior and app-owned paths | Real service-user access to managed render node and models-array bind |
-| Idempotence and recovery | Repeat setup, safely interrupt a stage, resume same revision/plan without losing data | Actual Proxmox guest state remains unchanged outside owned scope |
-| Unknown-state refusal | Unrelated unit, listener, path, or malformed marker remains unchanged | Unrelated LXC, volume, storage grant, and host ownership remain unchanged |
-| Update and rollback | Candidate validation, health switch, failed-candidate rollback, config/data preservation | Actual production LXC update behavior |
-| Uninstall | Owned app/services removed; models, audio, config, certificates preserved | No implicit LXC destruction; actual Proxmox scope verified |
+| VM readiness | Ubuntu 24.04, virtualization identity, systemd/D-Bus, bounded APT/network readiness | Actual Proxmox LXC guest readiness |
+| Test data store | Deliberate `/opt/models` mount, source, isolated namespace, GID1000 access | Actual shared array mount and mapping |
+| Service identity | Unprivileged account and GIDs; create/read/rename/delete test assets as the service user | Actual service-user access to managed render node and model array |
+| Fresh install | Published full-SHA source via GitHub bootstrap, valid manifest, owned service starts healthy | Actual production provisioner and guest behavior |
+| Idempotence and recovery | Repeat setup, safely interrupt a stage, resume the same revision and plan without data loss | Existing production guest remains unchanged outside owned scope |
+| Unknown-state refusal | Unrelated unit, listener, path, or malformed marker remains unchanged | Unrelated LXC, volume, grant, and host ownership remain unchanged |
+| Update and rollback | Verify candidate, switch after health check, recover failed candidate, preserve config and data | Actual production LXC update behavior |
+| Uninstall and reinstall | Remove owned code/services; retain asset/config/certificate hashes and reinstall against retained state | No implicit LXC destruction; verify exact provisioner scope |
 | HTTPS | Local VM HTTPS, exact origin/authentication, certificate restoration | Trusted Windows/Firefox LAN certificate and secure context |
+
+Use a VM-owned volume or isolated test dataset for destructive tests. The native runtime
+preparers require `/opt/models` to be an actual mount. The foundation installer checks
+only the directory and service-account access. A mocked `systemctl` test does not satisfy
+real service lifecycle acceptance. These application gates do not require the Radeon.
+
+### A2. Optional Proxmox production-path qualification
+
+Exercise the production LXC provisioner only in an isolated nested Proxmox environment
+inside the test VM, with separate test storage and an explicitly selected free CTID.
+Do not create an external LXC or recreate CT581 to complete development testing. Do not
+rebind the production parent's shared GPU.
+
+Record nesting/keyctl, managed device attachment when the physical device is exposed,
+subordinate GID1000 mapping, mount provenance, readiness, and resume. Verify refusal to
+touch occupied IDs, existing allocations, unrelated guests, and ambiguous runtime
+scaffolds. A nested fixture device or VM volume does not establish production Radeon
+access, array backup, or exact parent-host mapping. Keep those claims pending until
+evidence exists.
 
 Fixture tests and simulated nested-Proxmox results do not satisfy actual Proxmox
 acceptance. CT 581 is not an active or required deployment.
 
 ## B. Inference and GPU matrix
 
-- Configure real local inference services where practical. Record exact endpoint,
-  model, runtime, and whether each request used CPU or verified hardware acceleration.
-- CPU inference and hardware-independent tests remain valid when VM GPU passthrough is
-  unavailable. A requested GPU test must fail explicitly without verified GPU
-  acceleration. Software Vulkan or CPU fallback is not GPU success.
+- Configure real local inference where practical. Record exact source and submodule
+  revisions, endpoint, checkpoint, quantization, tokenizer/template, model and runtime
+  revisions, backend, voice, delivery, output format, build flags, and whether each
+  request used CPU or verified hardware acceleration.
+- CPU inference and hardware-independent tests remain valid when the VM has no GPU access.
+  A requested GPU test must fail explicitly without proof of actual acceleration. Do not
+  substitute CPU inference or software Vulkan and report GPU success.
 - For a GPU profile, prove the selected physical Radeon device, not llvmpipe or another
-  software device. Record runtime/model identity, output validity, and failures.
-- Record PCIe/VFIO or SR-IOV passthrough separately from Venus paravirtualized Vulkan.
-  A Venus workload is not bare-metal passthrough evidence.
-- Test CPU and GPU profiles across cold, warm, idle, voice change, concurrency,
-  cancellation, and mixed workloads before drawing optimizer conclusions.
-- Warm-up emits valid PCM silently; failure prevents a false ready state.
-- Observe GPU memory as shared-device state, never as locked or reserved based on one
-  idle snapshot. Historical RX 5700 XT timings in `VERIFIED-BASELINE.md` are not fresh
-  VM or optimizer results.
+  software device. Record device identity, service-account access, output validity, and
+  failures. Keep PCIe/VFIO or SR-IOV passthrough separate from Venus paravirtualized
+  Vulkan. Venus is not bare-metal passthrough evidence.
+- Inspect actual device exposure and permissions before native TTS preparation. The
+  pinned preparer is RADV/Navi10-specific and has no CPU qualification mode. If Radeon
+  access is absent, record the observed limitation and continue independent gates. Do
+  not change parent-host bindings or access.
+- Verify source/model hashes and build flags against the recorded profile. Confirm the
+  worker starts in an accessible directory and does not compete with an old worker.
+  Warm-up emits valid PCM silently; failure prevents a false ready state.
+- Test TTS text accuracy, preset identity, distinct requested delivery, output PCM
+  format, errors, idle behavior, and restart on the target hardware. Record added or
+  missing words, not only successful clips.
+- Test CPU STT against known recordings with representative Australian English, names,
+  numbers, quiet speech, and background sound. Retain expected and actual transcripts.
+  Compare base.en and small.en only where useful. A readiness probe or fixture transcript
+  does not establish recognition quality.
+- Test cold, warm, idle, voice change, concurrency, cancellation, and mixed workloads
+  before optimizer conclusions. Observe GPU memory as shared-device state, never as
+  locked or reserved based on one idle snapshot. Historical RX 5700 XT timings in
+  `VERIFIED-BASELINE.md` are not fresh VM or optimizer results.
 
 ## C. Browser and conversation
 
-Use an automated browser in the VM with simulated microphone input for repeatable
-integration coverage. Cover HTTPS, secure-context behavior, local transcription,
-editable submission, response playback path, Stop, audio-library save/export/Trash/
-restore, and diagnostic self-analysis for completeness and missing evidence.
+Use automated browser and integration tests in the VM. Record source revision, browser
+version, connection, input/output devices, actual backends, synthetic or physical input,
+and rendered versus physically heard output. Cover HTTPS and secure-context behavior,
+transcription, editable submission, response playback, Stop, save/export/Trash/restore,
+and diagnostic self-analysis for completeness and missing evidence.
 
-Separately use the actual Windows desktop, Firefox, microphone, and output device for
-physical acceptance. Record browser version, connection type, device choice, and
-whether headphones or speakers are used.
+| Profile | What a successful run can establish |
+| --- | --- |
+| VM Chromium with synthetic microphone and fixture STT/TTS | Chromium UI, HTTPS/authentication, capture/transport/playback protocol, cancellation, and recovery under those fixtures |
+| VM Firefox with the same declared fixtures | Firefox-specific automated behavior under those conditions |
+| VM browser with actual local STT/LLM/TTS | Native service integration for that VM/browser/input profile; record which outputs were rendered or physically heard |
+| Windows/Firefox with physical microphone/output | Intended client/device experience, permission handling, acoustic interaction, and audible behavior under the agreed test arrangement |
+
+An actual LLM with fixture STT/TTS is mixed evidence, not an all-native conversation.
+Synthetic input is not a physical microphone test, and Chromium is not Firefox. For final
+client acceptance, use the actual Windows/Firefox/device profile and record whether
+headphones or speakers are used. Keep that gate pending until exercised; never replace it
+with a fixture result or external LXC deployment.
 
 1. Trusted HTTPS, correct origin/authentication and `window.isSecureContext` true.
 2. Microphone permission grant/denial/revocation and device absence have clear UX.

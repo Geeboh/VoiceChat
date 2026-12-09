@@ -1,9 +1,10 @@
 # VoiceChat
 
 Local voice conversation with local LLMs, expressive speech, and a browser interface.
-Development and install testing use an isolated Ubuntu 24.04 VM. Production deployment
-on Proxmox LXC remains supported; actual Proxmox provisioning and Radeon passthrough
-are separate target gates.
+The first measured profile used an Ubuntu 24.04 unprivileged Proxmox LXC with an
+AMD RX 5700 XT exposed through Vulkan. Those results are historical. Development builds
+and tests use an isolated Ubuntu 24.04 VM. Production LXC provisioning remains supported;
+actual Proxmox behavior and PCIe or Venus GPU access are separate target gates.
 
 **This repository is a build bootstrap and a working application foundation. It is
 not yet the completed hands-free conversational product.** It includes executable
@@ -12,6 +13,17 @@ and conversation path, and a detailed implementation/acceptance package for fini
 the product. The distinction is deliberate: hardware measurements and their limits
 are kept in the [verified baseline](docs/VERIFIED-BASELINE.md). Browser naturalness,
 full interruption, and cloning still need their own evidence.
+
+**Development update:** the former preflight CT 581 has been removed. All builds and
+testing run in an isolated VM; see [the environment policy](docs/DEVELOPMENT-ENVIRONMENT.md).
+The new [LLM voice-tools design](docs/VOICE-TOOLS.md) and
+[interactive audio-scene design](docs/SCENE-AUDIO.md) cover reusable user clones,
+reference-bank refinement, personas, spatial sound, environments, effects and journeys.
+Their catalogs/manuals are specifications, not enabled runtime tools.
+
+**Model requirement:** all runtime LLM roles and fallback targets must follow the
+[uncensored model policy](docs/UNCENSORED-MODELS.md). VoiceChat adds no content
+moderation or silent sanitization; actual model qualification remains pending.
 
 ## What is here
 
@@ -63,31 +75,48 @@ After installation, `voicechatctl update`, `voicechatctl doctor`,
 preserves config, state, models, reference audio, exports, certificates, and accounts.
 See [lifecycle behavior and its trust boundary](docs/LIFECYCLE.md).
 
-### Production Proxmox LXC
+### Optional production Proxmox LXC
+
+Development uses the isolated test VM. To use the separate production LXC path, inspect
+and select a free CTID on the Proxmox host. Set `VOICECHAT_CTID` explicitly. The
+bootstrap previews by default.
 
 Use this route only for production provisioning on the Proxmox host. The creator
 previews by default. The installer script is downloaded in the earlier install
 section. Supply an unused numeric CTID explicitly for both preview and apply:
 ```bash
-read -r -p 'Unused CTID: ' CTID
-bash /tmp/voicechat-bootstrap.sh proxmox --ctid "$CTID"
-bash /tmp/voicechat-bootstrap.sh proxmox --ctid "$CTID" --apply
+: "${VOICECHAT_CTID:?Set VOICECHAT_CTID to an inspected, free cluster ID}"
+bash /tmp/voicechat-bootstrap.sh proxmox --ctid "$VOICECHAT_CTID" \
+  --apt-proxy http://192.168.1.106:3142
+bash /tmp/voicechat-bootstrap.sh proxmox --apply --ctid "$VOICECHAT_CTID" \
+  --apt-proxy http://192.168.1.106:3142
 ```
 
-Provisioning configures the managed render device, GID 1000 model mount, and
-unprivileged Ubuntu guest. Preserve existing service accounts and data. Do not treat
-the production LXC route as the isolated VM test route or as evidence that a fresh
-container was tested. See [production installation details](docs/INSTALL.md).
+The provisioner configures the managed render device, GID1000 model mount, and
+unprivileged Ubuntu guest. Preserve existing service accounts and data. The documented
+resource defaults use 4 cores, 16 GiB RAM, 48 GiB `local-zfs`, `vmbr0`, the existing
+`/chunk01/ai-workspace/models` array directory, and PCI `0000:83:00.0`. The script
+retains a historical CTID default of 581, so pass an inspected, unused ID. Never use
+CT581 for development testing. Provisioner acceptance belongs in an isolated
+nested-Proxmox environment. See the [installation guide](docs/INSTALL.md).
 
 ### Enable actual voice services
 
-After installing the foundation inside the guest:
+After installing the foundation and preparing the mounted model store inside the
+Ubuntu VM, CPU STT and HTTPS can be prepared independently of the GPU. Run as root
+inside the VM:
 
 ```bash
-bash /opt/voicechat/current/scripts/prepare-runtime.sh --install-service
 python3 /opt/voicechat/current/scripts/prepare-stt.py --install-service
 python3 /opt/voicechat/current/scripts/configure-https.py \
   --host voicechat.home.arpa --apply
+```
+
+The pinned TTS preparer requires the physical RX5700XT/RADV device. Inspect actual
+VM access first; nesting alone is not evidence of passthrough. When it is present:
+
+```bash
+bash /opt/voicechat/current/scripts/prepare-runtime.sh --install-service
 ```
 
 Configure local DNS for that name and trust the generated public CA certificate on
@@ -95,9 +124,9 @@ Windows/Firefox. The default browser URL is `https://voicechat.home.arpa:8443`.
 The [installation guide](docs/INSTALL.md) includes the exact certificate location,
 LLM configuration, private access-token retrieval and validation sequence.
 
-If the old TTS server already owns `127.0.0.1:8080`, keep using it initially. The new
-runtime installer refuses to kill it. An operator can identify and stop that exact
-foreground/service owner when ready to move to the supervised unit.
+If a process already owns `127.0.0.1:8080` in the actual target, identify it before
+changing services. The runtime installer refuses to kill an unrelated listener.
+The removed preflight container does not provide a current endpoint.
 
 ## Why this baseline
 
@@ -119,12 +148,17 @@ Use [OMP-KICKOFF.md](prompts/OMP-KICKOFF.md) with an agent working in this repos
 It directs the agent to inspect the actual state, implement the next end-to-end
 milestone, test it, and keep evidence current. [CONTINUE.md](prompts/CONTINUE.md)
 resumes without rebuilding the project from scratch each turn.
+For the reported Chromium browser checkpoint, use
+[RECONCILE-M1-VM.md](prompts/RECONCILE-M1-VM.md) to preserve the active OMP commits,
+integrate the published branch and complete the available native VM checks.
 
 The [documentation index](docs/INDEX.md) links every design and operating document.
 The [roadmap](docs/ROADMAP.md) prioritizes a usable conversation loop before more
 runtime tuning or extra models.
 
 ## Local repository verification
+
+Run these commands inside the isolated test VM:
 
 ```bash
 python3 scripts/validate_package.py --run-tests

@@ -1,0 +1,616 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Geeboh/VoiceChat/schemas/audio-scene.schema.json",
+  "title": "Proposed bounded reproducible audio scene",
+  "description": "Specification only. Listener is world-frame, quaternions normalized, graph acyclic except approved bounded-feedback modules, IDs/ports/channels/rates valid, timeline ordered/in range and budgets enforced by renderer. Spatial coordinates: metres, +X right,+Y up,+Z back, forward -Z.",
+  "x-semantic-validation": [
+    "Listener frame must be world.",
+    "Node IDs unique; edges reference existing compatible ports; output layout must be supported.",
+    "Graph cycles rejected; feedback exists only inside approved modules with bounded gain and delay.",
+    "All actor/profile/reference/asset IDs and versions resolve to owned compatible records.",
+    "Binaural-beat ear channels bypass HRTF/crossfeed/reverb unless user selects a different explicit effect.",
+    "Mix/output digital limits never claim calibrated ear-level loudness.",
+    "Scene Stop invalidates all jobs, loops, scheduled events and effect tails.",
+    "Every phase has a resource/latency budget and truthful fallback/refusal receipt."
+  ],
+  "type": "object",
+  "properties": {
+    "record_type": {
+      "const": "scene_snapshot"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "scene_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "revision": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "snapshot_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "scene_generation_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "renderer_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "renderer_revision": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "sample_rate": {
+      "type": "integer",
+      "minimum": 8000,
+      "maximum": 192000
+    },
+    "clock_origin_frame": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4147200000
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "listener": {
+      "$ref": "#/$defs/pose"
+    },
+    "actors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/actor"
+      },
+      "maxItems": 32
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/node"
+      },
+      "maxItems": 128
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/edge"
+      },
+      "maxItems": 256
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/asset"
+      },
+      "maxItems": 256
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/event"
+      },
+      "maxItems": 128
+    },
+    "output_profile_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "duration_frames": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4147200000
+    },
+    "repeat": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "counted",
+            "until_stopped"
+          ]
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "max_runtime_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "crossfade_frames": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5760000
+        }
+      },
+      "required": [
+        "mode",
+        "max_runtime_seconds",
+        "crossfade_frames"
+      ],
+      "additionalProperties": false
+    },
+    "budget_profile_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "acceptance_evidence_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+      },
+      "maxItems": 64
+    }
+  },
+  "required": [
+    "record_type",
+    "schema_version",
+    "scene_id",
+    "revision",
+    "snapshot_id",
+    "scene_generation_id",
+    "renderer_id",
+    "renderer_revision",
+    "sample_rate",
+    "clock_origin_frame",
+    "seed",
+    "listener",
+    "actors",
+    "nodes",
+    "edges",
+    "assets",
+    "events",
+    "output_profile_id",
+    "duration_frames",
+    "repeat",
+    "budget_profile_id",
+    "acceptance_evidence_ids"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "pose": {
+      "type": "object",
+      "properties": {
+        "frame": {
+          "type": "string",
+          "enum": [
+            "world",
+            "listener"
+          ]
+        },
+        "position_m": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -10000,
+            "maximum": 10000
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "orientation_xyzw": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "minItems": 4,
+          "maxItems": 4
+        }
+      },
+      "required": [
+        "frame",
+        "position_m",
+        "orientation_xyzw"
+      ],
+      "additionalProperties": false
+    },
+    "node": {
+      "type": "object",
+      "properties": {
+        "node_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "module_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "module_revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "source",
+            "effect",
+            "panner",
+            "environment",
+            "bus",
+            "generator",
+            "output"
+          ]
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "control_id": {
+                "$ref": "#/$defs/id"
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "native",
+                  "instruction_best_effort",
+                  "dsp",
+                  "conversion"
+                ]
+              },
+              "evidence_ref": {
+                "$ref": "#/$defs/id"
+              }
+            },
+            "required": [
+              "control_id",
+              "value",
+              "method"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 32
+        },
+        "input_layout": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "output_layout": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "latency_frames": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "tail_frames": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "resource_profile_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        }
+      },
+      "required": [
+        "node_id",
+        "module_id",
+        "module_revision",
+        "kind",
+        "parameters",
+        "input_layout",
+        "output_layout",
+        "latency_frames",
+        "tail_frames"
+      ],
+      "additionalProperties": false
+    },
+    "edge": {
+      "type": "object",
+      "properties": {
+        "from_node": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "to_node": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "from_port": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "to_port": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "from_node",
+        "to_node",
+        "from_port",
+        "to_port"
+      ],
+      "additionalProperties": false
+    },
+    "actor": {
+      "type": "object",
+      "properties": {
+        "actor_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "persona_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "persona_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "voice_snapshot_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "placement": {
+          "$ref": "#/$defs/pose"
+        },
+        "effect_graph_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "knowledge_scope_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "bus_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        }
+      },
+      "required": [
+        "actor_id",
+        "persona_id",
+        "persona_version",
+        "voice_snapshot_id",
+        "placement",
+        "knowledge_scope_id",
+        "bus_id"
+      ],
+      "additionalProperties": false
+    },
+    "event": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "at_frame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4147200000
+        },
+        "action_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "target_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "control_id": {
+                "$ref": "#/$defs/id"
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "native",
+                  "instruction_best_effort",
+                  "dsp",
+                  "conversion"
+                ]
+              },
+              "evidence_ref": {
+                "$ref": "#/$defs/id"
+              }
+            },
+            "required": [
+              "control_id",
+              "value",
+              "method"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 24
+        }
+      },
+      "required": [
+        "event_id",
+        "at_frame",
+        "action_id",
+        "target_id",
+        "parameters"
+      ],
+      "additionalProperties": false
+    },
+    "asset": {
+      "type": "object",
+      "properties": {
+        "asset_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "speech",
+            "ambience",
+            "impulse_response",
+            "hrtf",
+            "brir",
+            "foley",
+            "music",
+            "tone",
+            "recipe"
+          ]
+        },
+        "sample_rate": {
+          "type": "integer",
+          "minimum": 8000,
+          "maximum": 192000
+        },
+        "channels": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "layout": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "license_record_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "normalization_recipe_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        }
+      },
+      "required": [
+        "asset_id",
+        "sha256",
+        "kind",
+        "layout",
+        "license_record_id"
+      ],
+      "additionalProperties": false
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    }
+  }
+}
