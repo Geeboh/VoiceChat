@@ -2,7 +2,7 @@
   "schema_version": 1,
   "reviewed_date": "2026-12-09",
   "project": "VoiceChat",
-  "next_action": "Preserve the published integration, current VM and owner-reported ready CT582. Follow prompts/GPU-LXC-OMP.md to verify authenticated client SSH and native Radeon inference. Future new GPU guests use create-voicechat-gpu-lxc.sh --apply with an interactive next-free-cluster-ID default and automatic dedicated key preparation inside root@CT580; explicit --ctid supports automation and is required for resume. Continue general VM lifecycle/source checks and keep physical, LAN and listening evidence separate.",
+  "next_action": "Verify a pristine pinned GitHub install in a disposable Ubuntu VM and exercise the browser capture-to-playback path against native backends. CT582 SSH, native Radeon synthesis, CPU STT and LAN HTTPS are already verified. Preserve the guest, shared GPU binding and private evidence. Qualify the production LLM and obtain physical Windows/Firefox listening evidence separately.",
   "milestones": [
     {
       "id": "M0",
@@ -23,7 +23,7 @@
     {
       "id": "M2",
       "name": "Continuous conversation and complete cancellation",
-      "status": "planned",
+      "status": "bounded_streaming_and_cancellation_implemented_acceptance_pending",
 "depends_on": ["M1"],
       "requirements": ["C05", "C06", "C07", "C08", "Q01", "Q05"],
       "gate": "Implement VAD and turn taking, bounded incremental segmentation, measured playback and backend cancellation, and reconnect without stale events. Preserve the explicit-turn fallback."

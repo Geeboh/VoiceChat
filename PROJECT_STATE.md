@@ -204,17 +204,18 @@ pending until those target profiles are exercised.
 
 ## Active milestones
 
-M0 implementation exists. A single install from this local source archive succeeded in
-the isolated Ubuntu 24.04 VM. Fresh GitHub install, update/rollback, restore, uninstall,
-and repeatable lifecycle acceptance remain pending. Production Proxmox acceptance is
-separate.
+M0 has passed repeat install, update, recovery after an injected candidate startup
+failure, explicit rollback, preservation-checked uninstall and reinstall in the
+disposable Ubuntu VM. The successful GitHub install resumed after interrupted
+package configuration. It is not evidence of an uninterrupted pristine install.
+See [the lifecycle evidence](docs/VALIDATION.md). Real Proxmox provisioning is separate.
 
 M1 remains open. Playwright Chromium exercised the current source checkout over a
 trusted test HTTPS endpoint with local Qwen3:4b CPU inference and loopback STT/TTS
 fixtures. The browser displayed a real model reply, played fixture PCM, and completed
-save/export/Trash/restore. Real STT/TTS, physical audio quality, installed-release
-integration, diagnostics, and remaining M1 acceptance are still pending. CPU inference
-and hardware-independent tests remain valid if VM GPU passthrough is unavailable.
+save/export/Trash/restore. A separate native API turn reached real STT, local LLM
+and Radeon TTS. Neither run proves the full browser path with native backends.
+Physical audio, sustained playback and production model qualification remain open.
 
 M2 includes hands-free capture, ordered NDJSON segments, bounded pending segments,
 and generation-wide cancellation. The server rejects stale speech and expires stalled
@@ -230,18 +231,18 @@ production LLM base URL, exact model ID, authentication method, structured-outpu
 support, and response speed remain unspecified. Do not embed an invented endpoint
 or credentials in the package. The published source contains no live endpoint or
 qualified production model configuration.
-- The guest LAN address or DNS name and Windows trust policy need site-specific setup.
+- The CT582 test endpoint has working LAN HTTPS. Trust on the Windows client is unverified.
 - Human voice/style ratings and preferred assistant/reference voice are not recorded.
 - Cloning quality, CPU STT quality/latency, sustained browser playback, long idle tests,
   double-talk behavior and complete cancellation remain to be measured.
 
 ## Next implementation step
 
-Use the [M1 VM continuation prompt](prompts/RECONCILE-M1-VM.md). Preserve the running
-QEMU VM if it remains healthy. Publish reviewed integration work and run actual GitHub
-installation, lifecycle, and CPU STT checks in the test VM. Inspect GPU exposure before
-attempting pinned native TTS preparation. Continue independent M2 and VT1 implementation
-while target-only gates remain pending. The first voice-tool slice is discovery, supported
+Keep the existing QEMU VM and CT582. Complete pristine GitHub installation in a
+disposable overlay. Exercise the browser's real microphone permission dialog in the
+VM, then replay known speech through native STT, a local LLM and Radeon TTS.
+Keep model qualification and physical listening separate. Continue M2 and VT1 while
+target-only gates remain pending. The first voice-tool slice is discovery, supported
 session voice selection, audition, and undo. Persistent personas and clones and the bounded
 scene layer follow. Do not treat schemas or documentation as live tools or a completed
 product. Do not treat unavailable external LXC access as a global development blocker.

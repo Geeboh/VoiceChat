@@ -1,5 +1,21 @@
 # Validation record and its limits
 
+## Published update recovery and data preservation
+
+The disposable Ubuntu 24.04 VM resumed an interrupted install from GitHub. Both the
+bootstrap URL and `--ref` selected `fb7fb472b38b934ca54f6e9dce7ab46661737abb`.
+Repeat install succeeded. Updating from `ff563b5c7b2712a78194989da933fc016789681c`
+to `fb7fb47` preserved the test data.
+
+A separate update verified the `ff563b5` source and passed its application self-check.
+A candidate-specific systemd pre-start failure then forced the update to return
+nonzero. The installer restored `fb7fb47`. Doctor reported verified source, an
+active service and healthy HTTP. Explicit rollback subsequently selected `ff563b5`.
+Hashes of config, state, audio, the test certificate and its private key matched
+across uninstall. Reinstall of the same `fb7fb47` GitHub revision exited zero.
+These are service lifecycle results, not a pristine install, HTTP readiness timeout
+test, physical GPU cleanup measurement or listening result.
+
 ## One native API conversation turn
 
 A temporary application in the isolated Ubuntu VM sent known speech to CT582 CPU

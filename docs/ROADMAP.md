@@ -21,11 +21,11 @@ merging this track; do not replace its task history with an older published snap
 
 ## M0 — Reproducible foundation and lifecycle
 
-**Current state:** the VM exercised repeat installation, update, explicit rollback,
-data-preserving uninstall, reinstall and snapshot restoration on earlier published
-revisions. A pristine GitHub install and restoration after a valid candidate fails
-health remain distinct gates. A nonexistent revision rejected before installation
-does not exercise failed-candidate recovery.
+**Current state:** repeat install, forward update, explicit rollback, preservation-checked
+uninstall and reinstall passed in a disposable Ubuntu VM. A verified candidate failed
+its injected systemd pre-start check; the prior revision served healthy HTTP again.
+The recovered GitHub installation does not satisfy the pristine install gate.
+See [the revision and failure boundary](VALIDATION.md).
 
 Deliverables: GitHub bootstrap, immutable source/manifest, application/systemd install,
 production Proxmox LXC provisioning without a fixed ID, account/GID/mount guards,
