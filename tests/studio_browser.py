@@ -8,7 +8,39 @@ import threading
 
 from playwright.sync_api import sync_playwright
 
-from browser_generation import FixtureBackend, app_server, launch_browser, login
+from browser_generation import FixtureBackend, app_server, assert_audio_rendered, launch_browser, login, submit_message
+
+
+def exercise_preferences(page, backend):
+    dictionary = page.locator("#pronunciation")
+    dictionary.get_by_label("Original word or phrase").fill("Fallback")
+    dictionary.get_by_label("Speak as").fill("spoken alternative")
+    dictionary.get_by_label("Sample text").fill("Fallback reply.")
+    dictionary.get_by_role("button", name="Preview pronunciation").click()
+    dictionary.get_by_text("spoken alternative reply.", exact=True).wait_for()
+    dictionary.get_by_role("button", name="Save pronunciation rule").click()
+    dictionary.get_by_text("Pronunciation rule saved.", exact=True).wait_for()
+    dictionary.get_by_role("checkbox").check()
+    dictionary.get_by_text("Pronunciation lexicon enabled for TTS.", exact=True).wait_for()
+    personas = page.locator("#voice-personas")
+    personas.get_by_label("Saved voice profile").focus()
+    personas.get_by_label("Saved voice profile").select_option(label="Reading voice · r3")
+    personas.get_by_label("Persona name").fill("Guide")
+    personas.get_by_label("Personality preferences").fill("Cite concrete landmarks.")
+    personas.get_by_role("button", name="Save persona").click()
+    personas.get_by_role("button", name="Activate in this session").click()
+    personas.get_by_text("Persona active in this session: Guide.", exact=True).wait_for()
+    page.get_by_role("button", name="Conversation", exact=True).click()
+    submit_message(page, "Give a brief reply.")
+    assert_audio_rendered(page)
+    assert "Fallback reply is rendered." in page.locator("#transcript").inner_text()
+    with backend.lock:
+        assert any(r.get("text") == "spoken alternative reply is rendered." for r in backend.requests)
+    page.get_by_role("button", name="Voice Laboratory").click()
+    personas.get_by_role("button", name="Deactivate persona").click()
+    personas.get_by_text("Persona deactivated for this session: Guide.", exact=True).wait_for()
+    dictionary.get_by_role("checkbox").uncheck()
+    dictionary.get_by_text("Pronunciation lexicon disabled.", exact=True).wait_for()
 
 
 def exercise(page, url, backend, directory):
@@ -30,6 +62,7 @@ def exercise(page, url, backend, directory):
     restored.get_by_role("button", name="Use in this session").click()
     profiles.get_by_role("status").filter(has_text="Session voice selected").wait_for()
     assert page.locator("#voice").input_value() == "reader"
+    exercise_preferences(page, backend)
 
     page.get_by_role("button", name="Generation Studio", exact=True).click()
     studio = page.locator("#generation-studio")
@@ -74,6 +107,7 @@ def exercise(page, url, backend, directory):
         mixer.get_by_role("button", name="Add selected clip").click()
     page.get_by_role("button", name="Stop audio & generation").click()
     return {"profile_restored_as": "r3", "session_selected": True, "job_stopped_and_resumed": True,
+            "persona_activated_and_deactivated": True, "dictionary_tts_only": True,
             "palette_receipt_played": True, "scene_loaded_studio_asset": True,
             "export": stream, "speech_backend": "local fixture", "listening_tested": False}
 
@@ -96,7 +130,13 @@ def main():
                     page.set_default_timeout(12000)
                     errors = []
                     page.on("pageerror", lambda error: errors.append(str(error)))
-                    report = exercise(page, url, backend, directory)
+                    try:
+                        report = exercise(page, url, backend, directory)
+                    except Exception:
+                        print(json.dumps({"page_errors": errors,
+                                          "playback": page.locator("#playback-state").inner_text(),
+                                          "notice": page.locator("#notification").inner_text()}))
+                        raise
                     assert not errors, errors
                     report["firefox"] = browser.version
                     browser.close()

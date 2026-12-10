@@ -65,6 +65,13 @@ Restoring old code cannot automatically undo an irreversible data migration.
 | Model cache | Optional if reproducible downloads acceptable | Keep immutable revision/hash manifests even when weights are excluded |
 | Code/runtime binaries | Rebuildable | Keep exact source/build provenance; signed/released artifacts may be cached |
 
+The private state directory contains preset revisions, `personas.json`,
+`pronunciation.json`, and unfinished Generation Studio jobs. Stop the application
+before taking a coordinated state and asset backup. Restore both to a separate
+guest with the same service-account ownership before switching versions. These
+schema-v1 stores do not migrate unknown versions. Preserve unsupported state and
+restore the matching program and snapshot rather than deleting it.
+
 The Proxmox administration guide states that bind-mount contents are not backed up
 by `vzdump`. Coordinate guest metadata and array snapshots/backups. Test a restore
 to a separate guest/path and verify references, hashes and certificate identity.

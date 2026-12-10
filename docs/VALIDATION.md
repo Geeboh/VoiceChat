@@ -390,6 +390,15 @@ The final service was active at `2440b76`, web health was `ok`, `dpkg --audit`
 was clean and the injected override was absent. The overlay shut down and the
 base image hash did not change. No GPU or production array was used.
 
+### Saved personas and speech-only pronunciation
+
+Firefox 159.0 in the isolated Ubuntu VM activated and deactivated a saved
+persona. The conversation request contained its preference only while active.
+The dictionary changed the text sent to fixture TTS, not the displayed reply.
+The same run stopped and resumed a Studio job, played the resulting library
+asset in the palette and scene, and exported mono FLAC at 24 kHz. Playback used
+a private null sink. This does not establish audible pronunciation or identity.
+
 ## Acceptance still required
 
 Use the [acceptance gates](ACCEPTANCE.md) and record separate evidence for each:

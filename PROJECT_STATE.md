@@ -214,9 +214,8 @@ See [the lifecycle evidence](docs/VALIDATION.md). Real Proxmox provisioning is s
 
 M1 remains open. Playwright Chromium exercised the current source checkout over a
 trusted test HTTPS endpoint with local Qwen3:4b CPU inference and loopback STT/TTS
-fixtures. The browser displayed a real model reply, played fixture PCM, and completed
-save/export/Trash/restore. A separate native API turn reached real STT, local LLM
-and Radeon TTS. Neither run proves the full browser path with native backends.
+fixtures. A later headed Firefox run completed a turn with native speech backends
+and virtual audio, as described under [next steps](#next-implementation-step).
 Physical audio, sustained playback and production model qualification remain open.
 
 M2 includes hands-free capture, bounded segments and generation cancellation. With
@@ -260,8 +259,6 @@ An uninterrupted first install remains open. A headed Firefox run on `2440b76` c
 turn using real STT, the VM's local protocol-test LLM, Radeon TTS and virtual output.
 Generation through playback took 27.098 s. See [measured stages](docs/VALIDATION.md).
 Repeat with the qualified production checkpoint. Keep Windows listening separate.
-Continue M2 and VT1 while
-target-only gates remain pending. The first voice-tool slice is discovery, supported
-session voice selection, audition, and undo. Persistent personas and clones and the bounded
-scene layer follow. Do not treat schemas or documentation as live tools or a completed
-product. Do not treat unavailable external LXC access as a global development blocker.
+Voice Laboratory supports revisioned persona preferences and a private speech-only
+dictionary. A persona binds to a saved profile revision, not to a new model or a
+cloned voice. Continue the separate clone, tool, scene and physical listening gates.

@@ -23,6 +23,8 @@ from . import __version__
 from .assets import Assets, AssetError
 from .backends import BackendError, Cancelled, RequestToken, chat, chat_segments, runtime_voices, speech, transcribe
 from .generation_studio import GenerationStudio, StudioError
+from .personas import PersonaStore, PersonaError
+from .pronunciation_lexicon import PronunciationLexicon, PronunciationError
 from .profiles import ProfileStore, ProfileError
 from .vocal_palette import VocalPaletteError, VocalPaletteStore
 from .reference_inspection import inspect_reference
@@ -32,7 +34,8 @@ from .voice_tools import SessionVoiceBroker, VoiceTools
 STATIC = Path(__file__).parent / "static"
 STATIC_ROUTES = {"/": "index.html", **{"/static/" + name: name for name in (
     "app.js", "device-choice.js", "reference-inspection.js", "offload.js", "offload-worker.js",
-    "profiles.js", "generation-studio.js", "scene-mixer.js", "vocal-palette.js", "style.css")}}
+    "profiles.js", "personas.js", "pronunciation.js", "blind-auditions.js", "generation-studio.js",
+    "scene-mixer.js", "vocal-palette.js", "style.css")}}
 
 CANCELLED_ID_TTL = 60.0
 CANCELLED_ID_LIMIT = 4096
@@ -159,6 +162,23 @@ class Application:
         self._profiles = None
         self._studio = None
         self._palette = None
+        self._personas = None
+        self._lexicon = None
+
+    @property
+    def personas(self):
+        profiles = self.profiles
+        with self.store_lock:
+            if self._personas is None:
+                self._personas = PersonaStore(Path(self.config["state_dir"]) / "personas.json", profiles)
+            return self._personas
+
+    @property
+    def lexicon(self):
+        with self.store_lock:
+            if self._lexicon is None:
+                self._lexicon = PronunciationLexicon(Path(self.config["state_dir"]) / "pronunciation.json")
+            return self._lexicon
 
     @property
     def palette(self):
@@ -436,7 +456,8 @@ class Handler(BaseHTTPRequestHandler):
         outcome = "ok"
         try:
             function()
-        except (APIError, AssetError, BackendError, ProfileError, StudioError, VocalPaletteError) as exc:
+        except (APIError, AssetError, BackendError, PersonaError, ProfileError, PronunciationError,
+                StudioError, VocalPaletteError) as exc:
             outcome = type(exc).__name__
             if not self.response_started:
                 self.json_response({"error": str(exc), "request_id": request_id},
@@ -506,6 +527,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/assets":
             return self.json_response(self.app.assets.inventory())
         pieces = path.strip("/").split("/")
+        if pieces == ["api", "pronunciation"]:
+            return self.json_response(self.app.lexicon.get())
+        if pieces[:2] == ["api", "voice-personas"]:
+            return self.persona_request(pieces[2:])
         if pieces == ["api", "vocal-palette"]:
             return self.json_response(self.app.palette.list())
         if pieces[:2] == ["api", "studio"]:
@@ -521,6 +546,42 @@ class Handler(BaseHTTPRequestHandler):
                 output = self.app.assets.export(pieces[2], fmt, work)
                 return self.send_file(output, output.name)
         raise APIError("Endpoint not found", 404)
+
+    def persona_request(self, parts, data=None):
+        store = self.app.personas
+        if data is None:
+            if not parts:
+                return self.json_response(store.list())
+            if len(parts) == 1:
+                return self.json_response(store.get(unquote(parts[0])))
+            if len(parts) == 2 and parts[1] == "history":
+                return self.json_response(store.history(unquote(parts[0])))
+        elif not parts:
+            if not {"name", "profile_id", "profile_revision"} <= data.keys() or set(data) - {
+                    "name", "description", "personality", "profile_id", "profile_revision"}:
+                raise APIError("Persona creation requires a name and an exact saved profile revision")
+            return self.json_response(store.create(**data), 201)
+        elif len(parts) == 1:
+            if "expected_revision" not in data or set(data) - {"name", "description", "personality", "expected_revision"}:
+                raise APIError("Persona edits require the expected revision and preference fields")
+            return self.json_response(store.update(unquote(parts[0]), **data))
+        elif len(parts) == 2 and parts[1] == "restore":
+            if set(data) != {"revision", "expected_revision"}:
+                raise APIError("Restoring a persona requires the expected and target revisions")
+            return self.json_response(store.restore(unquote(parts[0]), **data))
+        raise APIError("Persona endpoint not found", 404)
+
+    def pronunciation_request(self, operation, data):
+        store = self.app.lexicon
+        if operation == "preview" and set(data) in ({"text"}, {"text", "source", "replacement"}):
+            return self.json_response(store.preview(**data))
+        if operation == "add" and set(data) == {"expected_revision", "source", "replacement"}:
+            return self.json_response(store.add(**data), 201)
+        if operation == "remove" and set(data) == {"expected_revision", "rule_id"}:
+            return self.json_response(store.remove(**data))
+        if operation == "enable" and set(data) == {"expected_revision", "enabled"}:
+            return self.json_response(store.set_enabled(**data))
+        raise APIError("Invalid pronunciation operation or fields")
 
     def selected_profile(self, identifier, revision, token):
         profile = self.app.profiles.get(identifier, runtime_voices(self.app.config, token))
@@ -610,6 +671,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_response({"text": text, "generation_id": identifier})
         data = self.json_body()
         parts = path.strip("/").split("/")
+        if len(parts) == 3 and parts[:2] == ["api", "pronunciation"]:
+            return self.pronunciation_request(parts[2], data)
+        if parts[:2] == ["api", "voice-personas"]:
+            return self.persona_request(parts[2:], data)
         if parts[:2] == ["api", "vocal-palette"]:
             return self.palette_request(parts[2:], data)
         if parts[:2] == ["api", "voice-profiles"]:
@@ -672,6 +737,21 @@ class Handler(BaseHTTPRequestHandler):
                     if asset["kind"] != "reference" or asset.get("consent_declared") is not True:
                         raise APIError("Selected audio is not an authorized reference", 403)
                 return self.json_response(self.app.session_voice.set_reference_grant(identifier, reference_id))
+            if path in {"/api/session-voice/persona-activate", "/api/session-voice/persona-deactivate"}:
+                if set(data) != {"session_id", "persona_id", "revision", "expected_revision", "idempotency_key"}:
+                    raise APIError("Select the exact persona and session revisions")
+                target = string(data, "persona_id", 128)
+                revision = string(data, "revision", 128)
+                mutation = (string(data, "expected_revision", 128), string(data, "idempotency_key", 128),
+                            {"voice.session.write"})
+                if path.endswith("/persona-deactivate"):
+                    return self.json_response(self.app.session_voice.deactivate_persona(
+                        identifier, target, revision, *mutation))
+                with self.app.request(uuid.uuid4().hex, self.app.media_gate) as token:
+                    snapshot = self.app.personas.resolve_for_activation(target, runtime_voices(self.app.config, token))
+                    if snapshot["revision"] != revision:
+                        raise APIError("Persona changed; refresh before activating it", 409)
+                    return self.json_response(self.app.session_voice.activate_persona(identifier, snapshot, *mutation))
             if path == "/api/session-voice/profile":
                 if set(data) != {"session_id", "profile_id", "profile_revision", "expected_revision", "idempotency_key"}:
                     raise APIError("Profile selection requires an exact profile and session revision")
@@ -742,7 +822,7 @@ class Handler(BaseHTTPRequestHandler):
                     for part in chat_segments(
                             self.app.config, message, clean, run.producer,
                             self.app.session_voice if session_id else None, session_id, grants, identifier,
-                            self.app.assets):
+                            self.app.assets, session_snapshot=run.voice_snapshot):
                         run.producer.check()
                         if part.get("type") == "complete":
                             with run.lock:
@@ -846,7 +926,7 @@ class Handler(BaseHTTPRequestHandler):
                 with self.app.request(identifier, self.app.llm_gate) as token:
                     result = chat(self.app.config, message, clean, token,
                                   self.app.session_voice if session_id else None, session_id, grants, identifier,
-                                  self.app.assets)
+                                  self.app.assets, session_snapshot=snapshot)
                 result["generation_id"] = identifier
                 return self.json_response(result)
             except Exception:
@@ -892,7 +972,10 @@ class Handler(BaseHTTPRequestHandler):
                     audio_limit = self.app.config["max_audio_seconds"] * 24000 * 2 - run.audio_bytes
             started = time.monotonic()
             with ownership as token:
-                response = speech(self.app.config, text, delivery, token, voice)
+                rendered = self.app.lexicon.apply(text)
+                if len(rendered) > 4000:
+                    raise APIError("Pronunciation substitutions exceed the speech text limit")
+                response = speech(self.app.config, rendered, delivery, token, voice)
                 chunks = response.chunks(audio_limit)
                 try:
                     first = next(chunks, None)

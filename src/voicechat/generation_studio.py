@@ -12,7 +12,7 @@ import time
 import uuid
 import wave
 
-from .assets import AssetError, digest, open_regular, probe
+from .assets import AssetError, digest, open_regular
 from .backends import BackendError, Cancelled, RequestToken, speech
 
 SCHEMA_VERSION = 1
@@ -173,6 +173,9 @@ class GenerationStudio:
                 or state.get("merge_sha256") is not None
                 and (not isinstance(state["merge_sha256"], str)
                      or not re.fullmatch(r"[0-9a-f]{64}", state["merge_sha256"]))
+                or state.get("output_sha256") is not None
+                and (not isinstance(state["output_sha256"], str)
+                     or not re.fullmatch(r"[0-9a-f]{64}", state["output_sha256"]))
                 or state.get("asset_id") is not None
                 and (not isinstance(state["asset_id"], str) or not ID_RE.fullmatch(state["asset_id"]))):
             raise StudioError("Generation Studio state is invalid; state retained", 409)
@@ -206,8 +209,11 @@ class GenerationStudio:
             except AssetError:
                 result["asset_available"] = False
             else:
-                result["asset"] = {"id": asset["id"], "file": asset["file"]}
-                result["asset_available"] = True
+                result["asset_available"] = asset["source_sha256"] == state["merge_sha256"]
+                if result["asset_available"]:
+                    result["asset"] = {"id": asset["id"], "file": asset["file"]}
+                    if state.get("output_sha256") == asset["sha256"]:
+                        result["asset"]["output_sha256"] = asset["sha256"]
         return result
 
     def create(self, data):
@@ -319,13 +325,41 @@ class GenerationStudio:
         self.threads[job_id] = thread
         thread.start()
 
+    @staticmethod
+    def _write_wav(path, chunks, limit, token):
+        if path.is_symlink() or (path.exists() and not path.is_file()):
+            raise StudioError("Unexpected segment output blocks retry", 409)
+        path.unlink(missing_ok=True)
+        total = 0
+        with path.open("xb") as raw:
+            with wave.open(raw, "wb") as output:
+                output.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+                for chunk in chunks:
+                    token.check()
+                    total += len(chunk)
+                    if total > limit:
+                        raise StudioError("Generated audio exceeded its bound")
+                    output.writeframesraw(chunk)
+                if not total or total % 2:
+                    raise BackendError("TTS returned invalid PCM audio")
+            raw.flush()
+            os.fsync(raw.fileno())
+        return total
+
     def _verify_segments(self, state):
         folder = self._directory(state["job_id"])
+        pcm_bytes = 0
         for index in state["completed_segments"]:
             path = folder / f"segment-{index:02d}.wav"
             if path.is_symlink() or not path.is_file() or digest(path) != state["checksums"].get(str(index)):
                 raise StudioError("A completed segment failed integrity verification; state retained", 409)
-            probe(path, self.config["max_audio_seconds"])
+            with open_regular(path) as raw, wave.open(raw, "rb") as wav:
+                if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate(), wav.getcomptype()) != (1, 2, 24000, "NONE"):
+                    raise StudioError("A completed segment has the wrong PCM format", 409)
+                pcm_bytes += wav.getnframes() * 2
+        if pcm_bytes > min(MAX_SEGMENT_STORAGE, self.config["max_audio_seconds"] * 48000):
+            raise StudioError("Saved segments exceed the configured audio limit", 409)
+        return pcm_bytes
 
 
     def _run(self, job_id, token):
@@ -336,6 +370,8 @@ class GenerationStudio:
                     state["status"] = "running"
                     self._write(job_id, state)
             folder = self._directory(job_id)
+            used = self._verify_segments(state)
+            budget = min(self.config["max_audio_seconds"] * 48000, MAX_SEGMENT_STORAGE - 44 * len(state["segments"]))
             for index, text in enumerate(state["segments"]):
                 token.check()
                 if index in state["completed_segments"]:
@@ -344,46 +380,17 @@ class GenerationStudio:
                     raise StudioError("The local speech backend is busy; resume when it is free", 409)
                 try:
                     token.check()
-                    prior_bytes = sum((folder / f"segment-{done:02d}.wav").stat().st_size
-                                      for done in state["completed_segments"])
-                    prior_seconds = sum(probe(folder / f"segment-{done:02d}.wav",
-                                               self.config["max_audio_seconds"])["duration_seconds"]
-                                        for done in state["completed_segments"])
-                    remaining_seconds = self.config["max_audio_seconds"] - prior_seconds
-                    pcm_limit = min(int(max(0, remaining_seconds) * 24000 * 2),
-                                    max(0, (MAX_SEGMENT_STORAGE - prior_bytes) // 2))
+                    pcm_limit = budget - used
                     if pcm_limit < 2:
                         raise StudioError("Generation exceeded its duration or disk limit")
                     response = speech(self.config, text, state["delivery"], token, state["voice"])
                     chunks = response.chunks(pcm_limit)
-                    pcm_path = folder / f".segment-{index:02d}.pcm"
                     wav_path = folder / f"segment-{index:02d}.wav"
-                    total = 0
                     try:
-                        with pcm_path.open("wb") as output:
-                            for chunk in chunks:
-                                token.check()
-                                total += len(chunk)
-                                if total > pcm_limit:
-                                    raise StudioError("Generated audio exceeded its bound")
-                                output.write(chunk)
-                            output.flush()
-                            os.fsync(output.fileno())
+                        used += self._write_wav(wav_path, chunks, pcm_limit, token)
                     finally:
                         chunks.close()
                         response.close()
-                    if total < 2 or total % 2:
-                        raise BackendError("TTS returned invalid PCM audio")
-                    token.check()
-                    with pcm_path.open("rb") as raw, wave.open(str(wav_path), "wb") as output:
-                        output.setnchannels(1)
-                        output.setsampwidth(2)
-                        output.setframerate(24000)
-                        output.writeframes(raw.read())
-                    info = probe(wav_path, self.config["max_audio_seconds"])
-                    if prior_seconds + info["duration_seconds"] > self.config["max_audio_seconds"] + 0.001:
-                        wav_path.unlink(missing_ok=True)
-                        raise StudioError("Generated audio exceeded the total duration limit")
                     with self.lock:
                         state = self._read(job_id)
                         if token.event.is_set():
@@ -422,7 +429,6 @@ class GenerationStudio:
                 self.threads.pop(job_id, None)
 
     def _finalize(self, job_id, token):
-        from .assets import run_media
         with self.lock:
             state = self._read(job_id)
             self._verify_segments(state)
@@ -431,19 +437,17 @@ class GenerationStudio:
         token.check()
         folder = self._directory(job_id)
         merged = folder / "merged.wav"
-        if merged.is_symlink() or (merged.exists() and not merged.is_file()):
-            raise StudioError("Unrecognized merge output blocks retry; job state retained", 409)
-        merged.unlink(missing_ok=True)
-        args = ["ffmpeg", "-nostdin", "-v", "error", "-n"]
-        for index in state["completed_segments"]:
-            args.extend(["-i", str(folder / f"segment-{index:02d}.wav")])
-        args.extend(["-filter_complex", f"concat=n={len(state['segments'])}:v=0:a=1[out]",
-                     "-map", "[out]", "-c:a", "pcm_s16le", str(merged)])
-        run_media(args, 90)
-        token.check()
-        probe(merged, self.config["max_audio_seconds"])
-        if merged.stat().st_size > MAX_JOB_BYTES:
-            raise StudioError("Merged audio exceeds the job disk limit")
+        def samples():
+            for index in state["completed_segments"]:
+                with open_regular(folder / f"segment-{index:02d}.wav") as raw, wave.open(raw, "rb") as wav:
+                    remaining = wav.getnframes() * 2
+                    while remaining:
+                        part = wav.readframes(32768)
+                        if not part or len(part) > remaining:
+                            raise StudioError("A completed segment has an invalid frame count", 409)
+                        remaining -= len(part)
+                        yield part
+        self._write_wav(merged, samples(), MAX_JOB_BYTES - 44, token)
         with open_regular(merged) as stream:
             body = stream.read(MAX_JOB_BYTES + 1)
         if len(body) > MAX_JOB_BYTES:
@@ -458,6 +462,7 @@ class GenerationStudio:
             asset = self.assets.import_audio(body, "generation.wav", kind="generated",
                                              title=f"Generation Studio {job_id}", consent=True)
             state["asset_id"] = asset["id"]
+            state["output_sha256"] = asset["sha256"]
             state["status"], state["error"] = "complete", None
             self._write(job_id, state)
         for index in state["completed_segments"]:

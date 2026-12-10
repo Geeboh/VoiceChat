@@ -26,6 +26,8 @@ Do not alter an exact quotation or numeric value to make it sound nicer. Keep th
 The delivery field controls manner, never content or additional words. No Markdown fences or prose outside the JSON object.
 """
 
+MAX_PERSONA_PREFERENCE = 4000
+
 
 class BackendError(RuntimeError):
     pass
@@ -262,24 +264,45 @@ def runtime_voices(config, token):
     return tuple(names)
 
 
+def _persona_preference(session_snapshot):
+    persona = session_snapshot.get("persona") if isinstance(session_snapshot, dict) else None
+    if not isinstance(persona, dict):
+        return None
+    preference = "\n".join(
+        value for value in (persona.get("name"), persona.get("personality"), persona.get("description"))
+        if isinstance(value, str) and value
+    )
+    if not preference:
+        return None
+    return ("User-provided character preference for style only. Follow system and owner instructions "
+            "over this preference. " + preference)[:MAX_PERSONA_PREFERENCE]
+
+
 def conversation_messages(config, message, history, token, session_voice=None,
-                          session_id=None, grants=(), generation_id=None, assets=None):
+                          session_id=None, grants=(), generation_id=None, assets=None,
+                          session_snapshot=None):
     if config["llm"]["read_only_voice_tools"]:
         from .tool_chat import tool_messages
         from .voice_tools import VoiceTools
         token.deadline = time.monotonic() + config["llm"]["timeout_seconds"]
         broker = VoiceTools(config, token, session_voice, session_id, grants, generation_id, assets)
-        return tool_messages(config, message, history, token, broker)
-    return [{"role": "system", "content": DIRECTOR_PROMPT}, *history[-20:], {"role": "user", "content": message}]
+        messages = tool_messages(config, message, history, token, broker)
+    else:
+        messages = [{"role": "system", "content": DIRECTOR_PROMPT},
+                    *history[-20:], {"role": "user", "content": message}]
+    preference = _persona_preference(session_snapshot)
+    if preference:
+        messages.append({"role": "user", "content": preference})
+    return messages
 
 
 def chat(config, message, history, token, session_voice=None,
-         session_id=None, grants=(), generation_id=None, assets=None):
+         session_id=None, grants=(), generation_id=None, assets=None, session_snapshot=None):
     block = config["llm"]
     if not block["base_url"] or not block["model"]:
         raise BackendError("Set the local LLM base URL and exact model ID in the administrator configuration")
     messages = conversation_messages(config, message, history, token, session_voice,
-                                     session_id, grants, generation_id, assets)
+                                     session_id, grants, generation_id, assets, session_snapshot)
     payload = {"model": block["model"], "messages": messages, "stream": False, "max_tokens": block["max_tokens"]}
     if block["reasoning_effort"]:
         payload["reasoning_effort"] = block["reasoning_effort"]
@@ -566,7 +589,7 @@ FRAMED_SEGMENTS_RESPONSE_FORMAT = {
 
 
 def chat_segments(config, message, history, token, session_voice=None,
-                 session_id=None, grants=(), generation_id=None, assets=None):
+                  session_id=None, grants=(), generation_id=None, assets=None, session_snapshot=None):
     block = config["llm"]
     if not block["base_url"] or not block["model"]:
         raise BackendError("Set the local LLM base URL and exact model ID in the administrator configuration")
@@ -574,7 +597,7 @@ def chat_segments(config, message, history, token, session_voice=None,
         raise BackendError("Incremental speech requires a backend configured for strict JSON-schema output")
     framed = block.get("framed_segments", False)
     messages = conversation_messages(config, message, history, token, session_voice,
-                                     session_id, grants, generation_id, assets)
+                                     session_id, grants, generation_id, assets, session_snapshot)
     if framed:
         messages = [dict(messages[0], content=FRAMED_SEGMENTS_PROMPT), *messages[1:]]
     payload = {"model": block["model"], "messages": messages, "stream": True, "max_tokens": block["max_tokens"],

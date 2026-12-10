@@ -9,6 +9,9 @@
   <script src="/static/reference-inspection.js" defer></script>
   <script src="/static/offload.js" defer></script>
   <script src="/static/profiles.js" defer></script>
+  <script src="/static/personas.js" defer></script>
+  <script src="/static/pronunciation.js" defer></script>
+  <script src="/static/blind-auditions.js" defer></script>
   <script src="/static/generation-studio.js" defer></script>
   <script src="/static/scene-mixer.js" defer></script>
   <script src="/static/vocal-palette.js" defer></script>
@@ -70,6 +73,20 @@
           <p class="hint">The current CustomVoice profile uses preset voices. Cloning is a separate model and validation milestone.</p>
         </form>
         <section class="card"><h2>Saved preset profiles</h2><div id="voice-profiles"></div></section>
+        <section id="voice-personas" class="card" aria-label="Session personas"></section>
+        <section id="pronunciation" class="card">
+          <h2>Pronunciation dictionary</h2>
+          <p>Use alternate spellings for chat and audition speech. Transcripts, delivery directions and saved Studio jobs stay unchanged.</p>
+          <label><input type="checkbox" data-pronunciation-enabled> Apply dictionary to chat and auditions</label>
+          <label>Original word or phrase<input data-pronunciation-source maxlength="64"></label>
+          <label>Speak as<input data-pronunciation-replacement maxlength="128"></label>
+          <label>Sample text<textarea data-pronunciation-preview-input maxlength="4000"></textarea></label>
+          <button type="button" data-pronunciation-preview>Preview pronunciation</button>
+          <output data-pronunciation-preview-output></output>
+          <button type="button" data-pronunciation-add>Save pronunciation rule</button>
+          <p data-pronunciation-status aria-live="polite"></p><ul data-pronunciation-rules></ul>
+        </section>
+        <section id="blind-auditions" class="card" aria-label="Compare generated clips"></section>
         <div id="vocal-palette" class="card"></div>
       </section>
       <section id="studio" class="panel" hidden>

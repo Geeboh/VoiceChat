@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 const state = {token: "", status: null, history: [], current: null, context: null,
   lastAudio: null, recorder: null, selectedTrash: new Set(), purgePlan: null,
   session: null, sessionVoice: null, voiceRequest: 0, scene: null, palette: null,
+  personas: null, auditions: null, auditionBusy: false, auditionRefresh: 0,
   sceneBusy: false, paletteBusy: false, studioBusy: false, studio: null, preview: null};
 let noticeTimer;
 const deviceChoice = window.DeviceChoice.create({
@@ -34,6 +35,7 @@ async function refreshSessionVoice() {
     return;
   }
   if (request !== state.voiceRequest || session !== state.session) return;
+  state.personas?.syncActive(current.persona || null);
   state.sessionVoice = current;
   const voices = $("runtime-voices");
   voices.replaceChildren();
@@ -54,6 +56,10 @@ async function selectSessionVoice(voice, operation = "select", target = undefine
   if (!current || !sessionId()) throw new Error("Session voice is not ready");
   const body = {session_id: sessionId(), expected_revision: current.revision, idempotency_key: mutationKey()};
   if (operation === "reset") body.target = target;
+  else if (operation === "persona-activate" || operation === "persona-deactivate") {
+    body.persona_id = voice.persona_id;
+    body.revision = voice.revision;
+  }
   else if (operation === "profile") {
     body.profile_id = voice.item_id; body.profile_revision = voice.revision;
   } else body.voice = voice;
@@ -76,7 +82,7 @@ function headers(extra = {}) { return {Authorization: "Bearer " + state.token, .
 async function checked(response) {
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw new Error(data.error || `Request failed (${response.status})`);
+    throw Object.assign(new Error(data.error || `Request failed (${response.status})`), {status: response.status});
   }
   return response;
 }
@@ -92,7 +98,7 @@ function guard(run) {
 function setPlayback(label) { $("playback-state").textContent = label; }
 function updateStop() {
   $("stop").disabled = !(state.current || state.recorder || state.preview || state.sceneBusy ||
-    state.paletteBusy || state.studioBusy);
+    state.paletteBusy || state.studioBusy || state.auditionBusy);
 }
 async function context() {
   if (!state.context) state.context = new AudioContext({latencyHint: "interactive"});
@@ -131,6 +137,7 @@ function stopCurrent() {
   stopLibraryPreview();
   state.scene?.stopAll();
   state.palette?.stop();
+  state.auditions?.stop();
   const run = state.current;
   if (run) {
     run.cancelled = true;
@@ -284,7 +291,19 @@ $("login-form").addEventListener("submit", async event => {
     $("record-status").textContent = !window.isSecureContext ? "Microphone needs a trusted HTTPS connection." : !state.status.capabilities.stt_configured ? "Configure local speech recognition to record." : "";
     showCapabilities();
     await refreshSessionVoice();
+    const dictionary = "/api/pronunciation";
+    window.PronunciationLexicon.mount($("pronunciation"), {
+      get: () => api(dictionary),
+      preview: (text, source, replacement) => api(`${dictionary}/preview`,
+        source || replacement ? {text, source, replacement} : {text}),
+      add: (source, replacement, expected_revision) => api(`${dictionary}/add`, {source, replacement, expected_revision}),
+      remove: (rule_id, expected_revision) => api(`${dictionary}/remove`, {rule_id, expected_revision}),
+      setEnabled: (enabled, expected_revision) => api(`${dictionary}/enable`, {enabled, expected_revision})
+    });
     if (state.status.capabilities.tts_pins_configured) {
+      state.personas = window.VoicePersonas.create({container: $("voice-personas"), api,
+        activatePersona: target => selectSessionVoice(target, "persona-activate"),
+        deactivatePersona: target => selectSessionVoice(target, "persona-deactivate")});
       window.VoiceProfiles.create({container: $("voice-profiles"), api, catalog: state.sessionVoice?.voices,
         session: state.sessionVoice, selectSessionVoice: profile => selectSessionVoice(profile, "profile")});
       state.palette = window.VocalPalette.mount($("vocal-palette"), {
@@ -300,10 +319,14 @@ $("login-form").addEventListener("submit", async event => {
           onActivity: busy => {state.paletteBusy = busy; updateStop();}});
     } else {
       $("voice-profiles").textContent = "Set the speech runtime ID and model revision before saving voice profiles.";
+      $("voice-personas").textContent = "Saved personas need a pinned voice profile.";
     }
     state.scene = window.SceneMixer.mount({root: $("scene-mixer"), catalog: [],
       fetchAudio: async (id, {signal}) => (await clipResponse(id, signal)).arrayBuffer(),
       onActivity: busy => {state.sceneBusy = busy; updateStop();}});
+    state.auditions = window.BlindAuditions.mount({root: $("blind-auditions"), catalog: [],
+      fetchAudio: async (id, {signal}) => (await clipResponse(id, signal)).blob(),
+      onActivity: busy => {state.auditionBusy = busy; updateStop();}});
     state.studio = window.GenerationStudio.mount($("generation-studio"), api, exportAsset,
       busy => {state.studioBusy = busy; updateStop();});
     if (!state.status.capabilities.chat_configured) notify("Add your local LLM base URL and model ID to the server configuration. Voice auditions can be tried separately.");
@@ -336,7 +359,11 @@ document.querySelectorAll(".tab").forEach(button => button.addEventListener("cli
   document.querySelectorAll(".tab").forEach(item => item.classList.toggle("selected", item === button));
   document.querySelectorAll(".panel").forEach(panel => panel.hidden = panel.id !== button.dataset.panel);
   if (button.dataset.panel === "library") refreshAssets();
-  if (button.dataset.panel === "laboratory") state.palette?.refresh();
+  if (button.dataset.panel === "laboratory") {
+    state.palette?.refresh();
+    state.personas?.refreshProfiles();
+    refreshAuditions().catch(error => notify(error.message, true));
+  }
 }));
 
 $("chat-form").addEventListener("submit", async event => {
@@ -668,6 +695,18 @@ function assetCard(asset, isTrash) {
     card.append(inspection);
   }
   return card;
+}
+async function refreshAuditions() {
+  if (!state.auditions) return;
+  const request = ++state.auditionRefresh;
+  const [library, studio] = await Promise.all([api("/api/assets"), api("/api/studio")]);
+  if (request !== state.auditionRefresh) return;
+  const finished = new Map(studio.filter(j => j.status === "complete" && j.asset?.output_sha256)
+    .map(j => [j.asset.id, j.asset.output_sha256]));
+  state.auditions.updateCatalog(library.active.filter(a => finished.get(a.id) === a.sha256 && a.consent_declared === true &&
+    a.kind === "generated" && a.size_bytes <= 20 * 1024 * 1024).map(a => ({
+    item_id: a.id, name: a.title.slice(0, 120), kind: "audio", origin: "generated_audio", dry: true,
+    authorized: true, revision: a.sha256, checksum: a.sha256, duration_seconds: a.audio.duration_seconds})));
 }
 async function refreshAssets() {
   try {

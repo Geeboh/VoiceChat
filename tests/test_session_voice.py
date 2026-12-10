@@ -86,7 +86,7 @@ class SessionVoiceTests(unittest.TestCase):
         self.assertNotIn("session_id", selected)
         self.assertEqual(selected["revision"], "r1")
         self.assertTrue(replay["replayed_idempotent_result"])
-        self.assertNotIn("persona", self.broker.get(session_id))
+        self.assertIsNone(self.broker.get(session_id)["persona"])
         self.assertNotIn("persona", self.config)
 
         self.broker.set_model_write(session_id, False)

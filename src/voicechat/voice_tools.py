@@ -77,8 +77,12 @@ class SessionVoiceBroker:
 
     @classmethod
     def _state(cls, identifier, session):
+        persona = session.get("persona")
+        persona_ref = ({"persona_id": persona["persona_id"], "revision": persona["revision"]}
+                       if persona else None)
         return {"session_id": identifier, "voice": session["voice"],
                 "previous_voice": session["previous_voice"], "revision": cls._revision(session),
+                "persona": persona_ref,
                 "model_write_enabled": "voice.session.write" in session["model_grants"]}
 
     def create(self):
@@ -87,6 +91,7 @@ class SessionVoiceBroker:
             self._expire(now)
             identifier = uuid.uuid4().hex
             session = {"voice": self.config["tts"]["voice"], "previous_voice": None,
+                       "persona": None, "persona_previous_voice": None,
                        "revision": 0, "model_grants": {"voice.read"}, "receipts": OrderedDict(),
                        "snapshots": OrderedDict(), "reference_id": None, "touched": now}
             self.sessions[identifier] = session
@@ -130,11 +135,12 @@ class SessionVoiceBroker:
             snapshot = session["snapshots"].get(generation_id)
             if snapshot is None:
                 snapshot = {"session_id": identifier, "generation_id": generation_id,
-                            "voice": session["voice"], "revision": self._revision(session)}
+                            "voice": session["voice"], "revision": self._revision(session),
+                            "persona": copy.deepcopy(session.get("persona"))}
                 session["snapshots"][generation_id] = snapshot
                 while len(session["snapshots"]) > 64:
                     session["snapshots"].popitem(last=False)
-            return dict(snapshot)
+            return copy.deepcopy(snapshot)
 
     def forget_snapshot(self, identifier, generation_id):
         with self.lock:
@@ -145,6 +151,48 @@ class SessionVoiceBroker:
     def model_grants(self, identifier):
         with self.lock:
             return frozenset(self._session(identifier)["model_grants"])
+    def activate_persona(self, identifier, persona_snapshot, expected_revision, idempotency_key, grants):
+        if (not isinstance(persona_snapshot, dict) or
+                set(persona_snapshot) != {"persona_id", "revision", "name", "description", "personality", "profile"} or
+                not isinstance(persona_snapshot.get("profile"), dict) or
+                set(persona_snapshot["profile"]) != {"item_id", "revision", "voice", "runtime_id", "model_revision"}):
+            raise BackendError("Invalid trusted persona snapshot")
+        snapshot = copy.deepcopy(persona_snapshot)
+        voice = snapshot["profile"]["voice"]
+        if not isinstance(voice, str) or not voice:
+            raise BackendError("Trusted persona snapshot has no voice")
+
+        def apply(session):
+            if session.get("persona") == snapshot:
+                raise BackendError("Persona activation has no effective change")
+            if session.get("persona") is None:
+                session["persona_previous_voice"] = session["voice"]
+            session["previous_voice"] = session["voice"]
+            session["voice"] = voice
+            session["persona"] = snapshot
+
+        return self._mutate(identifier, "activate_persona",
+                            {"persona": snapshot, "expected_revision": expected_revision},
+                            expected_revision, idempotency_key, grants, apply)
+
+    def deactivate_persona(self, identifier, persona_id, revision, expected_revision, idempotency_key, grants):
+        def apply(session):
+            persona = session.get("persona")
+            if (not persona or persona["persona_id"] != persona_id or
+                    persona["revision"] != revision):
+                raise BackendError("Active persona does not match the requested deactivation")
+            restore_voice = session.get("persona_previous_voice")
+            if restore_voice is None:
+                raise BackendError("Active persona has no voice to restore")
+            session["previous_voice"], session["voice"] = session["voice"], restore_voice
+            session["persona"] = None
+            session["persona_previous_voice"] = None
+
+        return self._mutate(identifier, "deactivate_persona",
+                            {"persona_id": persona_id, "revision": revision,
+                             "expected_revision": expected_revision},
+                            expected_revision, idempotency_key, grants, apply)
+
     def select(self, identifier, voice, expected_revision, idempotency_key, grants, token):
         if not isinstance(voice, str) or not voice or len(voice) > 120:
             raise BackendError("voice must be a runtime voice name")
@@ -160,14 +208,18 @@ class SessionVoiceBroker:
         voices = runtime_voices(self.config, token)
 
         def apply(session):
+            if trusted_context is not None and session.get("persona") is not None:
+                raise BackendError("Model voice changes are disabled while a persona is active")
             voice = session["previous_voice"] if target == "previous_voice" else self.config["tts"]["voice"]
             if voice is None:
                 raise BackendError("There is no previous session voice to restore")
-            if voice == session["voice"]:
+            if voice == session["voice"] and session.get("persona") is None:
                 raise BackendError("Voice reset has no effective change")
             if voice not in voices:
                 raise BackendError("Voice is no longer present in the runtime catalog")
             session["previous_voice"], session["voice"] = session["voice"], voice
+            session["persona"] = None
+            session["persona_previous_voice"] = None
 
         if trusted_context is not None:
             identifier = trusted_context["session_id"]
@@ -196,13 +248,20 @@ class SessionVoiceBroker:
         result = self._mutate(
             identifier, "select", {"voice": voice, "expected_revision": expected_revision},
             expected_revision, trusted_context["idempotency_key"], trusted_context["authorization_refs"],
-            lambda session: self._select(session, voice), model=True)
+            lambda session: self._select(session, voice, model=True), model=True)
         return {key: value for key, value in result.items() if key != "session_id"}
     @staticmethod
-    def _select(session, voice):
+    def _select(session, voice, *, model=False):
+        if model and session.get("persona") is not None:
+            raise BackendError("Model voice changes are disabled while a persona is active")
         if session["voice"] == voice:
-            raise BackendError("Voice selection has no effective change")
-        session["previous_voice"], session["voice"] = session["voice"], voice
+            if session.get("persona") is None:
+                raise BackendError("Voice selection has no effective change")
+            session["previous_voice"] = session["persona_previous_voice"]
+        else:
+            session["previous_voice"], session["voice"] = session["voice"], voice
+        session["persona"] = None
+        session["persona_previous_voice"] = None
 
     def _mutate(self, identifier, operation, arguments, expected_revision, key, grants, apply, *, model=False):
         if "voice.session.write" not in grants:

@@ -102,6 +102,12 @@ session. Measure audible onset and compute cancellation separately.
 
 ## M3 — Expressive coherence, profiles and persistent conversations
 
+Saved personas bind to a specific preset profile revision. Activation applies
+character preferences to subsequent replies in that session; it does not grant
+model tools. A private pronunciation dictionary changes speech input without
+changing the visible transcript. Neither feature establishes voice identity or
+intelligibility without listening evidence.
+
 Implement capability-conditioned performance direction, continuous style/identity,
 pronunciation normalization, bounded pause/volume behavior, user overrides and
 conversation/profile settings inheritance. Add persistent history with delivered versus
