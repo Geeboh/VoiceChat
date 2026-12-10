@@ -240,7 +240,8 @@ class Assets:
                 result[area].sort(key=lambda x: x.get("created_at", 0), reverse=True)
         return result
 
-    def import_audio(self, body, filename, kind="reference", title="", consent=False):
+    def import_audio(self, body, filename, kind="reference", title="", consent=False, *,
+                     provenance=None, transcript=None):
         extension = Path(filename).suffix.lower()
         if extension not in CONTAINERS or kind not in {"reference", "generated", "recording"}:
             raise AssetError("Unsupported audio extension or asset kind")
@@ -272,6 +273,10 @@ class Assets:
                     "created_at": time.time(), "pinned": kind == "reference", "in_use": False,
                     "consent_declared": bool(consent), "source_audio": info, "audio": stored_info,
                     "conversion": conversion, "can_flac": lossless_flac_source(stored_info)}
+            if provenance is not None:
+                data["provenance"] = dict(provenance)
+            if transcript:
+                data["annotations"] = {"transcript": transcript}
             os.chmod(output, 0o660)
             self.write_metadata(stage, data)
             os.rename(stage, self.area_directory("active") / identifier)

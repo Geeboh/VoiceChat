@@ -54,7 +54,7 @@
     {
       "id": "M4",
       "name": "Voice Studio and cloning",
-      "status": "reference_inspection_implemented_cloning_pending",
+      "status": "consented_base_registry_and_audition_implemented_identity_acceptance_pending",
       "depends_on": [
         "M3"
       ],
@@ -71,7 +71,7 @@
     {
       "id": "M5",
       "name": "Generation, durable assets and operations",
-      "status": "resumable_generation_and_audio_pack_restore_implemented_acceptance_pending",
+      "status": "resumable_generation_pack_restore_and_reviewed_retention_implemented_acceptance_pending",
       "depends_on": [
         "M3",
         "M4"

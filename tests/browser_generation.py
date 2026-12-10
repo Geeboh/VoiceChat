@@ -154,6 +154,8 @@ class BackendHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/v1/audio/voices":
             self.send_json({"voices": [{"name": voice, "kind": "speaker"} for voice in ("fixture", "reader")]})
+        elif self.path == "/models":
+            self.send_json({"data": [{"id": "fixture-model"}, {"id": "other"}]})
         else:
             self.send_json({"error": "not found"}, 404)
 
@@ -164,7 +166,7 @@ def free_port():
         return sock.getsockname()[1]
 
 
-def app_server(backend_port, strict, root, framed=False):
+def app_server(backend_port, strict, root, framed=False, *, clone_studio=None):
     config = copy.deepcopy(DEFAULTS)
     config.update({"listen_host": "127.0.0.1", "listen_port": free_port(),
                    "access_token": ACCESS_TOKEN, "state_dir": str(root / "state"),
@@ -176,6 +178,8 @@ def app_server(backend_port, strict, root, framed=False):
                          "runtime_id": "fixture:1", "model_revision": "fixture-preset@1",
                          "timeout_seconds": 15})
     config["stt"]["base_url"] = f"http://127.0.0.1:{backend_port}"
+    if clone_studio is not None:
+        config["clone_studio"].update(clone_studio)
     app = Server((config["listen_host"], config["listen_port"]), Application(config))
     thread = threading.Thread(target=app.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
     thread.start()

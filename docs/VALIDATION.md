@@ -442,6 +442,58 @@ and kept the clip mapping hidden until review submission. It rejected a checksum
 mismatch and invalid ratings, exported the review locally, and stopped an in-flight
 audio fetch. Automated form input tested the workflow; it is not a listener rating.
 
+### Continuous capture, conversation snapshots and Base protocol
+
+On Ubuntu 24.04, Firefox 159.0 exercised continuous capture and interruption
+with synthetic WebAudio input. Separate conversation tests covered stale
+requests, version-1 migration, metadata-only search, JSON download and removal
+of a deleted snapshot from the working file and its local recovery copy.
+
+An integrated Firefox run listed fixture LLM models, registered a consented
+Base reference, auditioned new text, verified 32 fixture PCM bytes at playback
+completion and removed the voice. The Studio export contained 9,600 mono FLAC
+samples at 24 kHz. Separately, the VM's configured local model endpoint listed
+`qwen3:4b`. These checks do not establish physical playback, native Base
+synthesis, speaker identity or production model qualification.
+
+Firefox 159 also reviewed an aged Studio output in an isolated library. The
+test used a real completed job and changed only its fixture creation time. The
+Library required exact confirmation, moved the reviewed ID to Trash and
+restored it with its original checksum. This test used a private virtual sink.
+
+The VM's model inventory reported Ollama `0.40.21`, `qwen3:4b`, `Q4_K_M`,
+and manifest digest `359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7`.
+This is an inventory result, not an owner-reviewed model declaration.
+
+### CT582 native Base audition
+
+A separate loopback worker reused the pinned binary and codec. The Base talker
+was absent from cache; preparation downloaded and verified 2,079,448,256 bytes
+against SHA-256 `4b9a33a236908dd9435a42f7a396e38038329d053b704342a6413c08544c4fda`.
+The worker ran as `voice` and reported `Vulkan0` on `AMD Radeon RX 5700 XT
+(RADV NAVI10)`. A machine-generated spoken reference registered successfully.
+New text produced 99,840 bytes of mono 24 kHz PCM (2.08 seconds). First PCM
+arrived in 215.09 ms; the response finished in 0.647 seconds. Decoding the
+private FLAC returned identical PCM.
+
+| Device-wide counter (bytes) | Before | After synthesis | After worker shutdown |
+| --- | ---: | ---: | ---: |
+| Dedicated VRAM | 11,681,792 | 3,109,298,176 | 11,681,792 |
+| GTT | 2,851,946,496 | 2,862,346,240 | 2,851,946,496 |
+
+The probe removed only its test registration. Port 8082 closed. CustomVoice
+and STT kept their original process IDs. The installed application was not
+upgraded. This was a native Base protocol test, not a browser test, human
+speaker comparison, style-control test or subjective listening assessment.
+
+Two fresh Base worker processes then exercised the application registry on CT582.
+The first registered one synthetic speech reference. The second started with an
+empty runtime registry. `CloneStudio.start()` reconstructed the same voice and
+synthesized 130,560 PCM bytes. The private FLAC decoded to the original PCM
+SHA-256 `3c8d8228ce94b33bcbe626bb76e1035c9db33d126b1e35956919226e6b737efd`.
+Deleting the clone preserved its source. Both workers stopped, port 8082 closed,
+and the VRAM/GTT counters returned to the pre-run values in the table above.
+
 ## Acceptance still required
 
 Use the [acceptance gates](ACCEPTANCE.md) and record separate evidence for each:

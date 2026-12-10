@@ -58,7 +58,7 @@ Restoring old code cannot automatically undo an irreversible data migration.
 | Location | Back up? | Reason |
 | --- | --- | --- |
 | `/etc/voicechat` | Yes, private | Access token, local endpoints, runtime provenance and settings |
-| `/var/lib/voicechat` | Yes, selectively | Future persistent conversations/metadata and operational state; build caches can be excluded |
+| `/var/lib/voicechat` | Yes, selectively | Saved conversations, personas, pronunciation, clone registry and managed reference copies, unfinished jobs and private qualification evidence |
 | `/opt/models/voice-chat/voicechat-assets` | Yes | User recordings/references/generated masters and registry metadata |
 | Legacy `/opt/models/voice-chat/audio` and `/exports` | Yes if still used | Existing preflight assets are not migrated/deleted |
 | `/etc/voicechat-proxy` and `/var/lib/voicechat-proxy` | Yes, private | Certificate configuration and local CA keys; losing them changes browser trust |
@@ -72,9 +72,24 @@ guest with the same service-account ownership before switching versions. These
 schema-v1 stores do not migrate unknown versions. Preserve unsupported state and
 restore the matching program and snapshot rather than deleting it.
 
+Include `conversations/`, `clone-studio/` and `model-qualification/` in the
+same private snapshot as the asset registry. The Base worker's in-memory
+voice list is not a backup. Keep model and runtime identities with the snapshot.
+Deleting a saved conversation cannot erase previously exported or backed-up copies.
+
 The Proxmox administration guide states that bind-mount contents are not backed up
 by `vzdump`. Coordinate guest metadata and array snapshots/backups. Test a restore
 to a separate guest/path and verify references, hashes and certificate identity.
+
+## Review older generated audio
+
+In Audio Library, choose a minimum age and preview the eligible IDs and byte
+counts. Only completed local Studio outputs with matching receipts qualify.
+Pinned, in-use, palette-associated and clone-owned assets stay in place.
+Type `MOVE TO TRASH` to move the unchanged selection to recoverable Trash.
+If the scope changes or the review expires, preview again. A partial move
+reports both counts; review the remaining scope rather than repeating the old
+confirmation. Nothing runs on a timer. Permanent removal is a separate action.
 
 ## Uninstall and retained data
 

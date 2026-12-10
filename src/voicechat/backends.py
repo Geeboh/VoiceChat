@@ -240,6 +240,39 @@ def parse_performance(content: str) -> dict:
     return data
 
 
+def _llm_headers(block, accept="application/json"):
+    headers = {"Accept": accept}
+    if block["api_key_env"]:
+        key = os.environ.get(block["api_key_env"])
+        if not key:
+            raise BackendError("The configured LLM API-key environment variable is unset")
+        headers["Authorization"] = "Bearer " + key
+    return headers
+
+
+def runtime_models(config, token):
+    block = config["llm"]
+    if not block["base_url"]:
+        raise BackendError("Configure the local LLM endpoint before requesting its model list")
+    response = Response(block["base_url"], "/models", None, token, min(10, block["timeout_seconds"]),
+                        headers=_llm_headers(block), method="GET")
+    try:
+        rows = json.loads(b"".join(response.chunks(128 * 1024)))["data"]
+    except (UnicodeError, ValueError, KeyError, TypeError) as exc:
+        raise BackendError("The LLM endpoint did not return an OpenAI-compatible model list") from exc
+    if not isinstance(rows, list) or len(rows) > 256:
+        raise BackendError("The LLM endpoint returned an invalid or oversized model list")
+    names = []
+    for row in rows:
+        name = row.get("id") if isinstance(row, dict) else None
+        if not isinstance(name, str) or not 1 <= len(name) <= 256 or not name.isprintable() or name.strip() != name:
+            raise BackendError("The LLM endpoint returned an invalid model ID")
+        names.append(name)
+    if len(names) != len(set(names)):
+        raise BackendError("The LLM endpoint returned duplicate model IDs")
+    return {"model_ids": names, "configured_model_listed": block["model"] in names}
+
+
 def runtime_voices(config, token):
     tts = config["tts"]
     response = Response(tts["base_url"], "/v1/audio/voices", None, token, tts["timeout_seconds"],
@@ -310,12 +343,7 @@ def chat(config, message, history, token, session_voice=None,
         payload["response_format"] = PERFORMANCE_RESPONSE_FORMAT
     elif block["json_response_format"]:
         payload["response_format"] = {"type": "json_object"}
-    headers = {}
-    if block["api_key_env"]:
-        key = os.environ.get(block["api_key_env"])
-        if not key:
-            raise BackendError("The configured LLM API-key environment variable is unset")
-        headers["Authorization"] = "Bearer " + key
+    headers = _llm_headers(block)
     response = Response(block["base_url"], "/chat/completions", json.dumps(payload).encode(), token,
                         block["timeout_seconds"], headers=headers)
     body = b"".join(response.chunks(1024 * 1024))
@@ -604,12 +632,7 @@ def chat_segments(config, message, history, token, session_voice=None,
                "response_format": FRAMED_SEGMENTS_RESPONSE_FORMAT if framed else PERFORMANCE_RESPONSE_FORMAT}
     if block["reasoning_effort"]:
         payload["reasoning_effort"] = block["reasoning_effort"]
-    headers = {"Accept": "text/event-stream"}
-    if block["api_key_env"]:
-        key = os.environ.get(block["api_key_env"])
-        if not key:
-            raise BackendError("The configured LLM API-key environment variable is unset")
-        headers["Authorization"] = "Bearer " + key
+    headers = _llm_headers(block, "text/event-stream")
     response = Response(block["base_url"], "/chat/completions", json.dumps(payload).encode(), token,
                         block["timeout_seconds"], headers=headers)
     if framed:

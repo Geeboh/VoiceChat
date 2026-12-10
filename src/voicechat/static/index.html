@@ -15,6 +15,9 @@
   <script src="/static/generation-studio.js" defer></script>
   <script src="/static/scene-mixer.js" defer></script>
   <script src="/static/vocal-palette.js" defer></script>
+  <script src="/static/conversations.js" defer></script>
+  <script src="/static/clone-studio.js" defer></script>
+  <script src="/static/continuous-turn.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -56,8 +59,10 @@
           <p id="microphone-status" class="hint" role="status" aria-live="polite">Using the system default microphone.</p>
           <label for="pause-tolerance">Silence before sending <output id="pause-value" for="pause-tolerance">1.6 seconds</output></label>
           <input id="pause-tolerance" type="range" min="800" max="4000" step="200" value="1600">
-          <p class="hint">Hands-free capture stays local and sends after speech followed by the selected silence. Push to talk stays available.</p>
+          <p class="hint">Push to talk and single-turn hands-free remain available. Continuous mode captures locally while the assistant replies.</p>
         </form>
+        <div id="continuous-turn" class="card"></div>
+        <div id="saved-conversations" class="card"></div>
       </section>
       <section id="laboratory" class="panel" hidden>
         <div class="section-heading"><div><p class="eyebrow">EXPLORE THE PERFORMANCE</p><h1>Say it your way.</h1></div></div>
@@ -70,8 +75,9 @@
           <label id="model-voice-grant-row" class="checkbox" hidden><input id="model-voice-grant" type="checkbox">Let the model change this session's voice when I ask.</label>
           <p id="session-voice-status" class="hint" aria-live="polite">Loading the session voice catalog…</p>
           <div class="toolbar"><button type="submit" class="primary">Audition</button><button id="save-audio" type="button" class="quiet" disabled>Save completed audio</button></div>
-          <p class="hint">The current CustomVoice profile uses preset voices. Cloning is a separate model and validation milestone.</p>
+          <p class="hint">CustomVoice auditions use preset voices. Base Clone Studio is a separate workflow.</p>
         </form>
+        <div id="clone-studio" class="card"></div>
         <section class="card"><h2>Saved preset profiles</h2><div id="voice-profiles"></div></section>
         <section id="voice-personas" class="card" aria-label="Session personas"></section>
         <section id="pronunciation" class="card">
@@ -113,13 +119,26 @@
         <div id="scene-mixer" class="card"></div>
         <div id="asset-warning" class="notice" hidden></div>
         <h2>Saved audio</h2><div id="assets" class="asset-grid"></div>
+        <form id="retention-form" class="card">
+          <h2>Review older Studio audio</h2>
+          <p>Only completed local Studio outputs are eligible. Nothing runs automatically. Pinned, referenced and in-use audio stays in place.</p>
+          <label>Minimum age in days<input id="retention-days" type="number" min="1" max="3650" value="30" required></label>
+          <button type="submit">Preview eligible audio</button>
+          <p id="retention-status" role="status"></p><ul id="retention-items"></ul>
+          <div id="retention-review" hidden>
+            <label>Type MOVE TO TRASH to move the listed items<input id="retention-confirm" autocomplete="off"></label>
+            <button id="retention-trash" type="button" disabled>Move reviewed audio to Trash</button>
+          </div>
+        </form>
         <div class="section-heading compact"><h2>Trash</h2><button id="preview-purge" class="danger quiet" type="button">Preview permanent removal</button></div>
         <p class="hint">Nothing is removed automatically. Restore an item, or select it and review a permanent removal plan.</p><div id="trash" class="asset-grid"></div>
         <section id="purge-preview" class="card danger-card" hidden><h3>Permanent removal preview</h3><div id="purge-entries"></div><label for="purge-confirm">Type PURGE to remove exactly these files</label><input id="purge-confirm" autocomplete="off"><button id="purge" class="danger" type="button" disabled>Remove permanently</button></section>
       </section>
       <section id="system" class="panel" hidden>
         <p class="eyebrow">CLEAR ABOUT WHAT'S READY</p><h1>System status.</h1>
-        <div class="card"><h2>Local language model</h2><p id="llm-identity"></p></div>
+        <div class="card"><h2>Local language model</h2><p id="llm-identity"></p>
+          <button type="button" id="list-models">List models from the configured endpoint</button>
+          <p id="model-inventory" role="status"></p></div>
         <div class="card"><div id="capabilities"></div><p class="hint">Incremental speech requires an LLM endpoint that guarantees strict JSON Schema output; otherwise VoiceChat uses explicit-turn chat and speech. Configured endpoints are not connection-tested here.</p></div>
         <div class="card"><h2>This build</h2><p>Authenticated local UI, strict-schema incremental LLM-to-speech segments when configured, streamed PCM playback, push-to-talk or hands-free voice activity detection, local speech recognition, audio uploads, exports, Trash and reviewed cleanup. Explicit-turn chat and speech remain available without strict-schema streaming.</p><p>Continuous full-duplex conversation, cloning and multi-engine comparisons remain development milestones.</p><p>Administrator settings live in <code>/etc/voicechat/config.json</code>. Backends connect only to local or private network addresses.</p></div>
       </section>

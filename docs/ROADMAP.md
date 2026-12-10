@@ -89,6 +89,9 @@ the full answer arrives. Strict single-answer mode waits for full validation.
 Physical double-talk and upstream compute-stop latency remain open.
 Ubuntu VM Firefox exercised segmented playback, Stop and immediate reuse against
 fixture backends. A simulated sink verified playback scheduling, not audible output.
+An opt-in continuous mode stays armed between turns and cancels playback on
+barge-in. The explicit-turn controls remain available. Firefox exercised turn
+handoff with synthetic input, not a physical speaker and microphone.
 
 Implement VAD/turn completion, push-to-talk fallback, incremental answer parsing,
 coherent segment planning, bounded LLM/TTS/audio queues, generation-wide cancellation
@@ -107,6 +110,9 @@ character preferences to subsequent replies in that session; it does not grant
 model tools. A private pronunciation dictionary changes speech input without
 changing the visible transcript. Neither feature establishes voice identity or
 intelligibility without listening evidence.
+Users can save, name, search, export and delete local text snapshots. Search
+returns metadata, not transcript snippets. System status lists the models
+reported by the configured endpoint without changing the selected model.
 
 Implement capability-conditioned performance direction, continuous style/identity,
 pronunciation normalization, bounded pause/volume behavior, user overrides and
@@ -122,6 +128,11 @@ the same as “direction audibly followed”.
 The Library can measure one selected reference locally. Letting a model inspect it
 requires a session grant for that specific reference. The measurements do not
 evaluate speaker identity, align transcripts, or qualify a cloning checkpoint.
+The separate Base studio accepts a consented reference and its transcript.
+It registers a voice, auditions new text without delivery instructions and
+removes the registration. Firefox exercised this workflow with a Base protocol
+fixture. CT582 also registered synthetic speech and generated a new utterance
+on the real Base worker. Speaker identity and restart acceptance remain open.
 
 Implement reference recording/upload/trim/transcript alignment, provenance, voice
 registry persistence and restart reconstruction. Add a separately capability-tested
@@ -137,7 +148,9 @@ engines only against this concrete need and hardware budget.
 Generation Studio can now save a bounded job, stop, resume and assemble a
 library asset. An Ubuntu VM browser test exported its result as FLAC. A preset
 can be restored as a new revision and used in the current session. Job and
-profile portability, native long-form listening and full retention remain open.
+profile portability and native long-form listening remain open. Retention previews
+old, verified Studio outputs and rechecks their contents and holds before moving
+them to Trash. It does not schedule expiry or purge files.
 
 Implement long-form segmented jobs, partial/resumable generation, metadata migrations,
 portable pack import, richer library filtering, usage graph, retention preview/policies,

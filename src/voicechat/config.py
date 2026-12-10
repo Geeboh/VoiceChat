@@ -8,6 +8,9 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .clone_studio import validate_clone_config
+from .model_qualification import validate_identity
+
 
 DEFAULTS = {
     "listen_host": "127.0.0.1", "listen_port": 8765, "access_token": "",
@@ -18,11 +21,13 @@ DEFAULTS = {
             "json_response_format": False, "strict_json_schema": False, "read_only_voice_tools": False,
             "allow_session_voice_writes": False,
             "framed_segments": False,
-            "max_tokens": 1024, "reasoning_effort": ""},
+            "max_tokens": 1024, "reasoning_effort": "", "serving_identity": None},
     "tts": {"base_url": "http://127.0.0.1:8080", "voice": "ryan", "language": "English",
             "runtime_id": "", "model_revision": "",
             "sample_rate": 24000, "timeout_seconds": 120, "max_new_tokens": 2048,
             "supports_instructions": True, "normalize_pronunciation": False},
+    "clone_studio": {"enabled": False, "base_url": "http://127.0.0.1:8082", "model_id": "",
+                     "max_reference_seconds": 30, "timeout_seconds": 30},
     "stt": {"base_url": "", "language": "en", "timeout_seconds": 120},
 }
 
@@ -48,7 +53,7 @@ def load(path: str | Path | None = None, *, require_token: bool = True) -> dict:
         if unknown:
             raise ValueError("Unknown configuration keys: " + ", ".join(sorted(unknown)))
         for key, value in incoming.items():
-            if key in {"llm", "tts", "stt"}:
+            if key in {"llm", "tts", "stt", "clone_studio"}:
                 if not isinstance(value, dict) or set(value) - set(DEFAULTS[key]):
                     raise ValueError(f"Unknown or invalid {key} configuration")
                 config[key].update(value)
@@ -123,4 +128,12 @@ def load(path: str | Path | None = None, *, require_token: bool = True) -> dict:
     reasoning_effort = config["llm"]["reasoning_effort"]
     if not isinstance(reasoning_effort, str) or reasoning_effort not in {"", "none", "low", "medium", "high"}:
         raise ValueError("llm.reasoning_effort must be empty, none, low, medium or high")
+    identity = config["llm"]["serving_identity"]
+    if identity is not None:
+        if not isinstance(identity, dict) or set(identity) & {"role", "system_prompt_sha256"}:
+            raise ValueError("llm.serving_identity must contain only the administrative serving identity")
+        validate_identity({**identity, "role": "conversation", "system_prompt_sha256": "0" * 64})
+        if identity["checkpoint"] != config["llm"]["model"]:
+            raise ValueError("llm.serving_identity checkpoint must match llm.model")
+    validate_clone_config(config)
     return config

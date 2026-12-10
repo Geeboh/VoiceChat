@@ -224,10 +224,31 @@ rest of the answer arrives. The default strict mode still waits for the complete
 answer. Physical barge-in and upstream compute-stop acceptance remain open. VT1
 supports ephemeral session selection and undo without granting persistent writes.
 
+Continuous capture can stay armed through transcription, reply and playback.
+Ubuntu Firefox exercised barge-in and rearming with synthetic input. Stop,
+permission loss and network loss require a deliberate restart. This does not
+establish that a physical speaker will not trigger its own microphone.
+
+Conversation snapshots are explicit, local and text-only. Users can name,
+search, restore, export and delete them. System status can list models from
+the configured local endpoint without changing the model. A listing is not
+an owner judgment about that model or its serving configuration.
+
+Voice Laboratory can connect a separate Base worker, register a consented
+reference and audition new text. The Ubuntu Firefox integration exercised
+registration, playback and removal with a fixture Base worker. Separately, CT582
+registered a synthetic spoken reference and synthesized new text on RADV. A
+fresh worker reconstructed the same registration and produced a lossless audition.
+This does not establish speaker identity or expressive cloning.
+
 The Library can now restore a portable audio pack without overwriting an existing
 asset. For an authorized reference, it can measure duration, sample rate, channels,
 peak and silence locally. The user can grant or revoke model inspection for that
 one reference in the current session. Neither action registers a cloned voice.
+
+Library retention requires a fresh preview and exact confirmation. An Ubuntu
+Firefox test moved one aged Studio output to Trash and restored it. Retention
+never purges, changes model storage, or runs in the background.
 An isolated Firefox 159 run inspected a reference with model tools disabled.
 The microphone selector also passed a Firefox test with simulated device changes.
 The next capture uses the system default if the selected input disappears.

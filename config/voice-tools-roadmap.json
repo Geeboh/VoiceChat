@@ -30,7 +30,7 @@
     {
       "id": "VT2",
       "name": "Persistent voices, personas and preferences",
-      "implementation_status": "not_started",
+      "implementation_status": "partial_versioned_profiles_personas_and_session_selection",
       "contract_status": "authored",
       "depends_on_implementation": [
         "VT1"
@@ -44,14 +44,14 @@
         "automated_vm": "pending",
         "real_backend_vm": "pending",
         "gpu": "pending_if_applicable",
-        "browser": "pending_if_applicable",
+        "browser": "firefox_fixture_persona_activation_deactivation_and_profile_restore",
         "human_listening": "pending_if_applicable"
       }
     },
     {
       "id": "VT3",
       "name": "Reference capture, clone library and refinement",
-      "implementation_status": "not_started",
+      "implementation_status": "partial_consented_base_voice_registration_and_audition",
       "contract_status": "authored",
       "depends_on_implementation": [
         "VT1",
@@ -65,8 +65,8 @@
       "verification": {
         "automated_vm": "pending",
         "real_backend_vm": "pending",
-        "gpu": "pending_if_applicable",
-        "browser": "pending_if_applicable",
+        "gpu": "ct582_radv_base_synthetic_reference_audition_only",
+        "browser": "firefox_base_fixture_register_audition_delete",
         "human_listening": "pending_if_applicable"
       }
     },
@@ -95,7 +95,7 @@
     {
       "id": "VT5",
       "name": "Bounded tuning and application operations",
-      "implementation_status": "not_started",
+      "implementation_status": "partial_blind_audition_review_and_scoped_retention",
       "contract_status": "authored",
       "depends_on_implementation": [
         "VT1",
@@ -110,14 +110,14 @@
         "automated_vm": "pending",
         "real_backend_vm": "pending",
         "gpu": "pending_if_applicable",
-        "browser": "pending_if_applicable",
+        "browser": "firefox_fixture_blind_review_and_confirmed_retention_restore",
         "human_listening": "pending_if_applicable"
       }
     },
     {
       "id": "SA1",
       "name": "Scene registry, clock, mix and cancellation",
-      "implementation_status": "not_started",
+      "implementation_status": "partial_browser_scene_clock_mix_and_stop",
       "contract_status": "authored",
       "depends_on_implementation": [
         "VT1",
@@ -139,7 +139,7 @@
     {
       "id": "SA2",
       "name": "Spatial rendering and environments",
-      "implementation_status": "not_started",
+      "implementation_status": "partial_browser_pan_distance_and_generic_hrtf",
       "contract_status": "authored",
       "depends_on_implementation": [
         "SA1"
@@ -160,7 +160,7 @@
     {
       "id": "SA3",
       "name": "Atmospheres, effects and patterns",
-      "implementation_status": "not_started",
+      "implementation_status": "partial_cached_vocal_palettes_and_opt_in_stereo_patterns",
       "contract_status": "authored",
       "depends_on_implementation": [
         "SA1",
@@ -176,7 +176,7 @@
         "automated_vm": "pending",
         "real_backend_vm": "pending",
         "gpu": "pending_if_applicable",
-        "browser": "pending_if_applicable",
+        "browser": "firefox_binaural_monaural_and_pulse_channel_spectra",
         "human_listening": "pending_if_applicable"
       }
     },

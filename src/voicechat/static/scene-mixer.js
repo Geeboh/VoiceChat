@@ -7,6 +7,11 @@
   const MAX_BYTES = 20 * 1024 * 1024;
   const MAX_SOURCE_GAIN = 0.25;
   const MAX_MASTER_GAIN = 0.5;
+  const MAX_PATTERN_SECONDS = 30;
+  const MIN_PATTERN_HZ = 80;
+  const MAX_PATTERN_HZ = 800;
+  const MAX_BEAT_HZ = 20;
+  const MAX_PATTERN_GAIN = 0.08;
   const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
   const PLAYABLE_ORIGINS = new Set(['generated_audio', 'licensed_asset', 'user_uploaded']);
 
@@ -43,6 +48,7 @@
     let context = null;
     let destroyed = false;
     let epoch = 0;
+    let patternSequence = 0;
     let active = new Map();
     let pending = new Map();
     let catalogById = new Map();
@@ -61,6 +67,39 @@
     const description = document.createElement('p');
     description.textContent = 'Positions use metres: +X right, +Y up, +Z back; forward is −Z. Equal-power stereo uses X for left/right and simple distance attenuation. HRTF uses the browser’s generic HRTF, not a personalized model.';
 
+    const patternSection = document.createElement('fieldset');
+    const patternLegend = document.createElement('legend');
+    patternLegend.textContent = 'Optional tone patterns';
+    patternSection.append(patternLegend);
+    const patternNotice = document.createElement('p');
+    patternNotice.textContent = 'Binaural beats require headphones for separate left/right tones. These are sound settings, not brain-state measurements or medical treatment.';
+    patternSection.append(patternNotice);
+    const patternTypeLabel = document.createElement('label');
+    patternTypeLabel.textContent = 'Pattern type';
+    const patternType = document.createElement('select');
+    patternType.setAttribute('aria-label', 'Pattern type');
+    for (const [value, label] of [['binaural', 'Binaural beats (separate ears)'], ['monaural', 'Monaural beats (summed tones)'], ['pulse', 'Amplitude pulse']]) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      patternType.append(option);
+    }
+    patternTypeLabel.append(patternType);
+    patternSection.append(patternTypeLabel);
+    const patternCarrier = addRange(patternSection, 'Carrier frequency (Hz)', MIN_PATTERN_HZ, MAX_PATTERN_HZ, 1, 220);
+    const patternDifference = addRange(patternSection, 'Beat difference / pulse rate (Hz)', 1, MAX_BEAT_HZ, 1, 6);
+    const patternDuration = addRange(patternSection, 'Pattern duration (seconds)', 1, MAX_PATTERN_SECONDS, 1, 10);
+    const patternGain = addRange(patternSection, 'Pattern gain (low level)', 0.01, MAX_PATTERN_GAIN, 0.01, 0.04);
+    const patternOptInLabel = document.createElement('label');
+    const patternOptIn = document.createElement('input');
+    patternOptIn.type = 'checkbox';
+    patternOptIn.setAttribute('aria-label', 'I choose to play this tone pattern');
+    patternOptInLabel.append(patternOptIn, document.createTextNode(' I choose to play this tone pattern'));
+    const patternButton = document.createElement('button');
+    patternButton.type = 'button';
+    patternButton.textContent = 'Play tone pattern';
+    patternButton.disabled = true;
+    patternSection.append(patternOptInLabel, patternButton);
     const catalogLabel = document.createElement('label');
     catalogLabel.textContent = 'Audio library clip';
     const select = document.createElement('select');
@@ -99,7 +138,7 @@
     stopButton.type = 'button';
     stopButton.textContent = 'Stop All';
     stopButton.disabled = true;
-    panel.append(heading, description, catalogLabel, addButton, modeLabel, listener, master.wrapper, sources, status, stopButton);
+    panel.append(heading, description, patternSection, catalogLabel, addButton, modeLabel, listener, master.wrapper, sources, status, stopButton);
     root.append(panel);
 
     function addRange(parent, labelText, min, max, step, value) {
@@ -135,6 +174,8 @@
       if (!AudioContextClass) throw new Error('Web Audio is unavailable in this browser');
       context = new AudioContextClass();
       masterGain = context.createGain();
+      masterGain.channelCount = 2;
+      masterGain.channelCountMode = 'explicit';
       masterGain.gain.value = Number(master.input.value);
       compressor = context.createDynamicsCompressor();
       compressor.threshold.value = -6;
@@ -182,7 +223,7 @@
       }
       select.value = next.has(prior) ? prior : '';
       for (const [id, record] of active) {
-        if (!next.has(id) || next.get(id).revision !== record.revision) stopRecord(record);
+        if (record.kind !== 'pattern' && (!next.has(id) || next.get(id).revision !== record.revision)) stopRecord(record);
       }
       for (const [id, record] of pending) {
         if (!next.has(id) || next.get(id).revision !== record.revision) record.controller.abort();
@@ -227,15 +268,130 @@
     }
 
     function stopRecord(record) {
-      if (!active.has(record.id)) return;
+      if (active.get(record.id) !== record) return;
       active.delete(record.id);
-      try { record.source.stop(); } catch (_) { /* already ended */ }
-      for (const node of [record.source, record.spatial, record.gain]) {
+      for (const source of record.sources || [record.source]) {
+        try { source.stop(); } catch (_) { /* already ended */ }
+      }
+      for (const node of record.nodes || [record.source, record.spatial, record.gain]) {
         try { node.disconnect(); } catch (_) { /* node already disconnected */ }
       }
       totalDuration -= record.duration;
       record.row.remove();
       notify();
+      if (!active.size && !pending.size) status.textContent = 'Playback stopped.';
+    }
+
+    function playPattern() {
+      if (destroyed || !patternOptIn.checked) return;
+      const duration = Number(patternDuration.input.value);
+      const carrierHz = Number(patternCarrier.input.value);
+      const beatHz = Number(patternDifference.input.value);
+      const gainLevel = Number(patternGain.input.value);
+      if (!Number.isFinite(carrierHz) || carrierHz < MIN_PATTERN_HZ || carrierHz > MAX_PATTERN_HZ ||
+          !Number.isFinite(beatHz) || beatHz < 1 || beatHz > MAX_BEAT_HZ ||
+          !Number.isFinite(duration) || duration < 1 || duration > MAX_PATTERN_SECONDS ||
+          !Number.isFinite(gainLevel) || gainLevel <= 0 || gainLevel > MAX_PATTERN_GAIN) return;
+      if (active.size + pending.size >= MAX_SOURCES) { status.textContent = `At most ${MAX_SOURCES} audio sources can play at once.`; return; }
+      if (totalDuration + duration > MAX_SCENE_SECONDS) { status.textContent = `Scene duration is limited to ${MAX_SCENE_SECONDS} seconds.`; return; }
+      if (patternType.value !== 'pulse' && carrierHz + beatHz > MAX_PATTERN_HZ) {
+        status.textContent = `Carrier plus beat frequency must not exceed ${MAX_PATTERN_HZ} Hz.`;
+        return;
+      }
+      patternButton.disabled = true;
+      let nodes = [];
+      let record = null;
+      try {
+        setupContext();
+        const now = context.currentTime;
+        const end = now + duration;
+        const id = Symbol(`pattern-${++patternSequence}`);
+        const row = document.createElement('fieldset');
+        const type = patternType.value;
+        const labels = { binaural: 'Binaural beats', monaural: 'Monaural beats', pulse: 'Amplitude pulse' };
+        const legend = document.createElement('legend');
+        legend.textContent = `${labels[type]} (${carrierHz} Hz${type === 'pulse' ? `, ${beatHz} Hz pulse` : ` / ${carrierHz + beatHz} Hz`})`;
+        row.append(legend);
+        const stop = document.createElement('button');
+        stop.type = 'button';
+        stop.textContent = `Stop ${labels[type]}`;
+        row.append(stop);
+        const toneSources = [];
+        const connectTone = (frequency, pan = null) => {
+          const oscillator = context.createOscillator();
+          const level = context.createGain();
+          level.gain.setValueAtTime(0, now);
+          level.gain.linearRampToValueAtTime(gainLevel, now + 0.03);
+          level.gain.setValueAtTime(gainLevel, end - 0.03);
+          level.gain.linearRampToValueAtTime(0, end);
+          oscillator.frequency.setValueAtTime(frequency, now);
+          oscillator.connect(level);
+          let output = level;
+          if (pan !== null) {
+            const panner = context.createStereoPanner();
+            panner.pan.value = pan;
+            level.connect(panner);
+            output = panner;
+            nodes.push(panner);
+          }
+          output.connect(masterGain);
+          toneSources.push(oscillator);
+          nodes.push(oscillator, level);
+          return level;
+        };
+        if (type === 'binaural') {
+          connectTone(carrierHz, -1);
+          connectTone(carrierHz + beatHz, 1);
+        } else if (type === 'monaural') {
+          connectTone(carrierHz);
+          connectTone(carrierHz + beatHz);
+        } else {
+          const tone = connectTone(carrierHz);
+          const pulse = context.createOscillator();
+          const depth = context.createGain();
+          pulse.frequency.setValueAtTime(beatHz, now);
+          depth.gain.value = gainLevel * 0.5;
+          pulse.connect(depth);
+          depth.connect(tone.gain);
+          tone.gain.setValueAtTime(gainLevel * 0.5, now);
+          tone.gain.linearRampToValueAtTime(gainLevel, now + 0.03);
+          tone.gain.setValueAtTime(gainLevel * 0.5, end - 0.03);
+          tone.gain.linearRampToValueAtTime(0, end);
+          toneSources.push(pulse);
+          nodes.push(pulse, depth);
+        }
+        record = { id, kind: 'pattern', sources: toneSources, nodes, row, duration };
+        toneSources[toneSources.length - 1].onended = () => {
+          if (active.get(id) === record) stopRecord(record);
+        };
+        stop.addEventListener('click', () => stopRecord(record));
+        sources.append(row);
+        active.set(id, record);
+        totalDuration += duration;
+        status.textContent = `Playing ${labels[type]} for ${duration} seconds.`;
+        notify();
+        for (const source of toneSources) {
+          source.start(now);
+          source.stop(end);
+        }
+        if (context.state === 'suspended') context.resume().catch(error => {
+          if (active.get(id) !== record) return;
+          stopRecord(record);
+          status.textContent = `Tone pattern could not play: ${error.message}`;
+        });
+      } catch (error) {
+        if (record && active.get(record.id) === record) stopRecord(record);
+        else {
+          for (const node of nodes) {
+            try { if (typeof node.stop === 'function') node.stop(); } catch (_) { /* not started */ }
+            try { node.disconnect(); } catch (_) { /* node already disconnected */ }
+          }
+        }
+        status.textContent = `Tone pattern could not play: ${error.message}`;
+        console.error('Scene mixer tone pattern failed', { error });
+      } finally {
+        patternButton.disabled = !patternOptIn.checked;
+      }
     }
 
     async function playSelected() {
@@ -295,7 +451,7 @@
         stop.addEventListener('click', () => stopRecord(record));
         sources.append(row);
         record.source.buffer = buffer;
-        record.source.onended = () => { if (active.has(id)) stopRecord(record); };
+        record.source.onended = () => { if (active.get(id) === record) stopRecord(record); };
         active.set(id, record);
         totalDuration += buffer.duration;
         applyListener(); updateSpatial(record);
@@ -324,6 +480,9 @@
     }
 
     function onPageHide() { void stopAll(); }
+    const onPatternOptIn = () => { patternButton.disabled = !patternOptIn.checked || destroyed; };
+    patternOptIn.addEventListener('change', onPatternOptIn);
+    patternButton.addEventListener('click', playPattern);
     addButton.addEventListener('click', playSelected);
     stopButton.addEventListener('click', () => { void stopAll(); });
     master.input.addEventListener('input', () => { if (masterGain) masterGain.gain.value = Number(master.input.value); });
@@ -337,7 +496,8 @@
       status.textContent = mixMode === 'HRTF' ? 'Generic browser HRTF enabled.' : 'Equal-power stereo panning enabled.';
     });
     for (const control of Object.values(listenerControls)) control.input.addEventListener('input', () => {
-      applyListener(); for (const record of active.values()) updateSpatial(record);
+      applyListener();
+      for (const record of active.values()) if (record.kind !== 'pattern') updateSpatial(record);
     });
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('beforeunload', onPageHide);
@@ -352,6 +512,8 @@
         destroyed = true;
         window.removeEventListener('pagehide', onPageHide);
         window.removeEventListener('beforeunload', onPageHide);
+        patternOptIn.removeEventListener('change', onPatternOptIn);
+        patternButton.removeEventListener('click', playPattern);
         panel.remove();
         if (context && context.state !== 'closed') await context.close();
         context = null;
@@ -362,5 +524,7 @@
 
   window.SceneMixer = Object.freeze({ mount, position, stereoPan, distanceGain,
     limits: Object.freeze({ maxSources: MAX_SOURCES, maxClipSeconds: MAX_CLIP_SECONDS,
-      maxSceneSeconds: MAX_SCENE_SECONDS, maxBytesPerClip: MAX_BYTES }) });
+      maxSceneSeconds: MAX_SCENE_SECONDS, maxBytesPerClip: MAX_BYTES,
+      minPatternHz: MIN_PATTERN_HZ, maxPatternHz: MAX_PATTERN_HZ,
+      maxBeatHz: MAX_BEAT_HZ, maxPatternSeconds: MAX_PATTERN_SECONDS, maxPatternGain: MAX_PATTERN_GAIN }) });
 })();

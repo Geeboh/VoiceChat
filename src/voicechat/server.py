@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 from collections import OrderedDict
 import hmac
+from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
@@ -21,13 +22,17 @@ import uuid
 
 from . import __version__
 from .assets import Assets, AssetError
-from .backends import BackendError, Cancelled, RequestToken, chat, chat_segments, runtime_voices, speech, transcribe
+from .backends import BackendError, Cancelled, RequestToken, chat, chat_segments, runtime_models, runtime_voices, speech, transcribe
+from .clone_studio import CloneStudio, CloneStudioRouteMixin
+from .conversations import ConversationError, ConversationStore
 from .generation_studio import GenerationStudio, StudioError
+from .model_qualification import configured_qualification
 from .personas import PersonaStore, PersonaError
 from .pronunciation_lexicon import PronunciationLexicon, PronunciationError
 from .profiles import ProfileStore, ProfileError
 from .vocal_palette import VocalPaletteError, VocalPaletteStore
-from .reference_inspection import inspect_reference
+from .reference_inspection import inspect_reference, trim_reference
+from .retention import Retention, RetentionError
 from .voice_tools import SessionVoiceBroker, VoiceTools
 
 
@@ -35,7 +40,7 @@ STATIC = Path(__file__).parent / "static"
 STATIC_ROUTES = {"/": "index.html", **{"/static/" + name: name for name in (
     "app.js", "device-choice.js", "reference-inspection.js", "offload.js", "offload-worker.js",
     "profiles.js", "personas.js", "pronunciation.js", "blind-auditions.js", "generation-studio.js",
-    "scene-mixer.js", "vocal-palette.js", "style.css")}}
+    "scene-mixer.js", "vocal-palette.js", "clone-studio.js", "conversations.js", "continuous-turn.js", "style.css")}}
 
 CANCELLED_ID_TTL = 60.0
 CANCELLED_ID_LIMIT = 4096
@@ -164,6 +169,16 @@ class Application:
         self._palette = None
         self._personas = None
         self._lexicon = None
+        self._conversations = None
+        self._retention = None
+        self.clone_studio = CloneStudio(self.assets, config)
+
+    @property
+    def conversations(self):
+        with self.store_lock:
+            if self._conversations is None:
+                self._conversations = ConversationStore(self.config["state_dir"])
+            return self._conversations
 
     @property
     def personas(self):
@@ -204,6 +219,14 @@ class Application:
             if self._studio is None:
                 self._studio = GenerationStudio(self.config, self.assets, self.tts_gate)
             return self._studio
+
+    @property
+    def retention(self):
+        studio, palette = self.studio, self.palette
+        with self.store_lock:
+            if self._retention is None:
+                self._retention = Retention(self.assets, studio, palette, self.clone_studio)
+            return self._retention
 
     def _prune_cancelled_ids(self, now):
         while self.cancelled_ids:
@@ -363,7 +386,7 @@ class Server(ThreadingHTTPServer):
             self.capacity.release()
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(CloneStudioRouteMixin, BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "VoiceChat"
     sys_version = ""
@@ -429,10 +452,10 @@ class Handler(BaseHTTPRequestHandler):
             raise APIError("Incomplete request body")
         return result
 
-    def json_body(self):
+    def json_body(self, maximum=128 * 1024):
         if self.headers.get("Content-Type", "").split(";", 1)[0] != "application/json":
             raise APIError("Content-Type must be application/json", 415)
-        raw = self.body(128 * 1024)
+        raw = self.body(maximum)
         try:
             value = json.loads(raw)
         except (UnicodeError, ValueError) as exc:
@@ -456,8 +479,8 @@ class Handler(BaseHTTPRequestHandler):
         outcome = "ok"
         try:
             function()
-        except (APIError, AssetError, BackendError, PersonaError, ProfileError, PronunciationError,
-                StudioError, VocalPaletteError) as exc:
+        except (APIError, AssetError, BackendError, ConversationError, PersonaError, ProfileError, PronunciationError,
+                RetentionError, StudioError, VocalPaletteError) as exc:
             outcome = type(exc).__name__
             if not self.response_started:
                 self.json_response({"error": str(exc), "request_id": request_id},
@@ -507,6 +530,7 @@ class Handler(BaseHTTPRequestHandler):
         self.authenticate()
         if path == "/api/status":
             c = self.app.config
+            qualification = configured_qualification(c)
             return self.json_response({"version": __version__, "stage": "application foundation",
                 "capabilities": {"chat_configured": bool(c["llm"]["base_url"] and c["llm"]["model"]),
                                  "read_only_voice_tools": c["llm"]["read_only_voice_tools"],
@@ -514,18 +538,38 @@ class Handler(BaseHTTPRequestHandler):
                                  "tts_configured": bool(c["tts"]["base_url"]),
                                  "tts_pins_configured": bool(c["tts"]["runtime_id"] and c["tts"]["model_revision"]),
                                  "stt_configured": bool(c["stt"]["base_url"]),
-                                 "voice_cloning": False, "streaming_pcm_playback": True,
+                                 "voice_cloning": self.app.clone_studio.ready, "streaming_pcm_playback": True,
                                  "streaming_llm_segments": bool(c["llm"]["base_url"] and c["llm"]["model"] and c["llm"]["strict_json_schema"]),
                                  "automatic_turn_detection": bool(c["stt"]["base_url"]),
                                  "full_duplex": False, "automatic_cleanup": False,
                                  "audio_tools": bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))},
                 "llm": {"configured_model": c["llm"]["model"] or None,
                         "roles": ["conversation", "delivery"] + (["tool planning"] if c["llm"]["read_only_voice_tools"] else []),
-                        "qualification": "not assessed", "automatic_fallback": False},
+                        "qualification": qualification["summary"], "qualification_by_role": qualification["roles"],
+                        "automatic_fallback": False},
                 "voice": c["tts"]["voice"], "sample_rate": c["tts"]["sample_rate"],
                 "max_upload_bytes": c["max_upload_bytes"], "max_audio_seconds": c["max_audio_seconds"]})
+        if path == "/api/llm/models":
+            if parsed.query:
+                raise APIError("Model discovery uses only the administrator-configured endpoint")
+            if not self.app.config["llm"]["base_url"]:
+                raise APIError("Configure the local LLM endpoint before requesting its model list", 503)
+            with self.app.request(uuid.uuid4().hex, self.app.media_gate) as token:
+                try:
+                    inventory = runtime_models(self.app.config, token)
+                except BackendError as exc:
+                    raise APIError(str(exc), 502) from exc
+                except (OSError, HTTPException) as exc:
+                    raise APIError("The configured LLM endpoint could not provide its model list", 502) from exc
+            return self.json_response(inventory)
         if path == "/api/assets":
             return self.json_response(self.app.assets.inventory())
+        if path == "/api/conversations":
+            return self.json_response(self.app.conversations.list("local-owner"))
+        if path.startswith("/api/clone-studio/"):
+            result = self.clone_studio_get(path)
+            if result is not None:
+                return self.json_response(result)
         pieces = path.strip("/").split("/")
         if pieces == ["api", "pronunciation"]:
             return self.json_response(self.app.lexicon.get())
@@ -669,7 +713,49 @@ class Handler(BaseHTTPRequestHandler):
                     token.check()
                     text = transcribe(self.app.config, wav, token)
             return self.json_response({"text": text, "generation_id": identifier})
+        if path == "/api/conversations" or path.startswith("/api/conversations/"):
+            data = self.json_body(2 * 1024 * 1024)
+            store = self.app.conversations
+            if path == "/api/conversations":
+                return self.json_response(store.create("local-owner", data), 201)
+            if path == "/api/conversations/search" and set(data) == {"query"}:
+                return self.json_response(store.search("local-owner", data["query"]))
+            if path == "/api/conversations/load" and set(data) == {"conversation_id"}:
+                return self.json_response(store.load("local-owner", data["conversation_id"]))
+            if path == "/api/conversations/update" and set(data) in (
+                    {"conversation_id", "expected_revision", "turns"},
+                    {"conversation_id", "expected_revision", "turns", "title"}):
+                identifier = data.pop("conversation_id")
+                revision = data.pop("expected_revision")
+                return self.json_response(store.update("local-owner", identifier, revision, data))
+            if path == "/api/conversations/delete" and set(data) == {"conversation_id", "expected_revision", "confirmed"}:
+                return self.json_response(store.delete("local-owner", **data))
+            raise APIError("Invalid conversation operation or fields")
         data = self.json_body()
+        if path == "/api/references/trim":
+            required = {"reference_id", "source_sha256", "start_sample", "end_sample", "consent"}
+            if set(data) not in (required, required | {"transcript"}):
+                raise APIError("Select a reference, its checksum and an explicitly consented sample range")
+            self.json_response({"status": "created", "reference": trim_reference(self.app.assets, **data)}, 201)
+            return
+        if path == "/api/retention/preview":
+            if set(data) != {"age_days"}:
+                raise APIError("Preview requires only an age in days")
+            return self.json_response(self.app.retention.preview(data["age_days"]))
+        if path == "/api/retention/trash":
+            if set(data) != {"plan_id", "confirmation"}:
+                raise APIError("Use the plan and confirmation from a fresh retention preview")
+            return self.json_response(self.app.retention.move_to_trash(data["plan_id"], data["confirmation"]))
+        if path == "/api/clone-studio/connect":
+            if data:
+                raise APIError("Connecting the configured Base backend takes no arguments")
+            with self.app.request(uuid.uuid4().hex, self.app.tts_gate):
+                return self.json_response(self.app.clone_studio.start())
+        if path.startswith("/api/clone-studio/") and path != "/api/clone-studio/speak":
+            result = self.clone_studio_post(path, data)
+            if result is None:
+                raise APIError("Clone Studio endpoint not found", 404)
+            return self.json_response(*result)
         parts = path.strip("/").split("/")
         if len(parts) == 3 and parts[:2] == ["api", "pronunciation"]:
             return self.pronunciation_request(parts[2], data)
@@ -933,12 +1019,15 @@ class Handler(BaseHTTPRequestHandler):
                 if session_id and snapshot:
                     self.app.session_voice.forget_snapshot(session_id, identifier)
                 raise
-        if path == "/api/speak":
+        if path in {"/api/speak", "/api/clone-studio/speak"}:
             identifier = generation_id(data)
             self.generation = identifier
-            text = string(data, "spoken_text", 4000)
-            delivery = string(data, "delivery", 1000, default="")
-            session_id = session_identity(data)
+            clone = path == "/api/clone-studio/speak"
+            text = string(data, "text" if clone else "spoken_text", 4000)
+            delivery = "" if clone else string(data, "delivery", 1000, default="")
+            session_id = None if clone else session_identity(data)
+            if clone and set(data) != {"generation_id", "text", "voice", "language"}:
+                raise APIError("Clone speech accepts generation_id, text, voice and language only")
             segment_id = data.get("segment_id")
             if segment_id is None:
                 run = None
@@ -972,10 +1061,13 @@ class Handler(BaseHTTPRequestHandler):
                     audio_limit = self.app.config["max_audio_seconds"] * 24000 * 2 - run.audio_bytes
             started = time.monotonic()
             with ownership as token:
-                rendered = self.app.lexicon.apply(text)
-                if len(rendered) > 4000:
-                    raise APIError("Pronunciation substitutions exceed the speech text limit")
-                response = speech(self.app.config, rendered, delivery, token, voice)
+                if clone:
+                    response = self.clone_studio_speak(data, token)
+                else:
+                    rendered = self.app.lexicon.apply(text)
+                    if len(rendered) > 4000:
+                        raise APIError("Pronunciation substitutions exceed the speech text limit")
+                    response = speech(self.app.config, rendered, delivery, token, voice)
                 chunks = response.chunks(audio_limit)
                 try:
                     first = next(chunks, None)
@@ -1046,7 +1138,7 @@ class Handler(BaseHTTPRequestHandler):
             if action == "metadata":
                 return self.json_response(self.app.assets.annotate(identifier, data))
             if action == "trash":
-                return self.json_response(self.app.assets.trash(identifier))
+                return self.json_response(self.app.clone_studio.trash_source(identifier))
             if action == "restore":
                 return self.json_response(self.app.assets.restore(identifier))
         raise APIError("Endpoint not found", 404)

@@ -9,6 +9,34 @@ import threading
 from playwright.sync_api import sync_playwright
 
 from browser_generation import FixtureBackend, app_server, assert_audio_rendered, launch_browser, login, submit_message
+from test_clone_studio import MODEL_ID, base_fixture, reference_wav
+
+
+def exercise_clone(page, backend):
+    clone = page.locator("#clone-studio")
+    clone.get_by_role("button", name="Connect Base backend", exact=True).click()
+    clone.get_by_text("Local Base model ready.", exact=False).wait_for()
+    clone.get_by_label("Your voice reference audio").set_input_files(
+        {"name": "protocol-fixture.wav", "mimeType": "audio/wav", "buffer": reference_wav()})
+    clone.get_by_role("checkbox").first.check()
+    clone.get_by_role("button", name="Add reference audio").click()
+    clone.get_by_label("Managed reference audio").locator("option").filter(has_text="protocol-fixture").wait_for(state="attached")
+    clone.get_by_label("Reference transcript").fill("Protocol fixture.")
+    clone.get_by_role("checkbox").nth(1).check()
+    clone.get_by_role("button", name="Register voice").click()
+    clone.get_by_role("button", name="Remove").wait_for()
+    voice = clone.get_by_label("Registered voice", exact=True).input_value()
+    clone.get_by_label("Text to speak").fill("Audition fixture.")
+    with page.expect_response(lambda r: r.url.endswith("/api/clone-studio/speak") and r.ok):
+        clone.get_by_role("button", name="Speak with clone").click()
+    page.get_by_text("Ready to listen", exact=True).wait_for(timeout=8000)
+    assert page.evaluate("state.lastAudio?.bytes === 32 && !state.current")
+    assert backend.speech == [{"input": "Audition fixture.", "voice": voice,
+                               "language": "English", "response_format": "pcm"}]
+    page.once("dialog", lambda prompt: prompt.accept("DELETE"))
+    clone.get_by_role("button", name="Remove").click()
+    clone.get_by_text("No clone voices registered.", exact=True).wait_for()
+    assert not backend.voices
 
 
 def exercise_preferences(page, backend):
@@ -36,6 +64,18 @@ def exercise_preferences(page, backend):
     assert "Fallback reply is rendered." in page.locator("#transcript").inner_text()
     with backend.lock:
         assert any(r.get("text") == "spoken alternative reply is rendered." for r in backend.requests)
+    archive = page.locator("#saved-conversations")
+    archive.get_by_role("button", name="Save as new").click()
+    archive.get_by_text("Conversation saved.", exact=True).wait_for()
+    page.get_by_role("button", name="New conversation").click()
+    assert archive.get_by_role("button", name="Save changes").is_disabled()
+    assert not page.locator("#transcript .turn").count()
+    archive.get_by_role("button", name="Load").click()
+    archive.get_by_text("Conversation loaded.", exact=True).wait_for()
+    assert page.locator("#transcript .assistant > p").inner_text() == "Fallback reply is rendered."
+    page.once("dialog", lambda prompt: prompt.accept())
+    archive.get_by_role("button", name="Delete").click()
+    archive.get_by_text("Conversation deleted.", exact=True).wait_for()
     page.get_by_role("button", name="Voice Laboratory").click()
     personas.get_by_role("button", name="Deactivate persona").click()
     personas.get_by_text("Persona deactivated for this session: Guide.", exact=True).wait_for()
@@ -43,8 +83,11 @@ def exercise_preferences(page, backend):
     dictionary.get_by_text("Pronunciation lexicon disabled.", exact=True).wait_for()
 
 
-def exercise(page, url, backend, directory):
+def exercise(page, url, backend, base, directory, assets):
     login(page, url)
+    page.get_by_role("button", name="System", exact=True).click()
+    page.get_by_role("button", name="List models from the configured endpoint").click()
+    page.get_by_text("Configured model listed. Reported models: fixture-model, other.", exact=False).wait_for()
     page.get_by_role("button", name="Voice Laboratory").click()
     profiles = page.locator("#voice-profiles")
     profiles.get_by_label("Runtime voice preset").select_option("reader")
@@ -100,15 +143,37 @@ def exercise(page, url, backend, directory):
     association.get_by_role("button", name="Remove").click()
     association.wait_for(state="detached")
 
+    exercise_clone(page, base)
+
     page.get_by_role("button", name="Audio Library").click()
+    page.get_by_role("button", name="Preview eligible audio").click()
+    page.locator("#retention-status").filter(has_text="0 eligible").wait_for()
+    assert not page.get_by_role("button", name="Move reviewed audio to Trash").is_visible()
     mixer = page.locator("#scene-mixer")
     mixer.get_by_label("Audio library clip").select_option(asset_id)
     with page.expect_response(lambda r: r.url.endswith(f"/{asset_id}/export?format=native") and r.ok):
         mixer.get_by_role("button", name="Add selected clip").click()
     page.get_by_role("button", name="Stop audio & generation").click()
+    with assets.lock:
+        aged = assets.read(asset_id)
+        aged["created_at"] -= 31 * 86400
+        assets.write_metadata(assets.directory(asset_id), aged)
+    page.get_by_role("button", name="Preview eligible audio").click()
+    page.locator("#retention-items li").filter(has_text=asset_id).wait_for()
+    move = page.get_by_role("button", name="Move reviewed audio to Trash")
+    assert move.is_disabled()
+    page.get_by_label("Type MOVE TO TRASH").fill("MOVE TO TRASH")
+    with page.expect_response(lambda r: r.url.endswith("/api/retention/trash") and r.ok) as moved:
+        move.click()
+    assert moved.value.json()["moved"] == [asset_id]
+    with page.expect_response(lambda r: r.url.endswith(f"/{asset_id}/restore") and r.ok):
+        page.locator("#trash").get_by_role("button", name="Restore").click()
+    assert assets.read(asset_id)["sha256"] == aged["sha256"]
     return {"profile_restored_as": "r3", "session_selected": True, "job_stopped_and_resumed": True,
             "persona_activated_and_deactivated": True, "dictionary_tts_only": True,
             "palette_receipt_played": True, "scene_loaded_studio_asset": True,
+            "saved_conversation_restored_and_deleted": True, "base_fixture_audition_and_delete": True,
+            "retention_review_moved_and_restored": True,
             "export": stream, "speech_backend": "local fixture", "listening_tested": False}
 
 
@@ -119,10 +184,14 @@ def main():
     backend = FixtureBackend()
     thread = threading.Thread(target=backend.serve_forever, daemon=True)
     thread.start()
+    base = base_fixture()
+    base_thread = threading.Thread(target=base.serve_forever, daemon=True)
+    base_thread.start()
     try:
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
-            app, serving, url = app_server(backend.server_port, False, directory)
+            app, serving, url = app_server(backend.server_port, False, directory, clone_studio={
+                "enabled": True, "base_url": f"http://127.0.0.1:{base.server_port}", "model_id": MODEL_ID})
             try:
                 with sync_playwright() as playwright:
                     browser = launch_browser(playwright.firefox)
@@ -131,7 +200,7 @@ def main():
                     errors = []
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     try:
-                        report = exercise(page, url, backend, directory)
+                        report = exercise(page, url, backend, base, directory, app.app.assets)
                     except Exception:
                         print(json.dumps({"page_errors": errors,
                                           "playback": page.locator("#playback-state").inner_text(),
@@ -145,6 +214,9 @@ def main():
                 app.server_close()
                 serving.join(timeout=3)
     finally:
+        base.shutdown()
+        base.server_close()
+        base_thread.join(timeout=3)
         backend.events["release_stop"].set()
         backend.shutdown()
         backend.server_close()

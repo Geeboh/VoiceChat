@@ -18,6 +18,7 @@
     "read_only_voice_tools": false,
     "allow_session_voice_writes": false,
     "reasoning_effort": "",
+    "serving_identity": null,
     "max_tokens": 1024
   },
   "tts": {
@@ -31,6 +32,11 @@
     "max_new_tokens": 2048,
     "supports_instructions": true,
     "normalize_pronunciation": false
+  },
+  "clone_studio": {
+    "enabled": false,
+    "base_url": "http://127.0.0.1:8082",
+    "model_id": ""
   },
   "stt": {
     "base_url": "",

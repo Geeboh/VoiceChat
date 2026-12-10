@@ -13,12 +13,12 @@ evidence. Milestones are defined in `ROADMAP.md`.
 | C02 | Windows browser UI over LAN HTTPS, including Firefox microphone permission and audio output | F | M1: actual browser secure-context and microphone/playback test |
 | C03 | Configurable local LLM URL/model, authenticated when needed; no assumption about Agentic580's API | F / one real API turn with VM `qwen3:4b` | M1: [measured protocol result](VALIDATION.md); production checkpoint qualification and browser acceptance remain separate |
 | C04 | Typed and explicitly recorded input with editable transcription | F / Ubuntu Firefox completed one known-speech turn with real STT, local LLM, Radeon TTS and virtual playback | M1: physical Windows microphone and output remain separate |
-| C05 | Hands-free VAD, turn completion, configurable pause tolerance and push-to-talk fallback | F | M2: browser capture controls exist; real pauses, false starts and long utterances remain acceptance gates |
+| C05 | Hands-free VAD, turn completion, configurable pause tolerance and push-to-talk fallback | F | M2: Firefox exercised continuous capture, barge-in and deliberate restart after Stop with synthetic input. Physical pauses, false starts and long utterances remain open. |
 | C06 | Incremental LLM answers segmented for TTS with bounded queues and coherent prosody | F/P | M2: opt-in framed strict output releases complete validated segments early; real-model quality and sustained queue latency remain open |
 | C07 | Stop/interrupt flushes browser playback and propagates to every upstream stage | F/P | M2: no stale audio/events from an older generation; compute-stop timing measured |
 | C08 | Echo cancellation and speaker/headset handling; self-audio must not become a new user turn | F/P | M2: device choice and safe reconnect during pending capture; physical headset, speakers and double-talk still need testing |
-| C09 | Conversation persistence, titles, search, export, deletion and context limits | P | M3: restart/reconnect preserve intentional state and explain truncation |
-| C10 | Local LLM capability discovery and adapter-specific streaming/structured-output behavior | F/P | M3: OpenAI-compatible baseline plus native Ollama contract tests |
+| C09 | Conversation persistence, titles, search, export, deletion and context limits | F/P | M3: explicit local snapshots, bounded metadata-only search, JSON download, restore and deletion tested in the VM. Snapshots do not extend the model context. |
+| C10 | Local LLM capability discovery and adapter-specific streaming/structured-output behavior | F/P | M3: model listing uses the configured endpoint only; tested with a fixture and the VM's local Qwen endpoint. Listing a model does not qualify it. |
 | C11 | All runtime LLM roles and execution/fallback targets use qualified uncensored models; no added content moderation or silent sanitization | Required / P | M1/M3/M6 and VT/SA: exact model/prompt/middleware evidence under [the model policy](UNCENSORED-MODELS.md); no universal zero-refusal claim |
 | V01 | Automatic tone/emotion/cadence from context without selecting a style each turn | F | M1/M3: same conversational LLM produces speech plus delivery metadata |
 | V02 | Open-ended expressive language, mixed emotions and transitions; no exhaustive style enum | F | M3: unseen directions work as input and unsupported controls remain explicit |
@@ -35,9 +35,9 @@ evidence. Milestones are defined in `ROADMAP.md`.
 
 | ID | Requirement | Initial state | Milestone / acceptance |
 | --- | --- | --- | --- |
-| S01 | Upload or record reference audio, listen, trim, align reference transcript and record provenance | F/P | M4: local inspection measures duration, channels, sample rate, peak level and silence on the selected reference; trimming, transcript alignment and listening remain open |
-| S02 | Clone registration, persistence, model-specific readiness and identity audition | P | M4: restart reconstructs runtime registry; held-out voice similarity test |
-| S03 | Separate cloning capability from instruction-controlled CustomVoice; no silent quality substitution | F/design | M4: Base rejects instructions; UI honestly shows allowed controls |
+| S01 | Upload or record reference audio, listen, trim, align reference transcript and record provenance | F/P | M4: Firefox created a consented, sample-checked trim and preserved the original. Transcript alignment and listening remain open. |
+| S02 | Clone registration, persistence, model-specific readiness and identity audition | F/P | M4: CT582 reconstructed a registered synthetic reference after restarting the Base worker and synthesized new text. Held-out speaker similarity remains open. |
+| S03 | Separate cloning capability from instruction-controlled CustomVoice; no silent quality substitution | F | M4: Base studio does not accept delivery instructions or replace the CustomVoice backend. Native listening remains open. |
 | S04 | Standalone long-form generation, segmented jobs, progress, cancellation and resumable outputs | F/P | M5: Firefox stopped and resumed a job and exported the assembled FLAC. Native long-form quality and boundary listening remain open. |
 | S05 | Voice comparison and saved presets remember engine/model/revision/voice/reference provenance | F/P | Saved preset revisions bind declared runtime/model and a listed voice. Cross-deployment profile import and qualified clone comparison remain open. |
 | A01 | Browser upload/download, bounded formats/sizes/duration, safe generated asset IDs | F | M1: traversal, MIME mismatch, malformed audio and concurrent upload tests |
@@ -46,7 +46,7 @@ evidence. Milestones are defined in `ROADMAP.md`.
 | A04 | ZIP audio packs include media, transcript/settings/provenance and SHA256 checksums | F | M5: bounded import checks hashes, media, metadata and collisions; Firefox exported a clip and imported it into a separate library |
 | A05 | Inventory, storage totals, pinning, cleanup preview, Trash, restore and explicit purge | F/P | M5: selected scope only; active references and pinned assets protected |
 | A06 | Unknown/corrupt assets, symlinks and foreign files remain untouched by cleanup | F/design | M5: adversarial inventory fixtures, race tests and recovery report |
-| A07 | Retention is opt-in; reference voices and models are never silently expired | Design | M5: preview counts/bytes and audit event before a destructive operation |
+| A07 | Retention is opt-in; reference voices and models are never silently expired | F/P | The Library previews verified Studio outputs by age and size. An exact confirmation moves only unchanged candidates to recoverable Trash. No background expiry or model deletion. |
 | A08 | Exports, live audio buffers, references, generated masters and model cache have distinct lifecycles | Design | M5: backup/retention rules tested for each category |
 | B01 | Audition arbitrary text and direction with captured exact settings | F/P | M1/M3: text/direction/voice are saved; seed, sampling and exact runtime/model provenance still need complete recipe capture |
 | B02 | Subjective quality ratings and blind comparisons accompany timing metrics | F/P | The browser verifies clip checksums, hides identities until submission and exports listener-entered provenance and optional ratings. Automated playback is not a listening judgment. |
@@ -97,7 +97,7 @@ The [VT/SA work plan](../config/voice-tools-roadmap.json) supplements the M mile
 | T08 | Listener/source positions, directions, motion, distance and output modes have explicit coordinate and renderer semantics | F/P / SA2: bounded browser playback supports stereo pan, distance attenuation and generic HRTF on supported devices. Calibrated spatial listening remains open. |
 | T09 | Measured IRs, synthetic rooms and physical solvers are separate; imported assets retain license/layout/hash/provenance | P / SA2: channel/gain/import and attribution evidence |
 | T10 | Weather, ambience, voice effects and scene buses are independently adjustable and composable | P / SA3: bounded graphs, smooth changes, headroom/latency and dry source preservation |
-| T11 | Inner narration, ear-separated binaural beats, monaural patterns and pulses have distinct routes; preset labels do not claim measured brain states | P / SA3: actual signal/channel tests and listening feedback |
+| T11 | Inner narration, ear-separated binaural beats, monaural patterns and pulses have distinct routes; preset labels do not claim measured brain states | F/P / SA3: Firefox measured separated carriers, summed stereo carriers and pulse sidebands. Inner narration and physical headphone listening remain open. |
 | T12 | States, interactive journeys, loops and bookmarks use one audio clock, bounded resources and reliable cancellation | P / SA4: seek/restart/loop/late-event tests |
 | T13 | Scene exports include optional dry stems, mix and reproducible recipe/attribution pack | P / SA5: render/export and reconstruction evidence |
 | T14 | Actor Stop, scene Stop and emergency all-audio Stop have explicit scopes and actual acknowledgements | P / SA1–SA5: no orphaned loops/tails/jobs or stale restart |

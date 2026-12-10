@@ -178,6 +178,11 @@ cannot remove it silently. Trash/restore must preserve media and metadata. Purge
 remove only the exact reviewed scope. Restore a backup into a separate location and
 reconstruct the application registry. Array bind mounts need their own backup evidence.
 
+For age-based retention, preview an old Studio output and verify its job receipt
+and actual media checksum. Add a pin or reference after preview; the reviewed
+move must refuse the entire stale plan. A fresh, confirmed move must remain
+recoverable from Trash without changing the media checksum.
+
 ## F. Privacy and diagnostics
 
 Complete a session after blocking internet egress for already installed components.

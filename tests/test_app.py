@@ -63,6 +63,20 @@ class ConfigurationTests(unittest.TestCase):
             path.write_text('{"llm":{"framed_segments":true,"strict_json_schema":true}}')
             self.assertIs(load(path, require_token=False)["llm"]["framed_segments"], True)
 
+    def test_serving_identity_must_pin_configured_checkpoint(self):
+        pins = {"checkpoint": "local", "checkpoint_sha256": "1" * 64, "quantization": "Q4_K_M",
+                "tokenizer": "tok@v1", "template_sha256": "2" * 64, "runtime": "runtime@v1",
+                "middleware_sha256": "3" * 64}
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "config.json"
+            for candidate in ({"checkpoint": "local"}, {**pins, "checkpoint": "different"},
+                              {**pins, "role": "delivery"}, {**pins, "middleware_sha256": "unknown"}):
+                path.write_text(json.dumps({"llm": {"model": "local", "serving_identity": candidate}}))
+                with self.subTest(candidate=candidate), self.assertRaises(ValueError):
+                    load(path, require_token=False)
+            path.write_text(json.dumps({"llm": {"model": "local", "serving_identity": pins}}))
+            self.assertEqual(pins, load(path, require_token=False)["llm"]["serving_identity"])
+
     def test_durable_voice_pins_are_optional_but_paired(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"
@@ -187,10 +201,13 @@ class FakeBackend(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        if self.path != "/v1/audio/voices":
+        if self.path == "/v1/models":
+            body = json.dumps({"data": getattr(self.server, "model_rows", [{"id": "fixture", "owned_by": "private"}])}).encode()
+        elif self.path == "/v1/audio/voices":
+            body = json.dumps({"voices": [{"name": "Ryan", "kind": "speaker"},
+                                          {"name": "private-reference", "kind": "clone"}]}).encode()
+        else:
             return self.send_error(404)
-        body = json.dumps({"voices": [{"name": "Ryan", "kind": "speaker"},
-                                      {"name": "private-reference", "kind": "clone"}]}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -307,6 +324,57 @@ class HTTPTests(unittest.TestCase):
         return json.loads(response.readline())
 
 
+    def test_private_archive_and_clone_routes_require_bearer_and_trusted_origin(self):
+        for method, endpoint, payload in (
+                ("GET", "/api/conversations", None),
+                ("POST", "/api/conversations", {"turns": [{"role": "user", "text": "private"}]}),
+                ("POST", "/api/conversations/search", {"query": "private"}),
+                ("POST", "/api/references/trim", {"consent": True}),
+                ("POST", "/api/retention/preview", {"age_days": 30}),
+                ("POST", "/api/retention/trash", {"plan_id": "unknown", "confirmation": "MOVE TO TRASH"}),
+                ("GET", "/api/clone-studio/status", None),
+                ("POST", "/api/clone-studio/voices", {"consent": True})):
+            with self.subTest(endpoint=endpoint, method=method):
+                self.assertEqual(self.request(method, endpoint, payload, authenticated=False)[0], 401)
+                self.assertEqual(self.request(method, endpoint, payload, origin="https://untrusted.test")[0], 403)
+
+    def test_model_inventory_uses_only_configured_endpoint_and_never_selects_a_fallback(self):
+        route = "/api/llm/models"
+        self.assertEqual(self.request("GET", route, authenticated=False)[0], 401)
+        self.assertEqual(self.request("GET", route + "?endpoint=elsewhere")[0], 400)
+        status, _, raw = self.request("GET", route)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw), {"model_ids": ["fixture"], "configured_model_listed": True})
+        with patch.object(self.backend, "model_rows", [{"id": "other"}], create=True):
+            self.assertFalse(json.loads(self.request("GET", route)[2])["configured_model_listed"])
+            self.assertEqual(self.application.config["llm"]["model"], "fixture")
+        for rows in ([{"id": "same"}] * 2, [{"id": "bad\nid"}], [None], [{"id": str(i)} for i in range(257)]):
+            with self.subTest(rows=len(rows)), patch.object(self.backend, "model_rows", rows, create=True):
+                self.assertEqual(self.request("GET", route)[0], 502)
+
+    def test_saved_conversation_exposes_text_only_on_explicit_load(self):
+        root = "/api/conversations"
+        turns = [{"role": "user", "text": "Private tidepool observation."}]
+        status, _, raw = self.request("POST", root, {"turns": turns, "title": "Coast notes"})
+        self.assertEqual(status, 201)
+        saved = json.loads(raw)
+        identifier = {"conversation_id": saved["conversation_id"]}
+        status, _, inventory = self.request("GET", root)
+        self.assertEqual(status, 200)
+        self.assertNotIn(b"Coast notes", inventory)
+        self.assertNotIn(b"tidepool", inventory)
+        status, _, result = self.request("POST", root + "/search", {"query": "tidepool"})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(result)["conversations"][0]["title"], "Coast notes")
+        self.assertNotIn(b"Private tidepool observation.", result)
+        update = {**identifier, "expected_revision": saved["revision"], "turns": turns, "title": "Field notes"}
+        self.assertEqual(self.request("POST", root + "/update", update)[0], 200)
+        self.assertEqual(self.request("POST", root + "/update", update)[0], 409)
+        status, _, raw = self.request("POST", root + "/load", identifier)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw)["title"], "Field notes")
+        self.assertEqual(json.loads(raw)["turns"], turns)
+
     def test_cancel_keeps_terminal_wakeup_after_producer_exit(self):
         identifier = uuid.uuid4().hex
         run = self.application.start_generation(identifier)
@@ -378,8 +446,14 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertNotIn(self.application.config["access_token"].encode(), raw)
         self.assertNotIn(b"base_url", raw)
-        self.assertEqual(json.loads(raw)["llm"], {"configured_model": "fixture",
-                         "roles": ["conversation", "delivery"], "qualification": "not assessed", "automatic_fallback": False})
+        llm = json.loads(raw)["llm"]
+        self.assertEqual(llm["configured_model"], "fixture")
+        self.assertEqual(llm["roles"], ["conversation", "delivery"])
+        self.assertEqual(llm["qualification"], "not assessed")
+        self.assertIs(llm["automatic_fallback"], False)
+        for role in llm["roles"]:
+            self.assertFalse(llm["qualification_by_role"][role]["matched"])
+            self.assertIsNone(llm["qualification_by_role"][role]["owner_judgment"])
 
     def test_profile_history_restore_and_studio_authentication(self):
         root = "/api/voice-profiles"

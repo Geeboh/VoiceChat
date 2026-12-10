@@ -12,7 +12,8 @@ const devices = [
 function element(id) {
   if (!elements.has(id)) {
     const node = {listeners: {}, disabled: false, textContent: "", value: "", children: [],
-      classList: {toggle() {}, add() {}}, setAttribute() {},
+      classList: {toggle() {}, add() {}}, setAttribute() {}, prepend(child) {this.children.unshift(child);},
+      replaceChildren(...children) {this.children = children;},
       addEventListener(name, callback) {this.listeners[name] = callback;}};
     if (id === "microphone") {
       node.replaceChildren = (...children) => {node.children = children;};
@@ -37,7 +38,7 @@ const mediaDevices = {listeners: {},
   },
   addEventListener(name, callback) {this.listeners[name] = callback;},
   getUserMedia: constraints => new Promise((resolve, reject) => permissions.push({constraints, resolve, reject}))};
-const sandbox = {document: {getElementById: element, createElement: () => ({value: "", textContent: ""}),
+const sandbox = {document: {getElementById: element, createElement: () => element(Symbol()),
   querySelectorAll: () => [], listeners: {}, addEventListener(name, listener) {this.listeners[name] = listener;}},
   navigator: {mediaDevices},
   window: {isSecureContext: true, listeners: {}, addEventListener(name, listener) {this.listeners[name] = listener;}},
@@ -47,6 +48,7 @@ const sandbox = {document: {getElementById: element, createElement: () => ({valu
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/voicechat/static/device-choice.js"), "utf8"), sandbox);
 vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/voicechat/static/reference-inspection.js"), "utf8"), sandbox);
+vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/voicechat/static/continuous-turn.js"), "utf8"), sandbox);
 vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/voicechat/static/app.js"), "utf8"), sandbox);
 vm.runInContext("state.status = {max_audio_seconds: 300, max_upload_bytes: 1000000}", sandbox);
 const evaluate = source => vm.runInContext(source, sandbox);

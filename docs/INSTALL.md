@@ -190,6 +190,26 @@ cat /var/lib/voicechat/tts-ready.json
 Model loading and warm-up must finish before evaluating the first conversational turn.
 Do not interpret the diagnostic “first PCM” figure as browser audible onset.
 
+### Optional Base voice cloning
+
+Install this only on a guest with the verified pinned Vulkan runtime and a
+mounted model store. Base downloads a separate 2,079,448,256-byte talker when
+absent and verifies the cached codec. Check GPU and RAM headroom before
+starting a second model on a shared device.
+
+```bash
+sudo python3 /opt/voicechat/current/scripts/prepare-clone-runtime.py --install-service
+sudo systemctl start voicechat-tts-base
+```
+
+Preparation does not start or enable the unit. In `/etc/voicechat/config.json`,
+set `clone_studio.enabled` to `true`, `clone_studio.base_url` to
+`http://127.0.0.1:8082` and `clone_studio.model_id` to `qwen3-tts-base`.
+Restart `voicechat`, then connect in Voice Laboratory. Register only a reference
+you have permission to use. Base does not support delivery instructions. Leave
+the conversational TTS configuration unchanged. Stop `voicechat-tts-base` to
+release the Base model without removing saved references.
+
 ## Install local speech recognition
 
 Run as root inside the VM:
@@ -205,7 +225,8 @@ See [STT details](STT.md).
 
 The browser records explicitly, the application normalizes the submitted audio to
 16 kHz mono WAV, and the local whisper.cpp `/inference` endpoint transcribes it.
-The transcript is editable before Send. Hands-free VAD/turn taking is a later gate.
+The transcript is editable before Send. Continuous mode requires separate consent;
+its synthetic microphone checks do not qualify real speaker echo or double-talk.
 
 ## LAN HTTPS and Windows/Firefox
 

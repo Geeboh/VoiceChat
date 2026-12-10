@@ -10,10 +10,10 @@ import wave
 import threading
 from unittest.mock import patch
 
-from voicechat.assets import Assets
+from voicechat.assets import AssetError, Assets
 from voicechat.backends import BackendError
 from voicechat.config import DEFAULTS
-from voicechat.reference_inspection import inspect_reference
+from voicechat.reference_inspection import inspect_reference, trim_reference
 from voicechat.voice_tools import SessionVoiceBroker, VoiceTools
 
 
@@ -63,6 +63,83 @@ class ReferenceInspectionTests(unittest.TestCase):
                 source.unlink(missing_ok=True)
         self.assertEqual(result["status"], "unavailable")
         self.assertEqual(result["reason"], "reference_use_not_authorized")
+    def test_trim_creates_exact_new_reference_and_preserves_source(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            source = wav_with_silence()
+            try:
+                assets = Assets(root / "assets")
+                original = assets.import_audio(source.read_bytes(), "selected.wav", consent=True)
+                original_path = assets.directory(original["id"]) / original["file"]
+                original_bytes = original_path.read_bytes()
+                trimmed = trim_reference(
+                    assets, reference_id=original["id"], source_sha256=original["sha256"],
+                    start_sample=24000, end_sample=48000, consent=True,
+                    transcript="manual sample transcript")
+                self.assertNotEqual(trimmed["id"], original["id"])
+                self.assertEqual(trimmed["kind"], "reference")
+                self.assertTrue(trimmed["consent_declared"])
+                self.assertEqual(trimmed["provenance"], {
+                    "operation": "trim", "derived_from_id": original["id"],
+                    "derived_from_sha256": original["sha256"],
+                    "start_sample": "24000", "end_sample": "48000",
+                    "consent": "same-owner explicit trim"})
+                self.assertEqual(trimmed["annotations"]["transcript"], "manual sample transcript")
+                self.assertAlmostEqual(trimmed["audio"]["duration_seconds"], 1.0, places=5)
+                self.assertEqual(original_path.read_bytes(), original_bytes)
+                restored = assets.export(trimmed["id"], "wav", root)
+                with wave.open(str(restored), "rb") as stream:
+                    self.assertEqual((stream.getnchannels(), stream.getframerate(),
+                                      stream.getnframes()), (1, 24000, 24000))
+                    self.assertEqual(stream.readframes(24000), b"\0\0\0" * 24000)
+                self.assertEqual(len(assets.inventory()["active"]), 2)
+            finally:
+                source.unlink(missing_ok=True)
+
+    def test_trim_rejects_bad_consent_identity_and_ranges_without_partial_asset(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            source = wav_with_silence()
+            try:
+                assets = Assets(root / "assets")
+                original = assets.import_audio(source.read_bytes(), "selected.wav", consent=True)
+                calls = [
+                    {"consent": False},
+                    {"source_sha256": "0" * 64},
+                    {"start_sample": -1, "end_sample": 10},
+                    {"start_sample": 20, "end_sample": 10},
+                    {"start_sample": 0, "end_sample": 48001},
+                ]
+                for values in calls:
+                    arguments = {"reference_id": original["id"],
+                                 "source_sha256": original["sha256"],
+                                 "start_sample": 0, "end_sample": 24000,
+                                 "consent": True}
+                    arguments.update(values)
+                    with self.subTest(values=values), self.assertRaises(AssetError):
+                        trim_reference(assets, **arguments)
+                unauthorized = assets.import_audio(source.read_bytes(), "no-consent.wav", consent=False)
+                unrelated = assets.import_audio(source.read_bytes(), "generated.wav",
+                                                kind="generated", consent=True)
+                for item in (unauthorized, unrelated):
+                    with self.subTest(source=item["id"]), self.assertRaises(AssetError):
+                        trim_reference(assets, reference_id=item["id"],
+                                       source_sha256=item["sha256"], start_sample=0,
+                                       end_sample=24000, consent=True)
+                original_path = assets.directory(original["id"]) / original["file"]
+                original_bytes = original_path.read_bytes()
+                try:
+                    original_path.write_bytes(original_bytes + b"changed")
+                    with self.assertRaises(AssetError):
+                        trim_reference(assets, reference_id=original["id"],
+                                       source_sha256=original["sha256"], start_sample=0,
+                                       end_sample=24000, consent=True)
+                finally:
+                    original_path.write_bytes(original_bytes)
+                self.assertEqual({item["id"] for item in assets.inventory()["active"]},
+                                 {original["id"], unauthorized["id"], unrelated["id"]})
+            finally:
+                source.unlink(missing_ok=True)
 
 
     def test_model_tool_only_sees_one_selected_reference_and_revocation(self):
