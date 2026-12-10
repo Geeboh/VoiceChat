@@ -295,11 +295,57 @@ CT582's installed LLM fields were empty during these probes. A later HTTPS setup
 `default_sni` for the IP origin passed CA-verified `/health` (200), unauthenticated API
 (401) and untrusted-origin (403) checks from CT580. The app, STT and TTS listeners
 remained loopback-only. These checks do not establish physical playback, the production
-LLM requirement or Windows trust. Optimizer matrix, priority/graphics-queue comparisons,
-contention, per-process GPU memory, update/rollback/uninstall GPU cleanup, and subjective
-listening remain untested. The timing comparison with `VERIFIED-BASELINE.md` is
+LLM requirement or Windows trust. The timing comparison with `VERIFIED-BASELINE.md` is
 uncontrolled and does not establish a speedup.
-M0 and M1 remain incomplete. M2 implementation is underway and has not passed its acceptance gates.
+
+Fifteen fresh workers produced thirty FLACs in a rotated short-text comparison.
+Each worker used the same pinned runtime, Ryan preset, text and seed. Each ran
+one first request and one warm request. All files decoded as 24 kHz mono.
+
+| Vulkan profile | Warm first PCM, median (ms) | Warm RTF, median |
+| --- | ---: | ---: |
+| Default | 54.699 | 0.213461 |
+| Memory priority | 54.342 | 0.213534 |
+| Graphics queue | 53.866 | 0.216014 |
+
+Neither option improved warm synthesis enough to change defaults. First requests
+were not comparable across workers. Device-wide peak VRAM was 2,846,441,472 bytes.
+The utilization counter returned `EBUSY`. This comparison did not measure per-process
+VRAM, GPU compute-stop latency, lifecycle cleanup, or listening quality.
+
+A separate native API replay used CPU whisper.cpp, the temporary local
+`Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16` candidate and Radeon TTS.
+Known-speech transcription took 1.159 s. Turn two sent the preceding exchange as
+history without repeating STT. Both replies round-tripped through FLAC with
+identical PCM. These are server measurements, not time to first audible speech.
+
+| Turn | Chat (s) | TTS first PCM (ms) | Audio (s) | API elapsed (s) |
+| --- | ---: | ---: | ---: | ---: |
+| Known speech | 21.491 | 3844.012 | 12.00 | 28.987 |
+| Follow-up | 11.423 | 4189.361 | 7.52 | 17.339 |
+
+No production LLM configuration changed. The replay did not qualify the checkpoint,
+assess whether its follow-up was correct, or exercise browser playback.
+
+On Ubuntu 24.04, Firefox 159 ran the framed generation browser check with fixture
+backends and a private simulated sink. It scheduled 19,200 PCM bytes, stopped an
+interrupted generation, and completed the next request in 1.014 s. Taking the
+context offline during a pending simulated microphone request discarded it. The
+browser reconnected without requesting the microphone again. Explicit-turn fallback
+scheduled 9,600 PCM bytes. Saving a generated clip, exporting a pack, and importing
+it into a separate library preserved its displayed title. The separate pack
+contract tests checked audio hashes. No microphone or listening acceptance is implied.
+
+Firefox 159 also uploaded an authorized test reference and displayed its measured
+24 kHz sample rate with model tools disabled. Local inspection did not grant the
+model access. A separate Firefox run with simulated device enumeration verified
+input selection, refresh failure, removal messaging and system-default fallback.
+The capture callback tests verified track release and suppression of stale audio.
+These runs did not use a physical microphone.
+
+Firefox 159 exercised peak/RMS analysis in a browser CPU worker, cancellation,
+the input size limit and refusal of an unavailable WebGPU target. No clip was
+uploaded. This run does not establish WebGPU execution on a physical GPU.
 
 ## Acceptance still required
 
@@ -307,7 +353,7 @@ Use the [acceptance gates](ACCEPTANCE.md) and record separate evidence for each:
 
 - **Isolated Ubuntu 24.04 VM:** fresh GitHub install, source/install separation, snapshot/restore, repeat install, update, rollback, preservation-checked uninstall/reinstall, and interrupted-install recovery. Verify service-account identity and model-store access.
 - **VM application integration:** real local LLM with qualified uncensored production configuration, CPU recognition using known speech, browser protocol tests, real local STT/TTS inference where practical, additional chat scenarios, backend failure and recovery, diagnostic collection and self-analysis, and explicit missing-evidence reporting. The browser smoke run above used a real local LLM with fixture STT/TTS.
-- **GPU profile:** CT582 verified native Radeon TTS. The optimizer matrix, GPU contention and priority comparisons, per-process memory attribution, and GPU cleanup across application lifecycle remain untested. A requested GPU run still requires real hardware inference; CPU and software Vulkan do not qualify.
+- **GPU profile:** Native Radeon TTS and the short-text priority and graphics-queue comparison ran on CT582. Wider workloads, per-process memory attribution and GPU cleanup across application lifecycle remain open. CPU and software Vulkan do not qualify.
 - **Physical and deployment gates:** Windows/Firefox certificate trust, microphone, speaker, audio quality, listening, and actual Proxmox guest/device/mount/identity behavior. Simulated nested-Proxmox evidence remains labeled simulation.
 
 M0 and M1 remain incomplete. M2 implementation is underway and has not passed its acceptance gates.

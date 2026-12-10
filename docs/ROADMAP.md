@@ -13,6 +13,10 @@ patterns and journeys. It also tracks capability-based browser CPU/GPU and optio
 native-worker targets, plus typed voice-specific nonverbal events. See [the voice design](VOICE-TOOLS.md) and
 [scene design](SCENE-AUDIO.md).
 
+The first browser offload operation measures a clip's peak and RMS. CPU worker
+execution has Firefox VM coverage; physical WebGPU and desktop-worker
+acceptance remain separate.
+
 Implementation dependencies and acceptance evidence are separate. All builds/tests
 run in the isolated VM; CT 581 is removed. A missing physical/listening gate blocks
 the corresponding claim or release, not independent registry/protocol/UI work.
@@ -79,9 +83,10 @@ open while continuing M2 work that does not depend on missing deployment configu
 
 ## M2 — Continuous conversation and complete cancellation
 
-**Current state:** hands-free capture, ordered segment transport, bounded pending work
-and generation cancellation exist. The server waits for the full strict-schema answer
-before releasing speech. Early safe speech, reconnect and physical double-talk remain open.
+**Current state:** hands-free capture, bounded pending segments and generation
+cancellation exist. Strict framed output can release a validated segment before
+the full answer arrives. Strict single-answer mode waits for full validation.
+Physical double-talk and upstream compute-stop latency remain open.
 Ubuntu VM Firefox exercised segmented playback, Stop and immediate reuse against
 fixture backends. A simulated sink verified playback scheduling, not audible output.
 
@@ -107,6 +112,10 @@ directions. Accuracy and identity must remain acceptable. “Direction produced�
 the same as “direction audibly followed”.
 
 ## M4 — Voice Studio and honest cloning
+
+The Library can measure one selected reference locally. Letting a model inspect it
+requires a session grant for that specific reference. The measurements do not
+evaluate speaker identity, align transcripts, or qualify a cloning checkpoint.
 
 Implement reference recording/upload/trim/transcript alignment, provenance, voice
 registry persistence and restart reconstruction. Add a separately capability-tested
@@ -137,6 +146,9 @@ matrix across cold, warm, idle, voice change, concurrency, cancellation, and mix
 workloads before optimizer conclusions. GPU-requested tests require verified hardware
 acceleration and must report failure when it is unavailable, not substitute CPU or
 software Vulkan. Test GPU sharing deliberately.
+CT582 completed the short-text baseline, memory-priority and graphics-queue trials.
+Neither option justified changing defaults. See the [native measurements](VALIDATION.md).
+This trial does not cover the full workload matrix.
 Bare-metal PCIe/SR-IOV passthrough and Venus paravirtualized Vulkan are separate
 profiles; Venus does not satisfy PCIe passthrough acceptance.
 Optional acoustic affect is a separately evaluated extension, not inferred certainty.

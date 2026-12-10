@@ -1,10 +1,14 @@
 """Bounded read-only discovery tools for the configured voice runtime."""
 from __future__ import annotations
-
 import copy
 import hashlib
 import json
 import re
+import threading
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+from collections import OrderedDict
 from functools import lru_cache
 from pathlib import Path
 
@@ -27,6 +31,209 @@ ACTIVE = (
 ACTIVE_NAMES = frozenset(ACTIVE)
 READ_GRANTS = ("voice.read",)
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
+READ_ACTIVE = ACTIVE + ("voice_session_get",)
+
+
+SESSION_TTL = 12 * 60 * 60
+SESSION_LIMIT = 256
+RECEIPT_LIMIT = 64
+WRITE_ACTIVE = ("voice_session_set", "voice_session_reset")
+REFERENCE_ACTIVE = "voice_reference_inspect"
+REFERENCE_ID = re.compile(r"^[0-9a-f]{32}$")
+
+
+class SessionVoiceBroker:
+    """In-memory session voice state with server-owned grants and receipts."""
+
+    def __init__(self, config):
+        self.config = config
+        self.lock = threading.RLock()
+        self.sessions = {}
+
+    def _expire(self, now):
+        for identifier, session in tuple(self.sessions.items()):
+            if now - session["touched"] > SESSION_TTL:
+                del self.sessions[identifier]
+        while len(self.sessions) >= SESSION_LIMIT:
+            oldest = min(self.sessions, key=lambda key: self.sessions[key]["touched"])
+            del self.sessions[oldest]
+
+    def _session(self, identifier):
+        if not isinstance(identifier, str) or not re.fullmatch(r"[0-9a-f]{32}", identifier):
+            raise BackendError("Unknown voice session")
+        session = self.sessions.get(identifier)
+        if session is None:
+            raise BackendError("Unknown or expired voice session")
+        now = time.monotonic()
+        if now - session["touched"] > SESSION_TTL:
+            del self.sessions[identifier]
+            raise BackendError("Unknown or expired voice session")
+        session["touched"] = now
+        return session
+
+    @staticmethod
+    def _revision(session):
+        return "r" + str(session["revision"])
+
+    @classmethod
+    def _state(cls, identifier, session):
+        return {"session_id": identifier, "voice": session["voice"],
+                "previous_voice": session["previous_voice"], "revision": cls._revision(session),
+                "model_write_enabled": "voice.session.write" in session["model_grants"]}
+
+    def create(self):
+        with self.lock:
+            now = time.monotonic()
+            self._expire(now)
+            identifier = uuid.uuid4().hex
+            session = {"voice": self.config["tts"]["voice"], "previous_voice": None,
+                       "revision": 0, "model_grants": {"voice.read"}, "receipts": OrderedDict(),
+                       "snapshots": OrderedDict(), "reference_id": None, "touched": now}
+            self.sessions[identifier] = session
+            return self._state(identifier, session)
+
+    def get(self, identifier):
+        with self.lock:
+            session = self._session(identifier)
+            return {**self._state(identifier, session), "inspection_reference_id": session["reference_id"]}
+
+    def set_model_write(self, identifier, enabled):
+        if type(enabled) is not bool:
+            raise BackendError("enabled must be boolean")
+        if enabled and not self.config["llm"].get("allow_session_voice_writes", False):
+            raise BackendError("Model voice changes are disabled by the administrator")
+        with self.lock:
+            session = self._session(identifier)
+            if enabled:
+                session["model_grants"].add("voice.session.write")
+            else:
+                session["model_grants"].discard("voice.session.write")
+            return self._state(identifier, session)
+    def set_reference_grant(self, identifier, reference_id):
+        if reference_id is not None and (not isinstance(reference_id, str) or not REFERENCE_ID.fullmatch(reference_id)):
+            raise BackendError("A valid selected reference ID is required")
+        with self.lock:
+            session = self._session(identifier)
+            session["reference_id"] = reference_id
+            return {"session_id": identifier, "reference_id": reference_id}
+    def reference_grant(self, identifier):
+        with self.lock:
+            return self._session(identifier)["reference_id"]
+
+    def voices(self, identifier, token):
+        self.get(identifier)
+        return list(runtime_voices(self.config, token))
+
+    def snapshot(self, identifier, generation_id):
+        with self.lock:
+            session = self._session(identifier)
+            snapshot = session["snapshots"].get(generation_id)
+            if snapshot is None:
+                snapshot = {"session_id": identifier, "generation_id": generation_id,
+                            "voice": session["voice"], "revision": self._revision(session)}
+                session["snapshots"][generation_id] = snapshot
+                while len(session["snapshots"]) > 64:
+                    session["snapshots"].popitem(last=False)
+            return dict(snapshot)
+
+    def forget_snapshot(self, identifier, generation_id):
+        with self.lock:
+            session = self.sessions.get(identifier)
+            if session:
+                session["snapshots"].pop(generation_id, None)
+
+    def model_grants(self, identifier):
+        with self.lock:
+            return frozenset(self._session(identifier)["model_grants"])
+    def select(self, identifier, voice, expected_revision, idempotency_key, grants, token):
+        if not isinstance(voice, str) or not voice or len(voice) > 120:
+            raise BackendError("voice must be a runtime voice name")
+        if voice not in runtime_voices(self.config, token):
+            raise BackendError("Voice is not present in the runtime catalog")
+        return self._mutate(identifier, "select", {"voice": voice, "expected_revision": expected_revision},
+                            expected_revision, idempotency_key, grants,
+                            lambda session: self._select(session, voice))
+    def reset(self, identifier, target, expected_revision, idempotency_key, grants, token,
+              *, trusted_context=None):
+        if target not in {"previous_voice", "overrides"}:
+            raise BackendError("Reset target is not implemented")
+        voices = runtime_voices(self.config, token)
+
+        def apply(session):
+            voice = session["previous_voice"] if target == "previous_voice" else self.config["tts"]["voice"]
+            if voice is None:
+                raise BackendError("There is no previous session voice to restore")
+            if voice == session["voice"]:
+                raise BackendError("Voice reset has no effective change")
+            if voice not in voices:
+                raise BackendError("Voice is no longer present in the runtime catalog")
+            session["previous_voice"], session["voice"] = session["voice"], voice
+
+        if trusted_context is not None:
+            identifier = trusted_context["session_id"]
+            idempotency_key = trusted_context["idempotency_key"]
+            grants = trusted_context["authorization_refs"]
+        result = self._mutate(identifier, "reset", {"target": target, "expected_revision": expected_revision},
+                              expected_revision, idempotency_key, grants, apply, model=trusted_context is not None)
+        return {key: value for key, value in result.items() if key != "session_id"} if trusted_context else result
+
+    def set_from_tool(self, trusted_context, arguments, token):
+        if (not isinstance(trusted_context, dict) or trusted_context.get("actor_id") != "model" or
+                not isinstance(trusted_context.get("session_id"), str) or
+                not isinstance(trusted_context.get("generation_id"), str) or
+                not isinstance(trusted_context.get("authorization_refs"), list) or
+                not isinstance(trusted_context.get("idempotency_key"), str) or
+                not isinstance(trusted_context.get("request_id"), str) or
+                not isinstance(trusted_context.get("deadline_at"), str)):
+            raise BackendError("Invalid server trusted context")
+        identifier = trusted_context["session_id"]
+        expected_revision = arguments["expected_revision"]
+        item_id = arguments["voice_profile_id"]
+        voices = runtime_voices(self.config, token)
+        voice = next((name for name in voices if _preset_id(name) == item_id), None)
+        if voice is None:
+            raise BackendError("Runtime voice preset was not found")
+        result = self._mutate(
+            identifier, "select", {"voice": voice, "expected_revision": expected_revision},
+            expected_revision, trusted_context["idempotency_key"], trusted_context["authorization_refs"],
+            lambda session: self._select(session, voice), model=True)
+        return {key: value for key, value in result.items() if key != "session_id"}
+    @staticmethod
+    def _select(session, voice):
+        if session["voice"] == voice:
+            raise BackendError("Voice selection has no effective change")
+        session["previous_voice"], session["voice"] = session["voice"], voice
+
+    def _mutate(self, identifier, operation, arguments, expected_revision, key, grants, apply, *, model=False):
+        if "voice.session.write" not in grants:
+            raise BackendError("Session voice write is not authorized")
+        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", key):
+            raise BackendError("A valid idempotency key is required")
+        if not isinstance(expected_revision, str) or not ID_PATTERN.fullmatch(expected_revision):
+            raise BackendError("expected_revision is invalid")
+        fingerprint = json.dumps([operation, arguments], sort_keys=True, separators=(",", ":"))
+        with self.lock:
+            session = self._session(identifier)
+            if model and "voice.session.write" not in session["model_grants"]:
+                raise BackendError("Session voice write permission was revoked")
+            receipt = session["receipts"].get(key)
+            if receipt:
+                old_fingerprint, result = receipt
+                if old_fingerprint != fingerprint:
+                    raise BackendError("Idempotency key was reused for another mutation")
+                return {**result, "replayed_idempotent_result": True}
+            if self._revision(session) != expected_revision:
+                error = BackendError("Session voice revision conflict")
+                error.status = 409
+                raise error
+            apply(session)
+            session["revision"] += 1
+            state = self._state(identifier, session)
+            result = {**state, "receipt_id": key, "replayed_idempotent_result": False}
+            session["receipts"][key] = (fingerprint, result)
+            while len(session["receipts"]) > RECEIPT_LIMIT:
+                session["receipts"].popitem(last=False)
+            return result
 
 
 def _preset_id(name):
@@ -129,12 +336,6 @@ def _validate(schema, value, path="arguments"):
             raise BackendError(f"Invalid {path}: number out of range")
     if "enum" in schema and value not in schema["enum"]:
         raise BackendError(f"Invalid {path}: unsupported value")
-def _tool(item):
-    return {"type": "function", "function": {
-        "name": item["name"], "description": item["description"],
-        "parameters": copy.deepcopy(item["input_schema"]),
-    }}
-
 
 def _summary(item, active):
     return {
@@ -145,25 +346,71 @@ def _summary(item, active):
     }
 
 
-class VoiceTools:
-    """Read-only broker. Authorization is fixed to the authenticated voice.read context."""
+def _tool(item, schema=None):
+    return {"type": "function", "function": {
+        "name": item["name"], "description": item["description"],
+        "parameters": copy.deepcopy(schema if schema is not None else item["input_schema"]),
+    }}
 
-    def __init__(self, config, token):
+
+def _session_schema(item):
+    schema = copy.deepcopy(item["input_schema"])
+    if item["name"] == "voice_session_set":
+        schema["properties"] = {key: schema["properties"][key]
+                                for key in ("expected_revision", "voice_profile_id", "scope")}
+        schema["properties"]["scope"]["enum"] = ["session"]
+        schema["required"] = ["expected_revision", "voice_profile_id", "scope"]
+    elif item["name"] == "voice_session_reset":
+        schema["properties"]["target"]["enum"] = ["previous_voice", "overrides"]
+    return schema
+
+
+class VoiceTools:
+    """Read-only discovery plus session writes only under a server-issued grant."""
+
+    def __init__(self, config, token, session_voice=None, session_id=None,
+                 grants=(), generation_id=None, assets=None):
         if not isinstance(config, dict) or token is None:
             raise BackendError("Authenticated voice tool context is required")
         self.config = config
         self.token = token
+        self.session_voice = session_voice
+        self.session_id = session_id
+        self.grants = frozenset(grants)
+        self.generation_id = generation_id
+        self.assets = assets
         self.catalog, self.tools, self.manuals, self.revision = _load_catalog()
 
-    def definitions(self):
-        return [_tool(self.tools[name]) for name in ACTIVE if name in self.tools]
+    def _trusted_grants(self):
+        return (self.session_voice.model_grants(self.session_id)
+                if self.session_voice and self.session_id else frozenset())
 
-    def call(self, name, args):
-        if not isinstance(name, str) or name not in ACTIVE_NAMES or name not in self.tools:
-            raise BackendError("Voice tool is not implemented")
+    def active_names(self):
+        grants = self._trusted_grants()
+        names = list(ACTIVE)
+        if "voice.read" in grants:
+            names.append("voice_session_get")
+            if "voice.session.write" in grants:
+                names.extend(WRITE_ACTIVE)
+            if (self.session_voice and self.session_id and
+                    self.session_voice.reference_grant(self.session_id)):
+                names.append(REFERENCE_ACTIVE)
+        return frozenset(name for name in names if name in self.tools)
+
+    def definitions(self):
+        active = self.active_names()
+        return [_tool(self.tools[name], _session_schema(self.tools[name])
+                      if name in WRITE_ACTIVE else None)
+                for name in READ_ACTIVE + WRITE_ACTIVE + (REFERENCE_ACTIVE,) if name in active]
+
+    def call(self, name, args, call_id=None):
+        active = self.active_names()
+        if not isinstance(name, str) or name not in active:
+            raise BackendError("Voice tool is not implemented or authorized")
         if not isinstance(args, dict):
             raise BackendError("Tool arguments must be an object")
-        _validate(self.tools[name]["input_schema"], args)
+        schema = _session_schema(self.tools[name]) if name in WRITE_ACTIVE else self.tools[name]["input_schema"]
+        _validate(schema, args)
         dispatch = {
             "voice_tools_list": self._list,
             "voice_tools_describe": self._describe,
@@ -171,16 +418,73 @@ class VoiceTools:
             "voice_capabilities_get": self._capabilities,
             "voice_library_search": self._library_search,
             "voice_library_get": self._library_get,
+            "voice_session_get": self._session_get,
+            "voice_session_set": lambda values: self._session_set(values, call_id),
+            "voice_session_reset": lambda values: self._session_reset(values, call_id),
+            REFERENCE_ACTIVE: self._reference_inspect,
         }
         return dispatch[name](args)
+    def _reference_inspect(self, args):
+        self._tool_grant("voice.read")
+        if self.assets is None or not self.session_voice or not self.session_id:
+            return {"status": "unavailable", "reason": "reference_inspection_unavailable"}
+        reference_id = self.session_voice.reference_grant(self.session_id)
+        if args["reference_id"] != reference_id:
+            raise BackendError("Reference is not the session's explicitly selected inspection target")
+        from .reference_inspection import inspect_reference
+        result = inspect_reference(self.assets, reference_id)
+        if self.session_voice.reference_grant(self.session_id) != reference_id:
+            return {"status": "unavailable", "reason": "inspection_authorization_revoked"}
+        return result
+    def call_with_context(self, name, args, *, call_id):
+        return self.call(name, args, call_id=call_id)
+
+    def _tool_grant(self, capability):
+        if not self.session_voice or not self.session_id:
+            raise BackendError("A server-issued session context is required")
+        if capability not in self._trusted_grants():
+            raise BackendError(f"Session tool requires trusted grant {capability}")
+
+    def _session_get(self, args):
+        self._tool_grant("voice.read")
+        state = self.session_voice.get(self.session_id)
+        return {key: value for key, value in state.items() if key != "session_id"}
+
+    def _idempotency_key(self, call_id):
+        if not isinstance(call_id, str) or not call_id:
+            raise BackendError("A server-correlated tool call ID is required for mutations")
+        digest = hashlib.sha256((self.generation_id or "").encode() + b":" + call_id.encode()).hexdigest()[:40]
+        return "model:" + digest
+
+    def _trusted_context(self, call_id):
+        grants = self._trusted_grants()
+        self._tool_grant("voice.session.write")
+        if not isinstance(self.generation_id, str) or not ID_PATTERN.fullmatch(self.generation_id):
+            raise BackendError("A generation-bound model context is required")
+        deadline = datetime.now(timezone.utc) + timedelta(seconds=self.config["llm"]["timeout_seconds"])
+        return {"actor_id": "model", "session_id": self.session_id,
+                "generation_id": self.generation_id, "authorization_refs": sorted(grants),
+                "idempotency_key": self._idempotency_key(call_id),
+                "deadline_at": deadline.isoformat(), "request_id": uuid.uuid4().hex}
+
+    def _session_set(self, args, call_id):
+        context = self._trusted_context(call_id)
+        return self.session_voice.set_from_tool(context, args, self.token)
+
+    def _session_reset(self, args, call_id):
+        context = self._trusted_context(call_id)
+        return self.session_voice.reset(
+            self.session_id, args["target"], args["expected_revision"], context["idempotency_key"],
+            context["authorization_refs"], self.token, trusted_context=context)
 
     def _list(self, args):
         query = args.get("query", "").casefold()
         category = args.get("category")
         include_unavailable = args.get("include_unavailable", False)
         matches = []
+        active = self.active_names()
         for item in self.catalog["tools"]:
-            summary = _summary(item, ACTIVE_NAMES)
+            summary = _summary(item, active)
             if not summary["available"] and not include_unavailable:
                 continue
             if category and item.get("category") != category:
@@ -198,16 +502,18 @@ class VoiceTools:
                 "catalog_revision": self.revision, "read_grants": list(READ_GRANTS)}
 
     def _describe(self, args):
+        active = self.active_names()
         result = []
         for name in args["names"]:
             item = self.tools.get(name)
             if item is None:
                 raise BackendError("Unknown voice tool name")
-            available = name in ACTIVE_NAMES
+            available = name in active
+            schema = _session_schema(item) if name in WRITE_ACTIVE else item["input_schema"]
             result.append({"name": name, "category": item.get("category"),
                            "description": item.get("description"), "available": available,
-                           "reason": None if available else "Catalog contract only; no live handler",
-                           "input_schema": copy.deepcopy(item["input_schema"]), "returns": item.get("returns", []),
+                           "reason": None if available else "Catalog contract only; no live handler or trusted grant",
+                           "input_schema": copy.deepcopy(schema), "returns": item.get("returns", []),
                            "errors": item.get("errors", []), "required_capabilities": item.get("required_capabilities", []),
                            "required_grants": list(item.get("required_grants", [])), "mutates": bool(item.get("mutates")),
                            "manual_topic": item.get("manual_topic")})

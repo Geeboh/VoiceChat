@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import math
 import os
 from pathlib import Path
 import re
+import stat
 import shutil
 import subprocess
 import tempfile
@@ -274,6 +276,145 @@ class Assets:
             self.write_metadata(stage, data)
             os.rename(stage, self.area_directory("active") / identifier)
             return data
+
+    def import_pack(self, body, max_bytes, *, consent=False):
+        upload_limit = max_bytes + MAX_METADATA_BYTES + 1024
+        if not isinstance(body, bytes) or not 0 < len(body) <= upload_limit:
+            raise AssetError("Audio pack exceeds the configured upload limit or is empty")
+        with self.lock, tempfile.TemporaryDirectory(prefix="pack-", dir=self.area_directory("tmp")) as work:
+            work = Path(work)
+            try:
+                with zipfile.ZipFile(io.BytesIO(body)) as archive:
+                    entries = archive.infolist()
+                    names = [entry.filename for entry in entries]
+                    if len(entries) != 3 or len(set(names)) != len(names):
+                        raise AssetError("Audio pack must contain one audio file, manifest.json and SHA256SUMS")
+                    if any(not name or name.startswith(("/", "\\")) or "\\" in name or
+                           ".." in name.split("/") for name in names):
+                        raise AssetError("Audio pack contains an unsafe path")
+                    if any(entry.is_dir() or entry.flag_bits & 1 or
+                           entry.compress_type != zipfile.ZIP_STORED or
+                           stat.S_ISLNK(entry.external_attr >> 16) or
+                           stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG)
+                           for entry in entries):
+                        raise AssetError("Audio pack contains a link, encrypted file or unsupported compression")
+                    by_name = {entry.filename: entry for entry in entries}
+                    if "manifest.json" not in by_name or "SHA256SUMS" not in by_name:
+                        raise AssetError("Audio pack is missing its manifest or checksum file")
+                    audio_entries = [entry for entry in entries
+                                     if entry.filename not in {"manifest.json", "SHA256SUMS"}]
+                    if len(audio_entries) != 1:
+                        raise AssetError("Audio pack must contain exactly one audio file")
+                    metadata, checksums = by_name["manifest.json"], by_name["SHA256SUMS"]
+                    audio_entry = audio_entries[0]
+                    if (metadata.file_size > MAX_METADATA_BYTES or checksums.file_size > 512 or
+                            not 0 < audio_entry.file_size <= max_bytes or
+                            sum(entry.file_size for entry in entries) > max_bytes + MAX_METADATA_BYTES + 512):
+                        raise AssetError("Audio pack expands beyond the configured limit")
+                    manifest_bytes = archive.read(metadata)
+                    sums = archive.read(checksums).decode("ascii")
+                    expected_sums = {}
+                    for line in sums.splitlines():
+                        match = re.fullmatch(r"([0-9a-f]{64})  ([A-Za-z0-9_.-]+)", line)
+                        if not match or match[2] in expected_sums:
+                            raise AssetError("Audio pack checksum list is invalid")
+                        expected_sums[match[2]] = match[1]
+                    if set(expected_sums) != {"manifest.json", audio_entry.filename}:
+                        raise AssetError("Audio pack checksum list does not match its files")
+                    if hashlib.sha256(manifest_bytes).hexdigest() != expected_sums["manifest.json"]:
+                        raise AssetError("Audio pack manifest checksum mismatch")
+                    def unique_object(pairs):
+                        result = {}
+                        for key, value in pairs:
+                            if key in result:
+                                raise AssetError("Audio pack manifest contains duplicate fields")
+                            result[key] = value
+                        return result
+                    data = json.loads(manifest_bytes, object_pairs_hook=unique_object)
+                    identifier = data.get("id") if isinstance(data, dict) else None
+                    filename = data.get("file") if isinstance(data, dict) else None
+                    if (not isinstance(identifier, str) or not ID.fullmatch(identifier) or
+                            not isinstance(filename, str) or filename != audio_entry.filename or
+                            not re.fullmatch(r"audio\.(wav|flac|ogg|opus|mp3|m4a|aac|webm)", filename)):
+                        raise AssetError("Audio pack asset identity or filename is invalid")
+                    if (type(data.get("schema_version")) is not int or data["schema_version"] != 1 or
+                            not isinstance(data.get("title"), str) or
+                            len(data["title"]) > 160 or data.get("kind") not in {"reference", "generated", "recording"} or
+                            type(data.get("size_bytes")) is not int or data["size_bytes"] != audio_entry.file_size or
+                            not isinstance(data.get("sha256"), str) or data["sha256"] != expected_sums[filename] or
+                            not isinstance(data.get("source_sha256"), str) or
+                            not re.fullmatch(r"[0-9a-f]{64}", data["source_sha256"]) or
+                            type(data.get("pinned")) is not bool or type(data.get("in_use")) is not bool or
+                            type(data.get("can_flac")) is not bool or
+                            type(data.get("consent_declared")) is not bool or
+                            not isinstance(data.get("original_filename"), str) or len(data["original_filename"]) > 200 or
+                            not isinstance(data.get("conversion"), str) or len(data["conversion"]) > 1000 or
+                            not isinstance(data.get("created_at"), (int, float)) or
+                            isinstance(data["created_at"], bool) or not math.isfinite(data["created_at"])):
+                        raise AssetError("Audio pack manifest is incomplete or invalid")
+                    annotations = data.get("annotations", {})
+                    annotation_limits = {"transcript": 8000, "delivery": 1000, "voice": 120}
+                    if (not isinstance(annotations, dict) or set(annotations) - set(annotation_limits) or
+                            any(not isinstance(value, str) or len(value) > annotation_limits[key]
+                                for key, value in annotations.items())):
+                        raise AssetError("Audio pack annotations are invalid")
+                    source_audio = data.get("source_audio")
+                    def valid_audio_info(info):
+                        duration = info.get("duration_seconds") if isinstance(info, dict) else None
+                        return (isinstance(duration, (int, float)) and not isinstance(duration, bool) and
+                                math.isfinite(duration) and 0 < duration <= self.max_seconds and
+                                isinstance(info.get("codec"), str) and
+                                isinstance(info.get("sample_format"), str) and
+                                isinstance(info.get("bits_per_raw_sample"), str) and
+                                type(info.get("sample_rate")) is int and info["sample_rate"] > 0 and
+                                type(info.get("channels")) is int and info["channels"] in (1, 2))
+                    if not valid_audio_info(source_audio):
+                        raise AssetError("Audio pack source provenance is invalid")
+                    provenance = data.get("provenance", {})
+                    if (not isinstance(provenance, dict) or
+                            any(not isinstance(key, str) or not isinstance(value, str)
+                                for key, value in provenance.items())):
+                        raise AssetError("Audio pack provenance is invalid")
+                    stage = work / "asset"
+                    stage.mkdir(mode=0o770)
+                    audio_path = stage / filename
+                    audio_hash = hashlib.sha256()
+                    audio_size = 0
+                    with archive.open(audio_entry) as source, audio_path.open("xb") as destination:
+                        while chunk := source.read(1024 * 1024):
+                            audio_size += len(chunk)
+                            if audio_size > max_bytes or audio_size > audio_entry.file_size:
+                                raise AssetError("Audio pack audio expands beyond the configured limit")
+                            audio_hash.update(chunk)
+                            destination.write(chunk)
+                    if (audio_size != audio_entry.file_size or
+                            audio_hash.hexdigest() != expected_sums[filename]):
+                        raise AssetError("Audio pack audio checksum mismatch")
+                    os.chmod(audio_path, 0o660)
+                    actual = probe(audio_path, self.max_seconds)
+                    if actual != data.get("audio") or not valid_audio_info(data.get("audio")):
+                        raise AssetError("Audio pack media metadata does not match the audio")
+                    data["audio"] = actual
+                    data["in_use"] = False
+                    data["can_flac"] = lossless_flac_source(actual)
+                    if data["kind"] == "reference":
+                        data["consent_declared"] = consent is True
+                    manifest_bytes = json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False).encode()
+                    if len(manifest_bytes) > MAX_METADATA_BYTES:
+                        raise AssetError("Imported manifest exceeds its metadata cap")
+                    with (stage / "manifest.json").open("xb") as stream:
+                        stream.write(manifest_bytes)
+                    os.chmod(stage / "manifest.json", 0o660)
+                    active = self.area_directory("active") / identifier
+                    trash = self.area_directory("trash") / identifier
+                    if active.exists() or active.is_symlink() or trash.exists() or trash.is_symlink():
+                        raise AssetError("An asset with this ID already exists; existing files were left untouched")
+                    os.rename(stage, active)
+                    return data
+            except AssetError:
+                raise
+            except (OSError, RuntimeError, zipfile.BadZipFile, UnicodeError, ValueError, TypeError) as exc:
+                raise AssetError("Audio pack is invalid or incomplete") from exc
 
     def pin(self, identifier, pinned):
         with self.lock:

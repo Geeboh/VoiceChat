@@ -18,7 +18,7 @@ def main(argv=None):
     try:
         if args.self_check:
             load(args.config, require_token=bool(args.config))
-            for name in ("index.html", "app.js", "style.css"):
+            for name in ("index.html", "app.js", "reference-inspection.js", "style.css"):
                 if not (STATIC / name).is_file():
                     raise ValueError(f"Missing static asset: {name}")
             print(json.dumps({"application": "voicechat", "status": "ok", "version": __version__, "scope": "static self-check; no backend or hardware validation"}))

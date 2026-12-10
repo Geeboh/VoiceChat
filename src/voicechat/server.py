@@ -22,7 +22,8 @@ import uuid
 from . import __version__
 from .assets import Assets, AssetError
 from .backends import BackendError, Cancelled, RequestToken, chat, chat_segments, speech, transcribe
-from .voice_tools import VoiceTools
+from .reference_inspection import inspect_reference
+from .voice_tools import SessionVoiceBroker, VoiceTools
 
 
 STATIC = Path(__file__).parent / "static"
@@ -33,8 +34,10 @@ CANCELLED_ID_LIMIT = 4096
 
 
 class Generation:
-    def __init__(self, identifier):
+    def __init__(self, identifier, session_id=None, voice_snapshot=None):
         self.identifier = identifier
+        self.session_id = session_id
+        self.voice_snapshot = voice_snapshot
         self.producer = RequestToken(identifier)
         self.children = set()
         self.state = "active"
@@ -124,10 +127,21 @@ def generation_id(data):
         raise APIError("generation_id must be a UUID") from exc
 
 
+def session_identity(data):
+    if "session_id" not in data or data["session_id"] is None:
+        return None
+    value = string(data, "session_id", 36)
+    try:
+        return uuid.UUID(value).hex
+    except ValueError as exc:
+        raise APIError("session_id must be a server-issued session UUID") from exc
+
+
 class Application:
     def __init__(self, config):
         self.config = config
         self.assets = Assets(config["audio_dir"], config["max_audio_seconds"])
+        self.session_voice = SessionVoiceBroker(config)
         self.active = {}
         self.generations = {}
         self.lock = threading.RLock()
@@ -144,19 +158,27 @@ class Application:
             self.cancelled_ids.popitem(last=False)
 
 
-    def start_generation(self, identifier):
+    def start_generation(self, identifier, session_id=None):
         if not self.llm_gate.acquire(blocking=False):
             raise APIError("The local backend is busy; wait for the active request or stop it", 409)
-        run = Generation(identifier)
-        with self.lock:
-            now = time.monotonic()
-            self._prune_cancelled_ids(now)
-            if (identifier in self.generations or identifier in self.active or
-                    identifier in self.cancelled_ids):
-                self.llm_gate.release()
-                raise APIError("A request with this generation ID is already active or cancelled", 409)
-            self.generations[identifier] = run
-        return run
+        snapshot_created = False
+        try:
+            with self.lock:
+                now = time.monotonic()
+                self._prune_cancelled_ids(now)
+                if (identifier in self.generations or identifier in self.active or
+                        identifier in self.cancelled_ids):
+                    raise APIError("A request with this generation ID is already active or cancelled", 409)
+                voice_snapshot = self.session_voice.snapshot(session_id, identifier) if session_id else None
+                snapshot_created = session_id is not None
+                run = Generation(identifier, session_id, voice_snapshot)
+                self.generations[identifier] = run
+            return run
+        except Exception:
+            if snapshot_created:
+                self.session_voice.forget_snapshot(session_id, identifier)
+            self.llm_gate.release()
+            raise
 
     def finish_generation(self, run, state):
         with self.lock:
@@ -175,6 +197,8 @@ class Application:
                 if self.generations.get(run.identifier) is run:
                     del self.generations[run.identifier]
                 run.condition.notify_all()
+        if run.session_id:
+            self.session_voice.forget_snapshot(run.session_id, run.identifier)
 
     @contextlib.contextmanager
     def child_request(self, run, segment_id):
@@ -208,6 +232,13 @@ class Application:
                 run.segment_sent(run.segments[segment_id])
                 run.condition.notify_all()
             self.tts_gate.release()
+    @contextlib.contextmanager
+    def snapshot_request(self, session_id, identifier, ownership):
+        try:
+            with ownership as token:
+                yield token
+        finally:
+            self.session_voice.forget_snapshot(session_id, identifier)
     @contextlib.contextmanager
     def request(self, identifier, gate=None):
         if gate and not gate.acquire(blocking=False):
@@ -415,14 +446,19 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             return self.json_response({"application": "voicechat", "status": "ok", "version": __version__,
                                        "readiness": {"application": True, "backends": "not_probed"}})
-        if path in {"/", "/static/app.js", "/static/style.css"}:
-            return self.send_file(STATIC / {"/": "index.html", "/static/app.js": "app.js", "/static/style.css": "style.css"}[path])
+        if path in {"/", "/static/app.js", "/static/device-choice.js", "/static/reference-inspection.js", "/static/style.css",
+                    "/static/offload.js", "/static/offload-worker.js"}:
+            return self.send_file(STATIC / {"/": "index.html", "/static/app.js": "app.js",
+                "/static/device-choice.js": "device-choice.js", "/static/reference-inspection.js": "reference-inspection.js",
+                "/static/style.css": "style.css", "/static/offload.js": "offload.js",
+                "/static/offload-worker.js": "offload-worker.js"}[path])
         self.authenticate()
         if path == "/api/status":
             c = self.app.config
             return self.json_response({"version": __version__, "stage": "application foundation",
                 "capabilities": {"chat_configured": bool(c["llm"]["base_url"] and c["llm"]["model"]),
                                  "read_only_voice_tools": c["llm"]["read_only_voice_tools"],
+                                 "allow_session_voice_writes": c["llm"]["allow_session_voice_writes"],
                                  "tts_configured": bool(c["tts"]["base_url"]),
                                  "stt_configured": bool(c["stt"]["base_url"]),
                                  "voice_cloning": False, "streaming_pcm_playback": True,
@@ -445,6 +481,15 @@ class Handler(BaseHTTPRequestHandler):
     def post(self):
         self.authenticate()
         path = urlsplit(self.path).path
+        if path == "/api/assets/import-pack":
+            if self.headers.get("Content-Type", "").split(";", 1)[0] != "application/octet-stream":
+                raise APIError("Content-Type must be application/octet-stream", 415)
+            limit = self.app.config["max_upload_bytes"]
+            body = self.body(limit + 64 * 1024 + 1024)
+            consent = self.headers.get("X-Consent-Declared") == "true"
+            with self.app.request(uuid.uuid4().hex, self.app.media_gate):
+                result = self.app.assets.import_pack(body, limit, consent=consent)
+            return self.json_response(result, 201)
         if path == "/api/assets":
             body = self.body(self.app.config["max_upload_bytes"])
             filename = unquote(self.headers.get("X-Filename", "upload.wav"))[:200]
@@ -461,18 +506,87 @@ class Handler(BaseHTTPRequestHandler):
                 with tempfile.TemporaryDirectory(prefix="stt-", dir=self.app.assets.root / "tmp") as work:
                     wav = self.app.assets.stt_wav(body, Path(filename).suffix.lower(), work)
                     token.check()
-                    return self.json_response({"text": transcribe(self.app.config, wav, token), "generation_id": identifier})
+                    text = transcribe(self.app.config, wav, token)
+            return self.json_response({"text": text, "generation_id": identifier})
         data = self.json_body()
+        if path == "/api/references/inspect":
+            if set(data) != {"reference_id"}:
+                raise APIError("Reference inspection requires only a reference_id")
+            reference_id = string(data, "reference_id", 32)
+            with self.app.request(uuid.uuid4().hex, self.app.media_gate):
+                result = inspect_reference(self.app.assets, reference_id)
+            return self.json_response(result)
+        if path == "/api/session-voice":
+            if data:
+                raise APIError("Session creation accepts an empty object")
+            return self.json_response(self.app.session_voice.create(), 201)
+        if path.startswith("/api/session-voice/"):
+            identifier = session_identity(data)
+            if not identifier:
+                raise APIError("A server-issued session_id is required")
+            if path == "/api/session-voice/get":
+                if set(data) != {"session_id"}:
+                    raise APIError("Session state request has invalid fields")
+                state = self.app.session_voice.get(identifier)
+                with self.app.request(uuid.uuid4().hex, self.app.media_gate) as token:
+                    state["voices"] = self.app.session_voice.voices(identifier, token)
+                return self.json_response(state)
+            if path == "/api/session-voice/model-grant":
+                if set(data) != {"session_id", "enabled"}:
+                    raise APIError("Model grant request has invalid fields")
+                return self.json_response(self.app.session_voice.set_model_write(identifier, data["enabled"]))
+            if path == "/api/session-voice/reference-grant":
+                if set(data) != {"session_id", "reference_id"}:
+                    raise APIError("Reference grant request has invalid fields")
+                reference_id = data["reference_id"]
+                if reference_id is not None:
+                    if not self.app.config["llm"]["read_only_voice_tools"]:
+                        raise APIError("Model reference inspection is disabled", 409)
+                    if not isinstance(reference_id, str):
+                        raise APIError("A selected reference ID or null is required")
+                    try:
+                        asset = self.app.assets.read(reference_id)
+                    except AssetError as exc:
+                        raise APIError("Selected reference is unavailable", 404) from exc
+                    if asset["kind"] != "reference" or asset.get("consent_declared") is not True:
+                        raise APIError("Selected audio is not an authorized reference", 403)
+                return self.json_response(self.app.session_voice.set_reference_grant(identifier, reference_id))
+            if path == "/api/session-voice/select":
+                if set(data) != {"session_id", "voice", "expected_revision", "idempotency_key"}:
+                    raise APIError("Voice selection request has invalid fields")
+                with self.app.request(uuid.uuid4().hex, self.app.media_gate) as token:
+                    result = self.app.session_voice.select(
+                        identifier, string(data, "voice", 120), string(data, "expected_revision", 128),
+                        string(data, "idempotency_key", 128), {"voice.session.write"}, token)
+                return self.json_response(result)
+            if path == "/api/session-voice/reset":
+                if set(data) != {"session_id", "target", "expected_revision", "idempotency_key"}:
+                    raise APIError("Voice reset request has invalid fields")
+                with self.app.request(uuid.uuid4().hex, self.app.media_gate) as token:
+                    result = self.app.session_voice.reset(
+                        identifier, string(data, "target", 32), string(data, "expected_revision", 128),
+                        string(data, "idempotency_key", 128), {"voice.session.write"}, token)
+                return self.json_response(result)
+            raise APIError("Session voice endpoint not found", 404)
         if path == "/api/cancel":
-            return self.json_response(self.app.cancel(generation_id(data)))
+            session_id = session_identity(data)
+            result = self.app.cancel(generation_id(data))
+            if session_id:
+                self.app.session_voice.forget_snapshot(session_id, result["generation_id"])
+            return self.json_response(result)
         if path == "/api/voice-tools":
+            if (set(data) not in ({"name", "arguments"}, {"name", "arguments", "session_id"})
+                    or not isinstance(data["arguments"], dict)):
+                raise APIError("A tool request requires name, arguments and optionally a session_id")
+            identifier = session_identity(data)
+            name = string(data, "name", 100)
             if not self.app.config["llm"]["read_only_voice_tools"]:
                 raise APIError("Read-only voice tools are disabled", 409)
-            if set(data) != {"name", "arguments"} or not isinstance(data["arguments"], dict):
-                raise APIError("A tool request requires name and arguments")
-            name = string(data, "name", 100)
             with self.app.request(uuid.uuid4().hex, self.app.media_gate) as token:
-                return self.json_response(VoiceTools(self.app.config, token).call(name, data["arguments"]))
+                tools = VoiceTools(self.app.config, token, self.app.session_voice, identifier,
+                                   assets=self.app.assets)
+                result = tools.call(name, data["arguments"])
+            return self.json_response(result)
         if path == "/api/generations":
             identifier = generation_id(data)
             self.generation = identifier
@@ -487,12 +601,18 @@ class Handler(BaseHTTPRequestHandler):
                 clean.append({"role": item["role"], "content": string(item, "content", 4000)})
             if not self.app.config["llm"]["strict_json_schema"]:
                 raise APIError("Incremental speech requires a configured strict JSON-schema LLM; use /api/chat and /api/speak for explicit turns", 409)
-            run = self.app.start_generation(identifier)
+            session_id = session_identity(data)
+            run = self.app.start_generation(identifier, session_id)
 
             def produce():
                 sequence, total_text = 0, 0
                 try:
-                    for part in chat_segments(self.app.config, message, clean, run.producer):
+                    grants = (self.app.session_voice.model_grants(session_id)
+                              if session_id and self.app.config["llm"]["read_only_voice_tools"] else ())
+                    for part in chat_segments(
+                            self.app.config, message, clean, run.producer,
+                            self.app.session_voice if session_id else None, session_id, grants, identifier,
+                            self.app.assets):
                         run.producer.check()
                         if part.get("type") == "complete":
                             with run.lock:
@@ -588,20 +708,35 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(item, dict) or item.get("role") not in {"user", "assistant"}:
                     raise APIError("Invalid conversation history")
                 clean.append({"role": item["role"], "content": string(item, "content", 4000)})
-            with self.app.request(identifier, self.app.llm_gate) as token:
-                result = chat(self.app.config, message, clean, token)
+            session_id = session_identity(data)
+            snapshot = self.app.session_voice.snapshot(session_id, identifier) if session_id else None
+            grants = (self.app.session_voice.model_grants(session_id)
+                      if session_id and self.app.config["llm"]["read_only_voice_tools"] else ())
+            try:
+                with self.app.request(identifier, self.app.llm_gate) as token:
+                    result = chat(self.app.config, message, clean, token,
+                                  self.app.session_voice if session_id else None, session_id, grants, identifier,
+                                  self.app.assets)
                 result["generation_id"] = identifier
                 return self.json_response(result)
+            except Exception:
+                if session_id and snapshot:
+                    self.app.session_voice.forget_snapshot(session_id, identifier)
+                raise
         if path == "/api/speak":
             identifier = generation_id(data)
             self.generation = identifier
             text = string(data, "spoken_text", 4000)
             delivery = string(data, "delivery", 1000, default="")
-            voice = string(data, "voice", 120, default=self.app.config["tts"]["voice"])
+            session_id = session_identity(data)
             segment_id = data.get("segment_id")
             if segment_id is None:
                 run = None
+                snapshot = self.app.session_voice.snapshot(session_id, identifier) if session_id else None
+                voice = snapshot["voice"] if snapshot else string(data, "voice", 120, default=self.app.config["tts"]["voice"])
                 ownership = self.app.request(identifier, self.app.tts_gate)
+                if session_id:
+                    ownership = self.app.snapshot_request(session_id, identifier, ownership)
                 audio_limit = self.app.config["max_audio_seconds"] * 24000 * 2
             else:
                 if type(segment_id) is not int or segment_id < 0:
@@ -610,6 +745,14 @@ class Handler(BaseHTTPRequestHandler):
                     run = self.app.generations.get(identifier)
                 if run is None:
                     raise APIError("The generation is stale or was cancelled", 409)
+                if run.session_id != session_id:
+                    raise APIError("Speech session does not match its generation snapshot", 409)
+                if session_id:
+                    if run.voice_snapshot is None:
+                        raise APIError("Generation has no voice snapshot", 409)
+                    voice = run.voice_snapshot["voice"]
+                else:
+                    voice = string(data, "voice", 120, default=self.app.config["tts"]["voice"])
                 with run.lock:
                     segment = run.segments.get(segment_id)
                     if not segment or text != segment["spoken_text"] or delivery != segment["delivery"]["instruction"]:

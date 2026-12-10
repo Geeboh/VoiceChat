@@ -14,9 +14,9 @@ evidence. Milestones are defined in `ROADMAP.md`.
 | C03 | Configurable local LLM URL/model, authenticated when needed; no assumption about Agentic580's API | F / one real API turn with VM `qwen3:4b` | M1: [measured protocol result](VALIDATION.md); production checkpoint qualification and browser acceptance remain separate |
 | C04 | Typed and explicitly recorded input with editable transcription | F | M1: record, inspect transcript, submit, hear answer |
 | C05 | Hands-free VAD, turn completion, configurable pause tolerance and push-to-talk fallback | F | M2: browser capture controls exist; real pauses, false starts and long utterances remain acceptance gates |
-| C06 | Incremental LLM answers segmented for TTS with bounded queues and coherent prosody | F/P | M2: bounded segments exist; early speech before full answer validation remains pending |
+| C06 | Incremental LLM answers segmented for TTS with bounded queues and coherent prosody | F/P | M2: opt-in framed strict output releases complete validated segments early; real-model quality and sustained queue latency remain open |
 | C07 | Stop/interrupt flushes browser playback and propagates to every upstream stage | F/P | M2: no stale audio/events from an older generation; compute-stop timing measured |
-| C08 | Echo cancellation and speaker/headset handling; self-audio must not become a new user turn | P | M2: headset and speakers, double-talk, device change and reconnect |
+| C08 | Echo cancellation and speaker/headset handling; self-audio must not become a new user turn | F/P | M2: device choice and safe reconnect during pending capture; physical headset, speakers and double-talk still need testing |
 | C09 | Conversation persistence, titles, search, export, deletion and context limits | P | M3: restart/reconnect preserve intentional state and explain truncation |
 | C10 | Local LLM capability discovery and adapter-specific streaming/structured-output behavior | F/P | M3: OpenAI-compatible baseline plus native Ollama contract tests |
 | C11 | All runtime LLM roles and execution/fallback targets use qualified uncensored models; no added content moderation or silent sanitization | Required / P | M1/M3/M6 and VT/SA: exact model/prompt/middleware evidence under [the model policy](UNCENSORED-MODELS.md); no universal zero-refusal claim |
@@ -27,7 +27,7 @@ evidence. Milestones are defined in `ROADMAP.md`.
 | V05 | Serious, brash, amused/laughing, authoritative, sad, intimate, and calm/focus deliveries | P | M3: listening matrix; these are examples, not the entire vocabulary |
 | V06 | Rate, pauses, emphasis, intensity and volume have explicit capability and limit semantics | P | M3: no silently ignored precision controls; avoid clipping/unnatural time stretch |
 | V07 | Graceful neutral delivery if the LLM's direction is invalid or the backend cannot realize it | P | M3: foundation currently rejects malformed or unsupported directions with a visible error |
-| V08 | Pronunciation normalization for numbers, units, dates, acronyms and technical names | P | M3: preserve original text, reversible spoken form, pronunciation regression set |
+| V08 | Pronunciation normalization for numbers, units, dates, acronyms and technical names | F/P | M3: opt-in English renderer preserves original text; intelligibility and identity still need listening evidence |
 | V09 | User can override or constrain automatic delivery per voice/conversation | F/P | M3: automatic/manual/inherited settings with reset and preview |
 | V10 | Optional acoustic affect input expresses uncertainty and never claims to know a user's feelings | P | M6: consent, confidence, evaluation and disable control before activation |
 
@@ -35,7 +35,7 @@ evidence. Milestones are defined in `ROADMAP.md`.
 
 | ID | Requirement | Initial state | Milestone / acceptance |
 | --- | --- | --- | --- |
-| S01 | Upload or record reference audio, listen, trim, align reference transcript and record provenance | F/P | M4: multiple browser audio formats, silent/clipped/too-short references |
+| S01 | Upload or record reference audio, listen, trim, align reference transcript and record provenance | F/P | M4: local inspection measures duration, channels, sample rate, peak level and silence on the selected reference; trimming, transcript alignment and listening remain open |
 | S02 | Clone registration, persistence, model-specific readiness and identity audition | P | M4: restart reconstructs runtime registry; held-out voice similarity test |
 | S03 | Separate cloning capability from instruction-controlled CustomVoice; no silent quality substitution | F/design | M4: Base rejects instructions; UI honestly shows allowed controls |
 | S04 | Standalone long-form generation, segmented jobs, progress, cancellation and resumable outputs | F/P | M5: partial jobs, restart, concatenation and boundary quality |
@@ -43,7 +43,7 @@ evidence. Milestones are defined in `ROADMAP.md`.
 | A01 | Browser upload/download, bounded formats/sizes/duration, safe generated asset IDs | F | M1: traversal, MIME mismatch, malformed audio and concurrent upload tests |
 | A02 | Lossless integer PCM references/masters stored as FLAC; lossy/floating originals retain provenance | F/P | M4: decoded sample equality where lossless conversion is promised |
 | A03 | Opus listening/conversation exports and optional WAV compatibility; no giant WAV default archive | F | M1/M5: decode/play exported media and retain codec metadata |
-| A04 | ZIP audio packs include media, transcript/settings/provenance and SHA256 checksums | F/P | M5: round-trip pack verification without archive traversal or duplicate IDs |
+| A04 | ZIP audio packs include media, transcript/settings/provenance and SHA256 checksums | F | M5: bounded import checks hashes, media, metadata and collisions; Firefox exported a clip and imported it into a separate library |
 | A05 | Inventory, storage totals, pinning, cleanup preview, Trash, restore and explicit purge | F/P | M5: selected scope only; active references and pinned assets protected |
 | A06 | Unknown/corrupt assets, symlinks and foreign files remain untouched by cleanup | F/design | M5: adversarial inventory fixtures, race tests and recovery report |
 | A07 | Retention is opt-in; reference voices and models are never silently expired | Design | M5: preview counts/bytes and audit event before a destructive operation |
@@ -82,12 +82,12 @@ evidence. Milestones are defined in `ROADMAP.md`.
 
 ## Voice tools, reusable identities and scenes
 
-Only read-only discovery and runtime preset lookup are connected. The remaining voice and scene operations are planned contracts.
-Their VT/SA work plan is in `config/voice-tools-roadmap.json`; M milestone IDs remain.
+The broker exposes discovery and session voice operations. Session model writes require an administrator setting and a user grant. Other catalog entries are not automatically executable.
+The [VT/SA work plan](../config/voice-tools-roadmap.json) supplements the M milestones.
 
 | ID | Requirement | State / acceptance |
 | --- | --- | --- |
-| T01 | Conversational LLM discovers all implemented, user-authorized domain operations, retrieves exact schemas/manual topics and uses the same services as the UI | F/P / VT1: opt-in read-only tool calls and authenticated broker; session selection, audition and undo remain open |
+| T01 | Conversational LLM discovers all implemented, user-authorized domain operations, retrieves exact schemas/manual topics and uses the same services as the UI | F/P / VT1: discovery, session voice selection and undo use the broker; full real-model selection, audition and undo remain an acceptance gate |
 | T02 | Saved user clone can be the assistant's voice, a persona voice, a scene actor or standalone speaker for arbitrary new dialogue | P / VT2–VT3: persistent registry, restart reconstruction, authorized reuse |
 | T03 | Curated references can refine a clone through immutable candidates, held-out evaluation, promotion and restore | P / VT3: genuine-source filtering, fixed baseline, actual evaluation lineage |
 | T04 | Reference improvement, multi-reference conditioning and weight fine-tuning are distinct qualified capabilities | P / VT3: no implicit online learning or unsupported fusion |

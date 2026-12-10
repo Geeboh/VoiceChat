@@ -33,10 +33,12 @@ Offline analysis of a private CT582 diagnostic archive confirmed application liv
 and identified the missing LLM endpoint. On the Ubuntu VM, automated Firefox exercised
 segmented playback, Stop, the next turn and explicit fallback with fixture audio.
 Neither result establishes a production browser conversation.
-Uncensored model qualification, optimizer matrix, CPU/GPU contention, memory-priority
-and graphics-queue comparisons, Windows/Firefox, physical audio, and listening remain
-open. Private logs are in `/code/voicechat-test-vm/ct582-*.log`; the audition files
-remain on CT582 and are not committed.
+A second native API replay used a local BF16 candidate, known speech and two
+GPU-synthesized replies. Both lossless FLAC round-trips matched the PCM. The
+short-text optimizer comparison found no reason to enable memory priority or the
+graphics queue. See [measurements and limitations](docs/VALIDATION.md). Production
+model qualification, wider contention tests, Windows/Firefox, physical audio and
+listening remain open. Raw logs and audition files remain private.
 
 ## Authorized GPU test LXC
 
@@ -91,11 +93,11 @@ test VM; earlier instructions to adopt a running CT 581 are superseded. Nesting 
 enabled, and GPU tests must be attempted using actual discovered access. See
 `docs/DEVELOPMENT-ENVIRONMENT.md`.
 
-The voice-tools extension connects six read-only discovery, manual and runtime
-inventory operations. The local LLM tool loop is opt-in. The offline catalog also
-describes unimplemented operations; those are not callable. Profile selection, undo,
-cloning/refinement, scene rendering and effects remain open. See `docs/VOICE-TOOLS.md`,
-`docs/SCENE-AUDIO.md` and `config/voice-tools-roadmap.json`.
+The opt-in voice-tool broker supports discovery, manuals, preset lookup and
+session voice state. Letting the model select or undo a voice requires administrator permission
+and a user grant for that session. The offline catalog also describes future tools;
+listing one does not make it callable. Persistent personas, clone refinement and
+scene rendering are separate work. See `docs/VOICE-TOOLS.md` and `docs/SCENE-AUDIO.md`.
 
 The owner reported OMP commit `fe3af5dc81` and subsequent browser checkpoint commits
 `90484be`, `7d84de9` and `aca8127` in a separate active checkout. At this handoff check,
@@ -217,11 +219,24 @@ save/export/Trash/restore. A separate native API turn reached real STT, local LL
 and Radeon TTS. Neither run proves the full browser path with native backends.
 Physical audio, sustained playback and production model qualification remain open.
 
-M2 includes hands-free capture, ordered NDJSON segments, bounded pending segments,
-and generation-wide cancellation. The server rejects stale speech and expires stalled
-streams. Safe speech before full answer validation, physical barge-in and reconnect
-remain open. Opt-in VT1 discovery can read the tool manual and built-in runtime
-presets. It does not authorize session mutations, private references or durable writes.
+M2 includes hands-free capture, bounded segments and generation cancellation. With
+strict `llm.framed_segments`, a complete validated frame can reach TTS before the
+rest of the answer arrives. The default strict mode still waits for the complete
+answer. Physical barge-in and upstream compute-stop acceptance remain open. VT1
+supports ephemeral session selection and undo without granting persistent writes.
+
+The Library can now restore a portable audio pack without overwriting an existing
+asset. For an authorized reference, it can measure duration, sample rate, channels,
+peak and silence locally. The user can grant or revoke model inspection for that
+one reference in the current session. Neither action registers a cloned voice.
+An isolated Firefox 159 run inspected a reference with model tools disabled.
+The microphone selector also passed a Firefox test with simulated device changes.
+The next capture uses the system default if the selected input disappears.
+
+The Audio Library can measure peak and RMS locally without uploading the clip.
+The user selects a browser worker or an available WebGPU adapter. Failure on
+the selected target does not switch execution to another target. This is clip
+analysis, not browser speech inference or a native desktop worker.
 
 ## Unresolved inputs
 

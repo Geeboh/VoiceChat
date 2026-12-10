@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from voicechat.assets import Assets, AssetError
 from voicechat.backends import BackendError, RequestToken, Response, _PerformanceJSONStream, local_endpoint, parse_performance, runtime_voices, speech_payload
 from voicechat.config import DEFAULTS, load
-from voicechat.server import APIError, Application, CANCELLED_ID_LIMIT, Generation, Server
+from voicechat.server import APIError, Application, CANCELLED_ID_LIMIT, Generation, Handler, Server
 
 def wav_bytes():
     output = io.BytesIO()
@@ -50,6 +50,18 @@ class ConfigurationTests(unittest.TestCase):
                 path.write_text(json.dumps({"access_token": "x" * 32, "llm": {"reasoning_effort": invalid}}))
                 with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                     load(path)
+
+    def test_framed_segments_require_strict_schema_and_explicit_booleans(self):
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "config.json"
+            for settings in ({"llm": {"framed_segments": True}},
+                             {"llm": {"strict_json_schema": True, "framed_segments": 1}},
+                             {"tts": {"normalize_pronunciation": "false"}}):
+                path.write_text(json.dumps(settings))
+                with self.subTest(settings=settings), self.assertRaises(ValueError):
+                    load(path, require_token=False)
+            path.write_text('{"llm":{"framed_segments":true,"strict_json_schema":true}}')
+            self.assertIs(load(path, require_token=False)["llm"]["framed_segments"], True)
 
     def test_lan_bind_must_use_proxy(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -380,6 +392,36 @@ class HTTPTests(unittest.TestCase):
         finally:
             a.close()
             b.close()
+
+    def test_success_response_admits_next_stage_for_same_id(self):
+        identifier = uuid.uuid4().hex
+        release = threading.Event()
+        respond = Handler.json_response
+
+        def delayed_return(handler, data, status=200):
+            respond(handler, data, status)
+            if status == 200 and handler.path in ("/api/transcribe", "/api/chat"):
+                release.wait(5)
+
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        try:
+            with patch.object(Handler, "json_response", delayed_return), \
+                 patch.object(self.application.assets, "stt_wav", return_value=b"fixture"), \
+                 patch("voicechat.server.transcribe", return_value="Hello"):
+                connection.request("POST", "/api/transcribe", b"fixture", {
+                    "Authorization": "Bearer " + self.application.config["access_token"],
+                    "X-Generation-ID": identifier, "X-Filename": "clip.wav"})
+                transcript = connection.getresponse()
+                self.assertEqual(transcript.status, 200)
+                text = json.loads(transcript.read())["text"]
+                status, _, response = self.request("POST", "/api/chat", {"generation_id": identifier, "message": text})
+                self.assertEqual(status, 200)
+                status, _, audio = self.request("POST", "/api/speak", json.loads(response))
+                self.assertEqual(status, 200)
+                self.assertEqual(audio, b"\x00\x00\x10\x00" * 100)
+        finally:
+            release.set()
+            connection.close()
 
     def test_turn_contract_and_pcm_adapter(self):
         identifier = uuid.uuid4().hex

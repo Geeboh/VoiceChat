@@ -262,20 +262,24 @@ def runtime_voices(config, token):
     return tuple(names)
 
 
-def conversation_messages(config, message, history, token):
+def conversation_messages(config, message, history, token, session_voice=None,
+                          session_id=None, grants=(), generation_id=None, assets=None):
     if config["llm"]["read_only_voice_tools"]:
         from .tool_chat import tool_messages
         from .voice_tools import VoiceTools
         token.deadline = time.monotonic() + config["llm"]["timeout_seconds"]
-        return tool_messages(config, message, history, token, VoiceTools(config, token))
+        broker = VoiceTools(config, token, session_voice, session_id, grants, generation_id, assets)
+        return tool_messages(config, message, history, token, broker)
     return [{"role": "system", "content": DIRECTOR_PROMPT}, *history[-20:], {"role": "user", "content": message}]
 
 
-def chat(config, message, history, token):
+def chat(config, message, history, token, session_voice=None,
+         session_id=None, grants=(), generation_id=None, assets=None):
     block = config["llm"]
     if not block["base_url"] or not block["model"]:
         raise BackendError("Set the local LLM base URL and exact model ID in the administrator configuration")
-    messages = conversation_messages(config, message, history, token)
+    messages = conversation_messages(config, message, history, token, session_voice,
+                                     session_id, grants, generation_id, assets)
     payload = {"model": block["model"], "messages": messages, "stream": False, "max_tokens": block["max_tokens"]}
     if block["reasoning_effort"]:
         payload["reasoning_effort"] = block["reasoning_effort"]
@@ -527,16 +531,54 @@ PERFORMANCE_RESPONSE_FORMAT = {
     }
 }
 
+FRAMED_SEGMENTS_PROMPT = DIRECTOR_PROMPT + """
 
-def chat_segments(config, message, history, token):
+For this streaming response, explicitly override the earlier output-format instructions. Make exactly one director response as one strict JSON object with root shape {"segments":[{"delivery":"...","spoken_text":"..."}]}. Use only those exact keys at the root and in each segment. Put complete, independently speakable speech segments in the array. Keep speech words only in spoken_text; put delivery directions only in delivery. Do not add metadata, commentary, markdown, or any other fields.
+"""
+
+FRAMED_SEGMENTS_RESPONSE_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "voicechat_framed_segments",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "segments": {
+                    "type": "array",
+                    "maxItems": 16,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "delivery": {"type": "string", "minLength": 1, "maxLength": 1000},
+                            "spoken_text": {"type": "string", "minLength": 1, "maxLength": 2000},
+                        },
+                        "required": ["delivery", "spoken_text"],
+                        "additionalProperties": False,
+                    },
+                },
+            },
+            "required": ["segments"],
+            "additionalProperties": False,
+        },
+    },
+}
+
+
+def chat_segments(config, message, history, token, session_voice=None,
+                 session_id=None, grants=(), generation_id=None, assets=None):
     block = config["llm"]
     if not block["base_url"] or not block["model"]:
         raise BackendError("Set the local LLM base URL and exact model ID in the administrator configuration")
     if not block["strict_json_schema"]:
         raise BackendError("Incremental speech requires a backend configured for strict JSON-schema output")
-    messages = conversation_messages(config, message, history, token)
+    framed = block.get("framed_segments", False)
+    messages = conversation_messages(config, message, history, token, session_voice,
+                                     session_id, grants, generation_id, assets)
+    if framed:
+        messages = [dict(messages[0], content=FRAMED_SEGMENTS_PROMPT), *messages[1:]]
     payload = {"model": block["model"], "messages": messages, "stream": True, "max_tokens": block["max_tokens"],
-               "response_format": PERFORMANCE_RESPONSE_FORMAT}
+               "response_format": FRAMED_SEGMENTS_RESPONSE_FORMAT if framed else PERFORMANCE_RESPONSE_FORMAT}
     if block["reasoning_effort"]:
         payload["reasoning_effort"] = block["reasoning_effort"]
     headers = {"Accept": "text/event-stream"}
@@ -547,7 +589,12 @@ def chat_segments(config, message, history, token):
         headers["Authorization"] = "Bearer " + key
     response = Response(block["base_url"], "/chat/completions", json.dumps(payload).encode(), token,
                         block["timeout_seconds"], headers=headers)
-    stream, pending = _PerformanceJSONStream(), bytearray()
+    if framed:
+        from .framed_generation import FramedJSONError, FramedSegments
+        stream = FramedSegments()
+    else:
+        stream = _PerformanceJSONStream()
+    pending = bytearray()
     max_pending_sse = 256 * 1024
 
     def event_delta(line):
@@ -566,6 +613,17 @@ def chat_segments(config, message, history, token):
             raise BackendError("Backend returned invalid streamed chat content")
         return delta
 
+    def emit_delta(delta):
+        if framed:
+            try:
+                for segment in stream.feed(delta):
+                    yield {"spoken_text": segment["spoken_text"],
+                           "delivery": {"instruction": segment["delivery"]}}
+            except FramedJSONError as exc:
+                raise BackendError(str(exc)) from exc
+        else:
+            stream.feed(delta)
+
     try:
         for part in response.chunks(1024 * 1024):
             pending.extend(part)
@@ -579,14 +637,21 @@ def chat_segments(config, message, history, token):
                 del pending[:boundary + 1]
                 delta = event_delta(line)
                 if delta is not None:
-                    stream.feed(delta)
+                    yield from emit_delta(delta)
         if pending:
             delta = event_delta(bytes(pending))
             if delta is not None:
-                stream.feed(delta)
-        performance = stream.finish()
-        for segment in stream.events:
-            yield segment
+                yield from emit_delta(delta)
+        if framed:
+            try:
+                performance = stream.finish()
+            except FramedJSONError as exc:
+                raise BackendError(str(exc)) from exc
+        else:
+            performance = stream.finish()
+        if not framed:
+            for segment in stream.events:
+                yield segment
         yield {"type": "complete", **performance}
     finally:
         response.close()
@@ -596,6 +661,11 @@ def speech_payload(config, text, delivery, voice=None):
     block = config["tts"]
     if delivery and not block["supports_instructions"]:
         raise BackendError("This TTS profile does not support delivery instructions")
+    if block.get("normalize_pronunciation"):
+        from .pronunciation import render_spoken_text
+        text = render_spoken_text(text, block["language"])
+        if len(text) > 4000:
+            raise BackendError("Pronunciation rendering exceeds the speech limit; shorten the utterance")
     return {"input": text, "instructions": delivery, "voice": voice or block["voice"],
             "language": block["language"], "response_format": "pcm",
             "max_new_tokens": block["max_new_tokens"]}

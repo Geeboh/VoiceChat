@@ -129,6 +129,8 @@ with a fixture result or external LXC deployment.
 6. Ten ordinary turns plus technical text and long answer; no queue growth or dropout.
 7. Backend timeout/restart, temporary network loss, tab backgrounding and reconnect
    produce recovery without automatically resuming an old microphone.
+   The Ubuntu Firefox fixture covers network loss during a pending capture request.
+   It does not cover recovery on a physical input or backend compute-stop latency.
 8. For hands-free acceptance, pauses, interrupted speech, double-talk and speaker echo
    do not trigger unbounded false conversations.
 

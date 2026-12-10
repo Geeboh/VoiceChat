@@ -1,9 +1,10 @@
 # LLM-operated voice tools
 
-The application has an opt-in read-only broker. Enable `llm.read_only_voice_tools`
-only for a local checkpoint and server that support native tool calls. Leave it off
-for ordinary single-call turns. The offline catalog documents proposed operations;
-only definitions returned by the running broker are callable.
+Enable `llm.read_only_voice_tools` for discovery on a local server that supports tool calls.
+Leave it off for ordinary single-call turns. Session preset changes also require
+`llm.allow_session_voice_writes` and an explicit user grant in the current session.
+The offline catalog includes proposed operations. Only definitions returned by the
+running broker are callable.
 
 The request is to let the conversational LLM use the application's voice functionality:
 select voices, change supported parameters, clone a selected user reference, replay or
@@ -27,12 +28,14 @@ serve the browser UI, LLM tools, optional CLI and optional MCP adapter.
 | [Integration kickoff](../prompts/VOICE-TOOLS-IMPLEMENTATION.md) | Reconcile the active checkout and implement the first complete vertical slice |
 
 The same configured model can query the broker before producing final speech.
-The broker exposes tool discovery, manual lookup, capability information and built-in
-preset search/get. It does not expose uploaded voice references or mutate the library.
+It can read capabilities, manuals and built-in presets. An explicit session grant
+also lets it inspect measured audio properties of one authorized reference. The
+result does not expose the file or its transcript.
 `POST /api/voice-tools` accepts `{"name":"voice_tools_list","arguments":{}}` under the
 same bearer and origin checks as chat. No argument grants authority. Tool results
 remain separate from `spoken_text` and `delivery`. A listed preset is not a saved
-persona or proof of voice quality. Session selection and undo remain open.
+persona or proof of voice quality. With session writes enabled, selection and undo
+change the session only. They never rewrite the library.
 
 ## One application service layer, several interfaces
 

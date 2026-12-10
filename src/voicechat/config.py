@@ -15,10 +15,12 @@ DEFAULTS = {
     "max_upload_bytes": 32 * 1024 * 1024, "max_audio_seconds": 600,
     "llm": {"base_url": "", "model": "", "api_key_env": "", "timeout_seconds": 120,
             "json_response_format": False, "strict_json_schema": False, "read_only_voice_tools": False,
+            "allow_session_voice_writes": False,
+            "framed_segments": False,
             "max_tokens": 1024, "reasoning_effort": ""},
     "tts": {"base_url": "http://127.0.0.1:8080", "voice": "ryan", "language": "English",
             "sample_rate": 24000, "timeout_seconds": 120, "max_new_tokens": 2048,
-            "supports_instructions": True},
+            "supports_instructions": True, "normalize_pronunciation": False},
     "stt": {"base_url": "", "language": "en", "timeout_seconds": 120},
 }
 
@@ -87,12 +89,22 @@ def load(path: str | Path | None = None, *, require_token: bool = True) -> dict:
         raise ValueError("This qwentts adapter requires 24000 Hz mono PCM")
     if type(config["tts"]["supports_instructions"]) is not bool:
         raise ValueError("tts.supports_instructions must be boolean")
+    if type(config["tts"]["normalize_pronunciation"]) is not bool:
+        raise ValueError("tts.normalize_pronunciation must be boolean")
     if type(config["llm"]["json_response_format"]) is not bool:
         raise ValueError("llm.json_response_format must be boolean")
     if type(config["llm"]["strict_json_schema"]) is not bool:
         raise ValueError("llm.strict_json_schema must be boolean")
+    if type(config["llm"]["framed_segments"]) is not bool:
+        raise ValueError("llm.framed_segments must be boolean")
+    if config["llm"]["framed_segments"] and not config["llm"]["strict_json_schema"]:
+        raise ValueError("llm.framed_segments requires strict_json_schema")
     if type(config["llm"]["read_only_voice_tools"]) is not bool:
         raise ValueError("llm.read_only_voice_tools must be boolean")
+    if type(config["llm"]["allow_session_voice_writes"]) is not bool:
+        raise ValueError("llm.allow_session_voice_writes must be boolean")
+    if config["llm"]["allow_session_voice_writes"] and not config["llm"]["read_only_voice_tools"]:
+        raise ValueError("llm.allow_session_voice_writes requires read_only_voice_tools")
     for block, key in (("llm", "model"), ("llm", "api_key_env"), ("tts", "voice"),
                        ("tts", "language"), ("stt", "language")):
         if not isinstance(config[block][key], str) or len(config[block][key]) > 256:

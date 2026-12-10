@@ -60,9 +60,10 @@ language, output format, transformations, completion/cancellation state and meas
 timings. A partial output must be labeled partial; a cancelled job must not masquerade
 as a complete master.
 
-A portable pack contains a versioned manifest and relative paths only. Import must
-reject absolute paths, `..`, symlinks, duplicate members, oversized/decompression-bomb
-entries and checksum mismatches. Import is not implemented merely because export is.
+The Library imports single-asset packs produced by its exporter. It verifies both
+file checksums and probes the audio before publishing the asset. An existing ID
+in Saved audio or Trash blocks import. A pack cannot grant reference-use permission;
+the importing user must declare it separately.
 
 Exported copies and canonical assets have separate retention state. Deleting a temporary
 download must not remove its reference master, and deleting a canonical asset must

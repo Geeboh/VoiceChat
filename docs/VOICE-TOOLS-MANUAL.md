@@ -3,7 +3,9 @@
 The catalog includes planned operations. Use the running broker's definitions to
 determine which tools are callable. When enabled, the local planning phase can
 read tool descriptions, manual topics, capabilities and named runtime presets.
-Session edits, cloning and other mutations are not part of this read-only phase.
+Use `voice_session_set` and `voice_session_reset` only when the broker advertises
+them for this session. `voice_reference_inspect` measures one reference the user
+has selected for inspection. Its result does not establish quality or enable cloning.
 
 The purpose is to let the conversational LLM operate the whole voice application:
 discover voices, select and tune them, create personas, prepare references, clone or
@@ -198,7 +200,7 @@ Keep preferences scoped to the appropriate user/profile/context and use revision
 | Tool | Use | Handling rule |
 | --- | --- | --- |
 | `voice_reference_capture` | Request reference capture through the browser | Requires an actual browser recording action; cannot silently activate a microphone |
-| `voice_reference_inspect` | Check selected reference quality, transcript and suitability | Surface clipping, noise, multiple speakers or missing prerequisites |
+| `voice_reference_inspect` | Measure duration, format, peak and silence on one permitted reference | Use the current `inspection_reference_id` from `voice_session_get`. A null handle means no inspection grant. Do not infer transcript accuracy or identity. |
 | `voice_reference_prepare` | Produce a traceable, non-destructive prepared derivative | Preserve the original and record applied processing |
 | `voice_reference_bank_create` | Create a versioned reference collection for a reusable voice | Record owner, intended use, selection/retention policy and initial qualified references |
 | `voice_reference_bank_get` | Inspect selected references, candidates, provenance and bank revisions | Retrieve bounded summaries; distinguish active evidence from unreviewed candidates |

@@ -14,7 +14,9 @@
     "timeout_seconds": 120,
     "json_response_format": false,
     "strict_json_schema": false,
+    "framed_segments": false,
     "read_only_voice_tools": false,
+    "allow_session_voice_writes": false,
     "reasoning_effort": "",
     "max_tokens": 1024
   },
@@ -25,7 +27,8 @@
     "sample_rate": 24000,
     "timeout_seconds": 120,
     "max_new_tokens": 2048,
-    "supports_instructions": true
+    "supports_instructions": true,
+    "normalize_pronunciation": false
   },
   "stt": {
     "base_url": "",

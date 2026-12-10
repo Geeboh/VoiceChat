@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -87,11 +88,24 @@ class BackendHandler(BaseHTTPRequestHandler):
                 if message == "normal scenario":
                     backend.events["normal_generation_started"].set()
                     backend.events["release_generation"].wait(5)
-                if message == "stop scenario":
-                    content = '{"spoken_text":"A cancellable reply begins here. It should not finish before Stop is pressed.","delivery":"Measured and calm."}'
+                schema = request["response_format"]["json_schema"]["schema"]
+                if "segments" in schema["properties"]:
+                    first, second, direction = (
+                        ("A cancellable reply begins here.", "It should not finish before Stop is pressed.", "Measured and calm.")
+                        if message == "stop scenario" else
+                        ("First rendered sentence.", "Second rendered sentence.", "Calm and steady."))
+                    self._sse('{"segments":[' + json.dumps({"spoken_text": first, "delivery": direction}) + ',')
+                    started = backend.events["stop_first_tts" if message == "stop scenario" else "normal_first_tts"]
+                    if not started.wait(5):
+                        self._sse_done()
+                        return
+                    self._sse(json.dumps({"spoken_text": second, "delivery": direction}) + ']}')
                 else:
-                    content = '{"spoken_text":"First rendered sentence. Second rendered sentence.","delivery":"Calm and steady."}'
-                self._sse(content)
+                    if message == "stop scenario":
+                        content = '{"spoken_text":"A cancellable reply begins here. It should not finish before Stop is pressed.","delivery":"Measured and calm."}'
+                    else:
+                        content = '{"spoken_text":"First rendered sentence. Second rendered sentence.","delivery":"Calm and steady."}'
+                    self._sse(content)
                 self._sse_done()
             else:
                 content = json.dumps({"spoken_text": "Fallback reply is rendered.", "delivery": "Clear and warm."})
@@ -150,16 +164,17 @@ def free_port():
         return sock.getsockname()[1]
 
 
-def app_server(backend_port, strict, root):
+def app_server(backend_port, strict, root, framed=False):
     config = copy.deepcopy(DEFAULTS)
     config.update({"listen_host": "127.0.0.1", "listen_port": free_port(),
                    "access_token": ACCESS_TOKEN, "state_dir": str(root / "state"),
                    "audio_dir": str(root / "audio")})
     config["llm"].update({"base_url": f"http://127.0.0.1:{backend_port}", "model": "fixture-model",
                          "timeout_seconds": 15, "json_response_format": strict,
-                         "strict_json_schema": strict})
+                         "strict_json_schema": strict, "framed_segments": framed})
     config["tts"].update({"base_url": f"http://127.0.0.1:{backend_port}", "voice": "fixture",
                          "timeout_seconds": 15})
+    config["stt"]["base_url"] = f"http://127.0.0.1:{backend_port}"
     app = Server((config["listen_host"], config["listen_port"]), Application(config))
     thread = threading.Thread(target=app.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
     thread.start()
@@ -225,23 +240,44 @@ def assert_redacted_errors(errors):
     assert not unexpected, unexpected
 
 
-def run_browser(browser_type, backend, diagnostics):
+def run_browser(browser_type, backend, diagnostics, framed=False):
     errors = []
     report = {"browser_type": browser_type.name, "rendered": [], "heard_confirmed": False,
-              "browser_errors": errors}
+              "browser_errors": errors, "framed_segments": framed}
     for name in ("normal_generation_started", "release_generation", "normal_first_tts", "release_normal",
                  "stop_first_tts", "release_stop"):
         backend.events[name].clear()
     app = app_thread = None
     with tempfile.TemporaryDirectory(prefix="voicechat-browser-") as temporary:
         root = Path(temporary)
-        app, app_thread, url = app_server(backend.server_port, True, root)
+        app, app_thread, url = app_server(backend.server_port, True, root, framed)
         try:
             browser = launch_browser(browser_type)
             report["browser_version"] = browser.version
             page = browser.new_page()
             attach_error_capture(page, errors)
+            page.add_init_script("""(() => {
+              window.captureRequests = 0;
+              navigator.mediaDevices.getUserMedia = () => {
+                window.captureRequests++;
+                return new Promise((resolve, reject) => {
+                  window.denyLateCapture = () => reject(new DOMException('Permission denied', 'NotAllowedError'));
+                });
+              };
+            })();""")
             login(page, url)
+            page.get_by_role("button", name="Push to talk").click()
+            page.get_by_text("Waiting for microphone permission…", exact=True).wait_for()
+            page.context.set_offline(True)
+            try:
+                page.get_by_text("Connection lost. The turn stopped.", exact=False).wait_for(timeout=5000)
+            finally:
+                page.context.set_offline(False)
+            page.evaluate("denyLateCapture()")
+            assert page.locator("#record").get_attribute("aria-pressed") == "false"
+            assert page.locator("#stop").is_disabled()
+            assert page.evaluate("captureRequests") == 1
+            report["reconnect"] = "pending simulated permission discarded; fresh user action required"
 
             submit_message(page, "normal scenario")
             if not backend.events["normal_generation_started"].wait(5):
@@ -292,13 +328,24 @@ def run_browser(browser_type, backend, diagnostics):
 
             submit_message(page, "redaction scenario")
             notification = page.locator("#notification")
-            notification.wait_for(state="visible", timeout=5000)
+            notification.filter(has_text="502").wait_for(state="visible", timeout=5000)
             assert "502" in notification.inner_text(), notification.inner_text()
             assert BACKEND_SECRET not in notification.inner_text()
             assert backend.seen("redaction scenario", True)
             report["redaction"] = {"notification": redact(notification.inner_text()), "fixture_secret_absent": True}
             assert_redacted_errors(errors)
-            browser.close()
+            page.get_by_role("button", name="Voice Laboratory").click()
+            page.get_by_role("button", name="Save completed audio").click()
+            page.get_by_text("Saved the completed audio with its text and delivery notes.", exact=True).wait_for()
+            page.get_by_role("button", name="Audio Library").click()
+            asset = page.locator("#assets article")
+            asset.get_by_role("combobox").select_option("pack")
+            with page.expect_download() as download:
+                asset.get_by_role("button", name="Download").click()
+            pack = root / "exported.zip"
+            download.value.save_as(pack)
+            saved_title = asset.get_by_role("heading").inner_text()
+            page.close()
         finally:
             if app:
                 app.shutdown()
@@ -308,7 +355,7 @@ def run_browser(browser_type, backend, diagnostics):
 
         app, app_thread, fallback_url = app_server(backend.server_port, False, root / "fallback")
         try:
-            browser = launch_browser(browser_type)
+            print("phase=explicit-turn-fallback", flush=True)
             page = browser.new_page()
             attach_error_capture(page, errors)
             login(page, fallback_url)
@@ -320,6 +367,23 @@ def run_browser(browser_type, backend, diagnostics):
             assert fallback_turn.get_by_text("Delivery note", exact=False).count() == 1
             report["rendered"].append({"scenario": "explicit-turn-fallback", "transcript": fallback_turn.inner_text(),
                                        "pcm_bytes": fallback_audio["bytes"], "heard_confirmed": False})
+            page.get_by_role("button", name="Audio Library").click()
+            page.get_by_label("Repository audio pack").set_input_files(pack)
+            page.get_by_role("button", name="Import audio pack").click()
+            page.get_by_text("Audio pack imported and verified.", exact=True).wait_for()
+            page.locator("#assets").get_by_role("heading", name=saved_title, exact=True).wait_for()
+            report["pack"] = "saved generated fixture audio, exported, imported into a separate library"
+            with zipfile.ZipFile(pack) as archive:
+                media = next(name for name in archive.namelist() if name.startswith("audio."))
+                page.get_by_label("Audio file", exact=True).set_input_files({
+                    "name": "reference-" + media, "mimeType": "application/octet-stream", "buffer": archive.read(media)})
+            page.get_by_label("I have permission to use this voice", exact=False).check()
+            page.get_by_role("button", name="Upload audio", exact=True).click()
+            reference = page.locator("#assets article").filter(has=page.get_by_role("button", name="Inspect reference locally"))
+            reference.get_by_role("button", name="Inspect reference locally").click()
+            reference.get_by_text("24000 Hz", exact=False).wait_for()
+            assert reference.get_by_role("button", name="Allow model inspection", exact=False).count() == 0
+            report["reference"] = "local inspection measured fixture audio with model tools disabled"
             assert_redacted_errors(errors)
             browser.close()
         finally:
@@ -339,6 +403,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--browser", choices=("chromium", "firefox", "both"), default="both")
     parser.add_argument("--diagnostics-dir", type=Path, required=True)
+    parser.add_argument("--framed", action="store_true",
+                        help="Withhold the rest of the model reply until synthesis of its first frame starts")
     args = parser.parse_args()
     args.diagnostics_dir.mkdir(parents=True, exist_ok=True)
     backend = FixtureBackend()
@@ -350,7 +416,7 @@ def main():
             selected = (playwright.chromium, playwright.firefox) if args.browser == "both" \
                 else (getattr(playwright, args.browser),)
             for browser_type in selected:
-                results.append(run_browser(browser_type, backend, args.diagnostics_dir))
+                results.append(run_browser(browser_type, backend, args.diagnostics_dir, args.framed))
     finally:
         backend.shutdown()
         backend.server_close()

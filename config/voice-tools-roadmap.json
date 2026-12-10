@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "status": "partial_read_only_discovery",
+  "status": "partial_session_voice",
   "application_tool_execution_connected": true,
-  "application_tool_execution_scope": "opt_in_read_only",
+  "application_tool_execution_scope": "opt_in_discovery_and_explicit_session_grants",
   "development_environment": "isolated_test_vm",
   "ct581_status": "removed_historical_evidence_only",
   "milestone_policy": "Keep existing M IDs. VT/SA are independent implementation tracks. Missing target acceptance blocks dependent release claims, not unrelated development.",
@@ -10,7 +10,7 @@
     {
       "id": "VT1",
       "name": "Broker, discovery and session voice selection",
-      "implementation_status": "read_only_discovery_implemented_session_mutations_pending",
+      "implementation_status": "discovery_and_granted_session_voice_implemented",
       "contract_status": "authored",
       "depends_on_implementation": [],
       "deliverables": [

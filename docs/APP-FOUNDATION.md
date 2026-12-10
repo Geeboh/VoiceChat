@@ -90,11 +90,19 @@ assuming that every local server implements that optional request field.
 Enable `strict_json_schema` separately only for a verified endpoint that accepts
 streamed strict `json_schema` requests. It selects the performance schema for both
 explicit and streamed turns. JSON-object mode alone keeps the browser on explicit turns.
+With a compatible streamed endpoint, `llm.framed_segments: true` requests an array
+of speech segments. Each segment has its own words and delivery instruction. The first
+complete segment can play while the model generates the rest. If a later segment
+fails validation, playback stops and the turn remains incomplete. Leave this option
+off for endpoints that support only the original two-field performance object.
 
 Set `llm.read_only_voice_tools` to `true` to allow a bounded, same-model discovery
 phase before final speech. The configured provider must implement native tool calls.
 No cloud or secondary model fallback exists. Leave this setting off to keep the
 ordinary single-call speech path. See [voice tools](VOICE-TOOLS.md) for live scope.
+To permit model-driven changes to the current session's preset, also enable
+`llm.allow_session_voice_writes`. The signed-in user must then grant access in
+that session. Read-only discovery alone never authorizes a voice change.
 `reasoning_effort` is omitted when empty. Set it only when the selected backend
 supports one of `none`, `low`, `medium` or `high`. On the tested Ollama Qwen3:4b
 endpoint, `none` prevents reasoning from consuming the bounded response budget.
@@ -144,6 +152,10 @@ The configured `supports_instructions` flag expresses the selected profile's
 capability. Do not point the current CustomVoice configuration at Qwen Base and
 claim that the same delivery control remains supported. The runtime/model audit
 documents that distinction.
+`tts.normalize_pronunciation` is off by default. Enable it to render supported
+English terms in the synthesizer's text input. It does not change the transcript,
+saved annotations, conversation history, or delivery instruction. Listen to the
+selected voice before relying on a particular pronunciation.
 
 The service allows one active TTS request at a time. A second request returns a
 busy response. The browser schedules up to roughly two seconds of audio ahead and
@@ -270,11 +282,12 @@ stale recorder callbacks; this is a JavaScript logic test, not a browser test.
 JavaScript also passed `node --check`. `python3 -m voicechat --self-check` passed
 without network or filesystem writes.
 
-A graphical browser smoke test could not run in the build environment: Playwright
-had no installed browser and the system Chromium wrapper pointed to a missing
-binary. No real Firefox UI, microphone, speaker, certificate trust, listening-quality
-or RX 5700 XT test is implied by the unit/integration results. Those are explicit
-deployment acceptance gates.
+Ubuntu VM Firefox 159 exercised login, framed replies, Stop, a subsequent typed
+turn, explicit-turn fallback, and asset pack export/import between separate
+libraries. Network loss during a simulated permission request did not restart
+capture on reconnect. Audio played to a simulated sink. This does not establish
+physical microphone, speaker, Windows trust or listening quality. See
+[native and browser measurements](VALIDATION.md).
 
 ## Primary references
 
