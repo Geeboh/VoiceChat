@@ -19,7 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "MANIFEST.sha256"
 EXCLUDED_DIRS = {".git", "__pycache__", ".venv", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".runtime", "dist", "build", "local", "node_modules"}
 PRIVATE_SUFFIXES = {".gguf", ".safetensors", ".bin", ".wav", ".flac", ".opus", ".mp3", ".webm", ".m4a", ".ogg", ".key", ".pem", ".log", ".sqlite", ".sqlite3", ".db", ".zip", ".gz", ".tgz", ".tar", ".pyc", ".pyo"}
-EXCLUDED_NAMES = {MANIFEST, ".voicechat-source-revision", ".voicechat-installed.json", "config.json", "secrets.env", "tts-runtime.json", "stt-runtime.json"}
+EXCLUDED_NAMES = {MANIFEST, ".voicechat-source-revision", ".voicechat-installed.json", "config.json", "secrets.env",
+                  "tts-runtime.json", "stt-runtime.json", "tts-base-runtime.json", "tts-base-runtime-receipt.json"}
 
 
 class PackageError(RuntimeError):

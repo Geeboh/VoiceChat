@@ -32,6 +32,7 @@ class PackageTests(unittest.TestCase):
 
     def test_private_assets_caches_and_local_config_excluded(self):
         private = [".env", "reference.flac", "conversation.opus", "model.gguf", "recording.wav", "secret.key", "secret.pem", "config/config.json", "secrets.env", ".voicechat-source-revision", "dist/old.provenance.json", "__pycache__/cache.pyc", "local/my-notes.md", ".runtime/diagnostics/run/report.json"]
+        private.extend(["tts-base-runtime.json", "tts-base-runtime-receipt.json"])
         for name in private:
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)

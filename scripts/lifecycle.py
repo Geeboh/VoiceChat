@@ -27,7 +27,8 @@ import urllib.request
 
 REPOSITORY = "Geeboh/VoiceChat"
 MARKER = "# Managed by Geeboh/VoiceChat"
-OWNED_UNITS = ("voicechat.service", "voicechat-tts.service", "voicechat-stt.service", "voicechat-https.service")
+OWNED_UNITS = ("voicechat.service", "voicechat-tts.service", "voicechat-tts-base.service",
+               "voicechat-stt.service", "voicechat-https.service")
 
 
 class LifecycleError(RuntimeError):

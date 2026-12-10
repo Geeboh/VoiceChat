@@ -215,7 +215,8 @@ class LifecycleTests(unittest.TestCase):
         saved = self.layout.assets / "reference.flac"
         saved.write_bytes(b"reference")
         (self.layout.state / "database.sqlite").write_bytes(b"database")
-        for name in life.OWNED_UNITS:
+        deployed_units = [unit.name for unit in (Path(__file__).parents[1] / "deploy/systemd").glob("voicechat*.service")]
+        for name in deployed_units:
             (self.layout.units / name).write_text(life.MARKER + "\n")
         with patch.object(life, "run", side_effect=self.fake_run):
             life.uninstall(self.layout)
@@ -223,7 +224,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertTrue(self.layout.config.is_file())
         self.assertTrue((self.layout.state / "database.sqlite").is_file())
         self.assertEqual(saved.read_bytes(), b"reference")
-        self.assertFalse(any((self.layout.units / name).exists() for name in life.OWNED_UNITS))
+        self.assertFalse(any((self.layout.units / name).exists() for name in deployed_units))
 
     def test_unowned_unit_blocks_uninstall_before_stop(self):
         self.managed()
