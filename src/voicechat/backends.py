@@ -279,7 +279,9 @@ def chat(config, message, history, token):
     payload = {"model": block["model"], "messages": messages, "stream": False, "max_tokens": block["max_tokens"]}
     if block["reasoning_effort"]:
         payload["reasoning_effort"] = block["reasoning_effort"]
-    if block["json_response_format"]:
+    if block["strict_json_schema"]:
+        payload["response_format"] = PERFORMANCE_RESPONSE_FORMAT
+    elif block["json_response_format"]:
         payload["response_format"] = {"type": "json_object"}
     headers = {}
     if block["api_key_env"]:
@@ -530,7 +532,7 @@ def chat_segments(config, message, history, token):
     block = config["llm"]
     if not block["base_url"] or not block["model"]:
         raise BackendError("Set the local LLM base URL and exact model ID in the administrator configuration")
-    if not block["json_response_format"]:
+    if not block["strict_json_schema"]:
         raise BackendError("Incremental speech requires a backend configured for strict JSON-schema output")
     messages = conversation_messages(config, message, history, token)
     payload = {"model": block["model"], "messages": messages, "stream": True, "max_tokens": block["max_tokens"],

@@ -120,6 +120,7 @@ your actual local LLM deployment. The foundation uses an OpenAI-compatible endpo
   "api_key_env": "",
   "timeout_seconds": 120,
   "json_response_format": false,
+  "strict_json_schema": false,
   "max_tokens": 1024,
   "reasoning_effort": ""
 }
@@ -127,8 +128,10 @@ your actual local LLM deployment. The foundation uses an OpenAI-compatible endpo
 
 Those uppercase values are placeholders, not a working default. Ollama can be used
 through its supported OpenAI-compatible route; a native Ollama adapter is planned.
-Enable `json_response_format` only after confirming the endpoint/model supports that
-request field. `reasoning_effort` is omitted when empty. Set it only to a value
+Enable `json_response_format` for JSON-object support. This keeps explicit turns.
+Enable `strict_json_schema` only after testing strict structured output with streaming
+on the selected endpoint. That setting takes precedence and enables segmented turns.
+`reasoning_effort` is omitted when empty. Set it only to a value
 supported by the selected backend (`none`, `low`, `medium`, or `high`). The application
 still validates the returned object when structured response format is false.
 

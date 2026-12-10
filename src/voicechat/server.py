@@ -426,7 +426,7 @@ class Handler(BaseHTTPRequestHandler):
                                  "tts_configured": bool(c["tts"]["base_url"]),
                                  "stt_configured": bool(c["stt"]["base_url"]),
                                  "voice_cloning": False, "streaming_pcm_playback": True,
-                                 "streaming_llm_segments": bool(c["llm"]["base_url"] and c["llm"]["model"] and c["llm"]["json_response_format"]),
+                                 "streaming_llm_segments": bool(c["llm"]["base_url"] and c["llm"]["model"] and c["llm"]["strict_json_schema"]),
                                  "automatic_turn_detection": bool(c["stt"]["base_url"]),
                                  "full_duplex": False, "automatic_cleanup": False,
                                  "audio_tools": bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))},
@@ -485,7 +485,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(item, dict) or item.get("role") not in {"user", "assistant"}:
                     raise APIError("Invalid conversation history")
                 clean.append({"role": item["role"], "content": string(item, "content", 4000)})
-            if not self.app.config["llm"]["json_response_format"]:
+            if not self.app.config["llm"]["strict_json_schema"]:
                 raise APIError("Incremental speech requires a configured strict JSON-schema LLM; use /api/chat and /api/speak for explicit turns", 409)
             run = self.app.start_generation(identifier)
 

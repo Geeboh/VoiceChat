@@ -13,6 +13,7 @@
     "api_key_env": "",
     "timeout_seconds": 120,
     "json_response_format": false,
+    "strict_json_schema": false,
     "read_only_voice_tools": false,
     "reasoning_effort": "",
     "max_tokens": 1024

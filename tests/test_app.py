@@ -238,7 +238,7 @@ class HTTPTests(unittest.TestCase):
         config["audio_dir"] = str(Path(cls.temporary.name) / "assets")
         config["allowed_origins"] = ["https://voice.test:8443"]
         base = f"http://127.0.0.1:{cls.backend.server_port}"
-        config["llm"].update({"base_url": base + "/v1", "model": "fixture", "json_response_format": True})
+        config["llm"].update({"base_url": base + "/v1", "model": "fixture", "strict_json_schema": True})
         config["tts"]["base_url"] = base
         cls.application = Application(config)
         cls.server = Server(("127.0.0.1", 0), cls.application)
@@ -388,6 +388,7 @@ class HTTPTests(unittest.TestCase):
         result = json.loads(raw)
         self.assertEqual(result["spoken_text"], "I hear you.")
         self.assertNotIn("reasoning_effort", self.backend.recorded[-1][1])
+        self.assertTrue(self.backend.recorded[-1][1]["response_format"]["json_schema"]["strict"])
         status, headers, audio = self.request("POST", "/api/speak", {"spoken_text": result["spoken_text"], "delivery": result["delivery"], "generation_id": identifier})
         self.assertEqual(status, 200)
         self.assertEqual(headers["X-Sample-Format"], "s16le")
@@ -399,8 +400,8 @@ class HTTPTests(unittest.TestCase):
 
     def test_generation_rejects_without_strict_schema(self):
         block = self.application.config["llm"]
-        previous = block["json_response_format"]
-        block["json_response_format"] = False
+        previous = block["strict_json_schema"]
+        block["strict_json_schema"] = False
         previous_requests = len(self.backend.recorded)
         try:
             status, _, raw = self.request("POST", "/api/generations", {
@@ -411,7 +412,7 @@ class HTTPTests(unittest.TestCase):
             self.assertTrue(self.application.llm_gate.acquire(blocking=False))
             self.application.llm_gate.release()
         finally:
-            block["json_response_format"] = previous
+            block["strict_json_schema"] = previous
 
     def test_stream_failures_cancel_token_and_close_response(self):
         for failure in ("malformed", "oversized_content", "oversized_sse"):

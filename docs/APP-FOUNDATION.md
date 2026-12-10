@@ -69,6 +69,7 @@ including `/v1`, and `model` to its exact available model ID. The adapter append
     "api_key_env": "",
     "timeout_seconds": 120,
     "json_response_format": false,
+    "strict_json_schema": false,
     "max_tokens": 1024,
     "reasoning_effort": ""
   }
@@ -86,6 +87,9 @@ only on the server and is not returned by the status API. Do not put credentials
 in the base URL. `json_response_format` can be enabled when the selected backend
 supports `response_format: {"type": "json_object"}`; it is off by default to avoid
 assuming that every local server implements that optional request field.
+Enable `strict_json_schema` separately only for a verified endpoint that accepts
+streamed strict `json_schema` requests. It selects the performance schema for both
+explicit and streamed turns. JSON-object mode alone keeps the browser on explicit turns.
 
 Set `llm.read_only_voice_tools` to `true` to allow a bounded, same-model discovery
 phase before final speech. The configured provider must implement native tool calls.
