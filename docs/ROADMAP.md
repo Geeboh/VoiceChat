@@ -82,6 +82,8 @@ open while continuing M2 work that does not depend on missing deployment configu
 **Current state:** hands-free capture, ordered segment transport, bounded pending work
 and generation cancellation exist. The server waits for the full strict-schema answer
 before releasing speech. Early safe speech, reconnect and physical double-talk remain open.
+Ubuntu VM Firefox exercised segmented playback, Stop and immediate reuse against
+fixture backends. A simulated sink verified playback scheduling, not audible output.
 
 Implement VAD/turn completion, push-to-talk fallback, incremental answer parsing,
 coherent segment planning, bounded LLM/TTS/audio queues, generation-wide cancellation

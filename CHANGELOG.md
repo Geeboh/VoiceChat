@@ -2,6 +2,9 @@
 
 ## Unreleased — LLM voice tools and interactive audio scenes
 
+- Keep the playback indicator on the current turn until its last segment finishes.
+- Report unavailable Vulkan enumeration and unknown backend configuration in
+  diagnostic ZIP analysis instead of treating missing observations as evidence.
 - Support LAN HTTPS clients that connect by IPv4 address without sending a TLS
   server name. Keep certificate, authentication and origin checks enabled.
 - Add opt-in read-only LLM tools for runtime voice discovery and manual lookup.

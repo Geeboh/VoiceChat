@@ -75,7 +75,7 @@ evidence. Milestones are defined in `ROADMAP.md`.
 | P03 | No automatic conversation recording/upload or sharing; user understands saved audio scope | F/design | M1/M5: automated browser coverage plus physical Windows acceptance for actual device behavior |
 | P04 | Model/reference licenses and permitted provenance are attached to exports and model entries | Design | M4/M6: code license does not override checkpoint license |
 | Q01 | Structured logs, correlation/generation IDs, stage timings, diagnostics enabled by default | F/P | M1/M2: request trace through every stage without raw private content by default; diagnostic self-analysis checks completeness and omissions |
-| Q02 | Support export has a completeness manifest and reports missing tests as missing | F/P | M5: incomplete preflight cannot pass as complete end-to-end evidence |
+| Q02 | Support export has a completeness manifest and reports missing tests as missing | F / CT582 diagnostic ZIP analyzed offline | M5: unknown backend configuration and a skipped or unsuccessful Vulkan probe are not positive evidence |
 | Q03 | Tests distinguish measured, inferred, implemented, planned and unverified claims | Design | Every milestone: evidence and documentation review |
 | Q04 | Keyboard navigation, readable focus/status, accessible playback controls and clear errors | F/P | M3: actual browser/accessibility review |
 | Q05 | Architecture permits replacing the foundation server/transport without replacing model/data contracts | Design | M2: stable versioned DTO/adapter tests and compatibility notes |

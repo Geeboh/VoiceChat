@@ -163,8 +163,8 @@ async function speak(run, words, direction, voice, segmentId = null) {
       run.finished = true;
       state.lastAudio = {parts, bytes, words, direction, voice};
       $("save-audio").disabled = false;
+      setPlayback("Ready to listen");
     }
-    setPlayback("Ready to listen");
     return {parts, bytes};
   } catch (error) {
     await reader.cancel().catch(() => {});
@@ -182,6 +182,7 @@ function finishStreamedTurn(run, reply) {
   state.lastAudio = {parts: run.audioParts, bytes: run.audioBytes, words: reply.spoken_text,
     direction: reply.delivery.instruction, voice: state.status.voice};
   $("save-audio").disabled = false;
+  setPlayback("Ready to listen");
 }
 
 function addTurn(role, words, delivery = "") {

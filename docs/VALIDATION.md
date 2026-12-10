@@ -18,6 +18,24 @@ model output. It did not reach synthesis. This single successful API turn does n
 establish repetition, audible latency, browser playback or C11 model qualification.
 The measured test did not change the installed CT582 application's LLM configuration.
 
+## Firefox segmented-turn fixture run
+
+Firefox 159.0 in the Ubuntu VM rendered delayed segments to a simulated PulseAudio
+sink. Stop marked playback incomplete; the next request played. The explicit-turn
+fallback rendered and a backend 502 did not expose the fixture's private error text.
+This used fixture backends, loopback HTTP and the browser's normal policy. Nobody
+heard the output. Chromium with its sandbox explicitly enabled refused to launch
+on this VM; a run without that protection is not acceptance evidence.
+
+## Native diagnostic archive
+
+The collector ran against the installed CT582 application without optional logs
+or Vulkan enumeration. The private ZIP had mode `0600`. Offline analysis reported
+healthy application liveness, no configured LLM, and `NOT_EVALUATED` acceptance.
+The initial analyzer also counted the `not_requested` Vulkan section as captured.
+That section is not device evidence. A successful enumeration still does not prove
+hardware inference.
+
 ## Local integration checkout, 2026-12-10
 
 The existing Ubuntu 24.04 KVM guest passed 270 unit and fixture tests with no skips,

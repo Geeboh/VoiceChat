@@ -29,6 +29,10 @@ token and an untrusted origin. These checks do not establish browser audio playb
 A temporary VM app subsequently completed one API turn using real CT582 CPU STT,
 the VM's local `qwen3:4b`, and CT582 Radeon TTS. It produced 8 seconds of mono PCM.
 This was not a production configuration, a browser playback test or C11 qualification.
+Offline analysis of a private CT582 diagnostic archive confirmed application liveness
+and identified the missing LLM endpoint. On the Ubuntu VM, automated Firefox exercised
+segmented playback, Stop, the next turn and explicit fallback with fixture audio.
+Neither result establishes a production browser conversation.
 Uncensored model qualification, optimizer matrix, CPU/GPU contention, memory-priority
 and graphics-queue comparisons, Windows/Firefox, physical audio, and listening remain
 open. Private logs are in `/code/voicechat-test-vm/ct582-*.log`; the audition files

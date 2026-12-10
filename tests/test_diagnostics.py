@@ -116,12 +116,31 @@ class CollectorTests(unittest.TestCase):
             result = collector.analyze_bundle(path)
         self.assertEqual(result["health"], "healthy")
         self.assertEqual(result["missing_backends"], ["stt"])
-        self.assertEqual(result["missing_evidence"], ["tts_benchmark"])
+        self.assertEqual(result["missing_evidence"], ["tts_benchmark", "vulkan_enumeration"])
         self.assertEqual(result["unrecognized_evidence_gap_count"], 1)
         self.assertEqual(result["capture_evidence"], {"facts": True, "services": True,
             "runtime_provenance": False, "commands": False, "application": True, "vulkan": False, "logs": False})
         self.assertEqual(result["acceptance_status"], "NOT_EVALUATED")
         self.assertNotIn("private text", json.dumps(result))
+
+    def test_unreadable_configuration_and_vulkan_outcomes_survive_archive_roundtrip(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            for probe, captured in (({"status": "not_requested"}, False),
+                                    ({"status": "collected", "exit_code": 1, "output": "error"}, False),
+                                    ({"status": "collected", "exit_code": 0, "output": ""}, False),
+                                    ({"status": "collected", "exit_code": 0, "output": "device listing"}, True)):
+                with self.subTest(probe=probe), patch.object(collector, "host_facts", return_value={}), \
+                     patch.object(collector, "local_app", return_value={"status": "unavailable"}), \
+                     patch.object(collector.os, "geteuid", return_value=1000), \
+                     patch.object(collector, "bounded_command", return_value={**probe, "output": probe.get("output", "")}):
+                    report = collector.collect(root / "absent", include_vulkan=probe["status"] != "not_requested")
+                    result = collector.analyze_bundle(collector.write_bundle(report, root)["archive"])
+                    self.assertIsNone(result["missing_backends"])
+                    self.assertIn("configuration_readability", result["missing_evidence"])
+                    self.assertEqual(result["capture_evidence"]["vulkan"], captured)
+                    self.assertEqual("vulkan_enumeration" in result["missing_evidence"], not captured)
+                    self.assertEqual(result["acceptance_status"], "NOT_EVALUATED")
 
     def test_diagnostic_bundle_analysis_rejects_checksum_mismatch_extra_entries_and_symlinks(self):
         report = {"schema_version": 1, "tool_version": "0.1.0", "created_utc": "2026-12-10T00:00:00Z",

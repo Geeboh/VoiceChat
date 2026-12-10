@@ -233,6 +233,12 @@ def host_facts():
     return result
 
 
+def vulkan_captured(result):
+    return (isinstance(result, dict) and result.get("status") == "collected"
+            and type(result.get("exit_code")) is int and result["exit_code"] == 0
+            and isinstance(result.get("output"), str) and bool(result["output"].strip()))
+
+
 def collect(config_path, include_logs=False, include_vulkan=False):
     config, secrets = {}, []
     result = {"schema_version": 1, "tool_version": "0.1.0", "created_utc": utc(),
@@ -296,7 +302,7 @@ def collect(config_path, include_logs=False, include_vulkan=False):
         result["logs"] = {unit: bounded_command(["journalctl", "-u", unit, "--no-pager", "--output=cat", "-n", "200"],
                                                timeout=15, limit=64 * 1024, secrets=secrets) for unit in UNITS}
     missing = ["fresh_model_hash_validation", "tts_benchmark", "browser_microphone_and_playback", "end_to_end_audible_latency", "human_listening_ratings"]
-    if not include_vulkan:
+    if not vulkan_captured(result["vulkan"]):
         missing.append("vulkan_enumeration")
     if result["application"].get("status") != "ok":
         missing.append("application_liveness")
@@ -379,11 +385,16 @@ def analyze_bundle(path):
             not isinstance(report.get("completeness"), dict) or
             report["completeness"].get("acceptance_status") != "NOT_EVALUATED"):
         raise ValueError("Diagnostic report schema or version is unsupported")
-    backends = report["configuration"].get("backends")
-    if not isinstance(backends, dict) or any(
-            name not in backends or not isinstance(backends[name], dict) or
-            type(backends[name].get("endpoint_configured")) is not bool for name in ("llm", "tts", "stt")):
-        raise ValueError("Diagnostic report backend inventory is invalid")
+    config = report["configuration"]
+    if config.get("readable") is False and "backends" not in config:
+        missing_backends = None
+    else:
+        backends = config.get("backends")
+        if not isinstance(backends, dict) or any(
+                not isinstance(backends.get(name), dict) or type(backends[name].get("endpoint_configured")) is not bool
+                for name in ("llm", "tts", "stt")):
+            raise ValueError("Diagnostic report backend inventory is invalid")
+        missing_backends = [name for name in ("llm", "tts", "stt") if not backends[name]["endpoint_configured"]]
     missing = report["completeness"].get("missing_evidence")
     if not isinstance(missing, list) or any(not isinstance(item, str) for item in missing):
         raise ValueError("Diagnostic report evidence gaps are invalid")
@@ -391,13 +402,16 @@ def analyze_bundle(path):
     health = "healthy" if app_status == "ok" and report["application"].get("application_liveness") is True else (
         "unavailable" if app_status in {"unavailable", "invalid_port", "oversized_response"} else "unknown")
     sections = ("facts", "services", "runtime_provenance", "commands", "application", "vulkan", "logs")
+    captured = {name: name in report for name in sections}
+    captured["vulkan"] = vulkan_captured(report.get("vulkan"))
+    if not captured["vulkan"] and "vulkan_enumeration" not in missing:
+        missing = [*missing, "vulkan_enumeration"]
     known_gaps = {"fresh_model_hash_validation", "tts_benchmark", "browser_microphone_and_playback",
                   "end_to_end_audible_latency", "human_listening_ratings", "vulkan_enumeration",
                   "application_liveness", "configuration_readability"}
     return {"schema_version": 1, "tool_version": "0.1.0", "report_version": report["tool_version"],
-            "health": health, "missing_backends": [name for name in ("llm", "tts", "stt")
-                if not backends[name]["endpoint_configured"]],
-            "capture_evidence": {name: name in report for name in sections},
+            "health": health, "missing_backends": missing_backends,
+            "capture_evidence": captured,
             "missing_evidence": [item for item in missing if item in known_gaps],
             "unrecognized_evidence_gap_count": sum(item not in known_gaps for item in missing),
             "acceptance_status": "NOT_EVALUATED"}
