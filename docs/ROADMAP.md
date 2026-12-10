@@ -9,7 +9,8 @@ delay a conversation the owner can actually use.
 `config/voice-tools-roadmap.json` adds VT1–VT5 and SA1–SA5 without renaming existing
 M milestones. It covers LLM-operated voice/profile/persona tools, reusable user clones,
 reference-bank refinement, spatial audio, environments, actors/scenarios, effects,
-patterns and journeys. See [the voice design](VOICE-TOOLS.md) and
+patterns and journeys. It also tracks capability-based browser CPU/GPU and optional
+native-worker targets, plus typed voice-specific nonverbal events. See [the voice design](VOICE-TOOLS.md) and
 [scene design](SCENE-AUDIO.md).
 
 Implementation dependencies and acceptance evidence are separate. All builds/tests
@@ -20,9 +21,11 @@ merging this track; do not replace its task history with an older published snap
 
 ## M0 — Reproducible foundation and lifecycle
 
-**Current state:** implementation delivered; one install from a local source archive
-succeeded in the isolated Ubuntu 24.04 VM. Fresh GitHub install, update/rollback,
-uninstall, and snapshot/restore acceptance remain pending.
+**Current state:** the VM exercised repeat installation, update, explicit rollback,
+data-preserving uninstall, reinstall and snapshot restoration on earlier published
+revisions. A pristine GitHub install and restoration after a valid candidate fails
+health remain distinct gates. A nonexistent revision rejected before installation
+does not exercise failed-candidate recovery.
 
 Deliverables: GitHub bootstrap, immutable source/manifest, application/systemd install,
 production Proxmox LXC provisioning without a fixed ID, account/GID/mount guards,
@@ -47,6 +50,13 @@ and restored it. These checks do not verify real STT/TTS inference, physical
 microphone use, audio quality, or the installed release. Qwen3:4b does not by itself
 qualify the production model and serving configuration under C11. M1 remains incomplete.
 
+On 2026-12-10, authenticated CT582 testing verified native RADV TTS on the RX 5700 XT
+and known-speech CPU whisper.cpp, including concurrent STT/TTS. LAN HTTPS subsequently
+passed CA-verified health, authentication and origin checks. These runtime tests did
+not use a qualified production LLM. The cold and warm timings are single
+runs and are not a controlled comparison with the historical baseline. M1 remains
+incomplete.
+
 Configure a real local LLM where available and exercise its structured answer protocol.
 Test TTS/STT inference on CPU when VM GPU passthrough is unavailable. Requested GPU
 tests must fail explicitly if the VM has no usable physical GPU; never count software
@@ -59,12 +69,14 @@ backend failure and recovery, diagnostic self-analysis, and explicit missing-evi
 reporting. Exercise real local STT/TTS inference where practical. Current browser
 evidence covers one chat turn and fixture-backed media only. Keep Windows/Firefox
 trust, physical microphone, output devices, and listening acceptance as separate
-target gates. No raw directions spoken, no cloud calls, no stale playback. Finish
-the remaining M1 gates before adding TTS engines.
+target gates. No raw directions spoken, no cloud calls, no stale playback. Keep M1
+open while continuing M2 work that does not depend on missing deployment configuration.
 
 ## M2 — Continuous conversation and complete cancellation
 
-**Current state:** unimplemented; planned beyond the foundation's explicit turns.
+**Current state:** hands-free capture, ordered segment transport, bounded pending work
+and generation cancellation exist. The server waits for the full strict-schema answer
+before releasing speech. Early safe speech, reconnect and physical double-talk remain open.
 
 Implement VAD/turn completion, push-to-talk fallback, incremental answer parsing,
 coherent segment planning, bounded LLM/TTS/audio queues, generation-wide cancellation

@@ -13,8 +13,8 @@ evidence. Milestones are defined in `ROADMAP.md`.
 | C02 | Windows browser UI over LAN HTTPS, including Firefox microphone permission and audio output | F | M1: actual browser secure-context and microphone/playback test |
 | C03 | Configurable local LLM URL/model, authenticated when needed; no assumption about Agentic580's API | F | M1: real endpoint probe, first-answer timing and error recovery |
 | C04 | Typed and explicitly recorded input with editable transcription | F | M1: record, inspect transcript, submit, hear answer |
-| C05 | Hands-free VAD, turn completion, configurable pause tolerance and push-to-talk fallback | P | M2: false starts, thinking pauses, silence and long utterances |
-| C06 | Incremental LLM answers segmented for TTS with bounded queues and coherent prosody | P | M2: speech starts before full answer completion without chopped words |
+| C05 | Hands-free VAD, turn completion, configurable pause tolerance and push-to-talk fallback | F | M2: browser capture controls exist; real pauses, false starts and long utterances remain acceptance gates |
+| C06 | Incremental LLM answers segmented for TTS with bounded queues and coherent prosody | F/P | M2: bounded segments exist; early speech before full answer validation remains pending |
 | C07 | Stop/interrupt flushes browser playback and propagates to every upstream stage | F/P | M2: no stale audio/events from an older generation; compute-stop timing measured |
 | C08 | Echo cancellation and speaker/headset handling; self-audio must not become a new user turn | P | M2: headset and speakers, double-talk, device change and reconnect |
 | C09 | Conversation persistence, titles, search, export, deletion and context limits | P | M3: restart/reconnect preserve intentional state and explain truncation |
@@ -69,8 +69,8 @@ evidence. Milestones are defined in `ROADMAP.md`.
 | D09 | Models, application code, mutable state and audio use separate storage/backup policies | F/design | M5: restore drill including array data outside vzdump |
 | D10 | Uninstall preserves models, audio, config and certificate state; no implicit LXC destruction | F | M0: byte-for-byte preservation fixtures and disposable-VM verification |
 | D11 | General source/package, installation and destructive lifecycle checks run in an isolated Ubuntu 24.04 VM with separate source checkout and installed app; D12 is the explicitly authorized native GPU-target exception | F | M0: record VM identity, checkout/install separation, snapshot restore and results; VM evidence does not certify physical hardware or actual Proxmox |
-| D12 | A new unprivileged GPU test LXC can be provisioned from Proxmox with an interactive next-free-ID default, shared managed Radeon access, GID1000/model mount, automatic dedicated OMP client-key preparation, key-only guest SSH, guest sudo and a diagnostic handoff | F / owner-reported CT582 access passed after compatibility recovery; client login/inference pending | M0/M1: exact identity/source, preserved client keypair and public-only export, guarded early recovery, first actual client SSH, effective authentication/sudo, real device/store checks and native inference; no occupied-guest replacement or host GPU rebinding |
-| P01 | Local HTTPS, explicit authentication and exact-origin controls; internal model APIs stay loopback | F | M1: automated VM HTTPS/browser test with simulated microphone, then separate Windows/Firefox trust and physical microphone/playback test |
+| D12 | A new unprivileged GPU test LXC can be provisioned from Proxmox with an interactive next-free-ID default, shared managed Radeon access, GID1000/model mount, automatic dedicated OMP client-key preparation, key-only guest SSH, guest sudo and a diagnostic handoff | F / CT582 authenticated access, Radeon inference, and CPU STT verified | M0/M1: fresh corrected-source provisioning remains untested; preserve the existing guest and host GPU binding; keep native application integration and physical-client acceptance separate |
+| P01 | Local HTTPS, explicit authentication and exact-origin controls; internal model APIs stay loopback | F / CT582 LAN client verified public health (200), missing bearer (401), and rejected origin (403) with the public CA | M1: Windows/Firefox trust and physical microphone/playback remain separate |
 | P02 | Secrets never appear in URLs, browser source, normal logs or exported diagnostic bundles | F/design | M1/M5: token/key redaction and archive content inspection |
 | P03 | No automatic conversation recording/upload or sharing; user understands saved audio scope | F/design | M1/M5: automated browser coverage plus physical Windows acceptance for actual device behavior |
 | P04 | Model/reference licenses and permitted provenance are attached to exports and model entries | Design | M4/M6: code license does not override checkpoint license |
@@ -82,12 +82,12 @@ evidence. Milestones are defined in `ROADMAP.md`.
 
 ## Voice tools, reusable identities and scenes
 
-These additions are **planned contracts**, not implemented runtime capabilities.
+Only read-only discovery and runtime preset lookup are connected. The remaining voice and scene operations are planned contracts.
 Their VT/SA work plan is in `config/voice-tools-roadmap.json`; M milestone IDs remain.
 
 | ID | Requirement | State / acceptance |
 | --- | --- | --- |
-| T01 | Conversational LLM discovers permitted tools, retrieves exact schemas/manual topics and operates the same domain services as the UI | P / VT1: real local LLM preset select, audition and undo; bounded loop |
+| T01 | Conversational LLM discovers all implemented, user-authorized domain operations, retrieves exact schemas/manual topics and uses the same services as the UI | F/P / VT1: opt-in read-only tool calls and authenticated broker; session selection, audition and undo remain open |
 | T02 | Saved user clone can be the assistant's voice, a persona voice, a scene actor or standalone speaker for arbitrary new dialogue | P / VT2–VT3: persistent registry, restart reconstruction, authorized reuse |
 | T03 | Curated references can refine a clone through immutable candidates, held-out evaluation, promotion and restore | P / VT3: genuine-source filtering, fixed baseline, actual evaluation lineage |
 | T04 | Reference improvement, multi-reference conditioning and weight fine-tuning are distinct qualified capabilities | P / VT3: no implicit online learning or unsupported fusion |
@@ -102,6 +102,9 @@ Their VT/SA work plan is in `config/voice-tools-roadmap.json`; M milestone IDs r
 | T13 | Scene exports include optional dry stems, mix and reproducible recipe/attribution pack | P / SA5: render/export and reconstruction evidence |
 | T14 | Actor Stop, scene Stop and emergency all-audio Stop have explicit scopes and actual acknowledgements | P / SA1–SA5: no orphaned loops/tails/jobs or stale restart |
 | T15 | General builds/tests run in a VM; the explicitly authorized D12 GPU test LXC permits its native preparation and inference tests; removed preflight CT581 is not a dependency | Policy / every VT/SA task: recorded environment and separate GPU/browser/listening gates |
+| T16 | Capability-based target selection and browser CPU/GPU offload; optional versioned native desktop worker; no silent target/fallback changes | P / VT1: capability probes and explicit target/failure receipts in the isolated VM |
+| T17 | Typed nonverbal vocal events remain distinct from dialogue and delivery metadata | P / SA3: event validation, scheduling, cancellation and Stop behavior |
+| T18 | Voice-specific vocal palettes support qualified generative or cached coughs, sighs, laughter, sneezes, groans, yells and other events with provenance | P / VT2/SA3: per-voice capability, source/runtime or asset lineage, and listening evidence |
 
 ## Scope discipline
 

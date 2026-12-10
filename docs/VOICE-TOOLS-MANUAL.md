@@ -1,10 +1,9 @@
 # Voice tools: manual for the conversational LLM
 
-**Status: proposed tool contract and implementation handoff.** These names describe
-the intended application interface. They do not mean the current chat endpoint can
-execute these calls. The published foundation still accepts only `spoken_text` and
-`delivery`. The integration must add a bounded tool phase before that final speech
-phase, as described in [Voice Tools](VOICE-TOOLS.md).
+The catalog includes planned operations. Use the running broker's definitions to
+determine which tools are callable. When enabled, the local planning phase can
+read tool descriptions, manual topics, capabilities and named runtime presets.
+Session edits, cloning and other mutations are not part of this read-only phase.
 
 The purpose is to let the conversational LLM operate the whole voice application:
 discover voices, select and tune them, create personas, prepare references, clone or

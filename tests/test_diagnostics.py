@@ -65,6 +65,95 @@ class CollectorTests(unittest.TestCase):
         self.assertTrue(result["truncated"])
         self.assertLessEqual(len(result["output"]), 1024)
 
+    def test_application_capability_projection_includes_voice_tool_and_turn_flags(self):
+        class Response:
+            def __init__(self, payload):
+                self.payload = json.dumps(payload).encode()
+
+            def read(self, _limit):
+                return self.payload
+
+        class Connection:
+            def __init__(self, payload):
+                self.payload = payload
+
+            def request(self, *_args, **_kwargs):
+                pass
+
+            def getresponse(self):
+                return Response(self.payload)
+
+            def close(self):
+                pass
+
+        connections = iter((Connection({"application": "voicechat", "status": "ok", "version": "1.0"}),
+                            Connection({"capabilities": {"read_only_voice_tools": True,
+                                                          "automatic_turn_detection": True,
+                                                          "unrecognized_private_flag": True}})))
+        with patch.object(collector.http.client, "HTTPConnection", side_effect=lambda *_args, **_kwargs: next(connections)):
+            result = collector.local_app({"listen_port": 8765, "access_token": "x" * 32})
+        self.assertEqual(result["declared_capabilities"], {
+            "read_only_voice_tools": True, "automatic_turn_detection": True})
+
+
+    def test_diagnostic_bundle_analysis_returns_redacted_findings(self):
+        report = {"schema_version": 1, "tool_version": "0.1.0", "created_utc": "2026-12-10T00:00:00Z",
+                  "configuration": {"backends": {name: {"endpoint_configured": name != "stt"}
+                                                   for name in ("llm", "tts", "stt")}},
+                  "application": {"status": "ok", "application_liveness": True},
+                  "completeness": {"acceptance_status": "NOT_EVALUATED",
+                                   "missing_evidence": ["tts_benchmark", "private text"]},
+                  "facts": {}, "services": {}}
+        raw = json.dumps(report).encode()
+        manifest = {"schema_version": 1, "files": [{"path": "report.json", "bytes": len(raw),
+                    "sha256": hashlib.sha256(raw).hexdigest()}], "audio_included": False,
+                    "raw_configuration_included": False}
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "diagnostics.zip"
+            with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("report.json", raw)
+                archive.writestr("bundle-manifest.json", json.dumps(manifest))
+            result = collector.analyze_bundle(path)
+        self.assertEqual(result["health"], "healthy")
+        self.assertEqual(result["missing_backends"], ["stt"])
+        self.assertEqual(result["missing_evidence"], ["tts_benchmark"])
+        self.assertEqual(result["unrecognized_evidence_gap_count"], 1)
+        self.assertEqual(result["capture_evidence"], {"facts": True, "services": True,
+            "runtime_provenance": False, "commands": False, "application": True, "vulkan": False, "logs": False})
+        self.assertEqual(result["acceptance_status"], "NOT_EVALUATED")
+        self.assertNotIn("private text", json.dumps(result))
+
+    def test_diagnostic_bundle_analysis_rejects_checksum_mismatch_extra_entries_and_symlinks(self):
+        report = {"schema_version": 1, "tool_version": "0.1.0", "created_utc": "2026-12-10T00:00:00Z",
+                  "configuration": {"backends": {name: {"endpoint_configured": True}
+                                                   for name in ("llm", "tts", "stt")}},
+                  "application": {"status": "unavailable"},
+                  "completeness": {"acceptance_status": "NOT_EVALUATED", "missing_evidence": []}}
+        raw = json.dumps(report).encode()
+        manifest = {"schema_version": 1, "files": [{"path": "report.json", "bytes": len(raw),
+                    "sha256": "0" * 64}], "audio_included": False, "raw_configuration_included": False}
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "bad.zip"
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("report.json", raw)
+                archive.writestr("bundle-manifest.json", json.dumps(manifest))
+            with self.assertRaises(ValueError):
+                collector.analyze_bundle(path)
+            manifest["files"][0]["sha256"] = hashlib.sha256(raw).hexdigest()
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("report.json", raw)
+                archive.writestr("bundle-manifest.json", json.dumps(manifest))
+                archive.writestr("unexpected.txt", "data")
+            with self.assertRaises(ValueError):
+                collector.analyze_bundle(path)
+            with zipfile.ZipFile(path, "w") as archive:
+                link = zipfile.ZipInfo("report.json")
+                link.create_system = 3
+                link.external_attr = (stat.S_IFLNK | 0o777) << 16
+                archive.writestr(link, "target")
+                archive.writestr("bundle-manifest.json", json.dumps(manifest))
+            with self.assertRaises(ValueError):
+                collector.analyze_bundle(path)
     def test_bundle_is_private_atomic_and_declares_missing_evidence(self):
         with tempfile.TemporaryDirectory() as work:
             config_path = Path(work) / "config.json"
@@ -84,6 +173,7 @@ class CollectorTests(unittest.TestCase):
                 self.assertNotIn(b"PRIVATE_NAME", raw)
                 manifest = json.loads(archive.read("bundle-manifest.json"))
                 self.assertEqual(manifest["files"][0]["sha256"], hashlib.sha256(raw).hexdigest())
+
 
     def test_fifo_configuration_cannot_hang_read(self):
         with tempfile.TemporaryDirectory() as work:

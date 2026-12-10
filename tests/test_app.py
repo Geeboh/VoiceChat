@@ -19,10 +19,9 @@ import wave
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from voicechat.assets import Assets, AssetError
-from voicechat.backends import BackendError, RequestToken, Response, local_endpoint, parse_performance, speech_payload
+from voicechat.backends import BackendError, RequestToken, Response, _PerformanceJSONStream, local_endpoint, parse_performance, runtime_voices, speech_payload
 from voicechat.config import DEFAULTS, load
-from voicechat.server import Application, Server
-
+from voicechat.server import APIError, Application, CANCELLED_ID_LIMIT, Generation, Server
 
 def wav_bytes():
     output = io.BytesIO()
@@ -76,6 +75,62 @@ class PerformanceTests(unittest.TestCase):
         self.assertNotIn("stream", payload)
         self.assertNotIn("speed", payload)
 
+    def test_stream_parser_ignores_escaped_key_text_and_split_escapes(self):
+        content = (r'{"deliv\u0065ry":"quoted \"spoken_text\":\"spoof.\"","spoken_text":'
+                   r'"Actual\u002e first. Second. \ud83d\ude00"}')
+        parser = _PerformanceJSONStream()
+        for character in content:
+            self.assertEqual(parser.feed(character), [])
+        performance = parser.finish()
+        self.assertEqual(performance["delivery"], 'quoted "spoken_text":"spoof."')
+        self.assertEqual([event["spoken_text"] for event in parser.events],
+                         ["Actual.", "first.", "Second.", "😀"])
+
+    def test_stream_parser_rejects_extra_root_key_without_emission(self):
+        parser = _PerformanceJSONStream()
+        self.assertEqual(parser.feed('{"delivery":"calm","spoken_text":"Valid prefix. '), [])
+        self.assertEqual(parser.feed('continued."'), [])
+        with self.assertRaises(BackendError):
+            parser.feed(',"extra":true}')
+        self.assertEqual(parser.events, [])
+        # A strict-schema adapter violation can follow a valid prefix; the generation failure path must cancel children.
+        run, child = Generation("run"), RequestToken()
+        run.children.add(child)
+        run.fail()
+        self.assertEqual(run.state, "failed")
+        self.assertTrue(run.producer.event.is_set())
+        self.assertTrue(child.event.is_set())
+
+    def test_stream_parser_rejects_lone_surrogates_and_trailing_data(self):
+        for escaped in (r"\ud800", r"\udc00"):
+            with self.subTest(escaped=escaped), self.assertRaises(BackendError):
+                parse_performance(r'{"spoken_text":"' + escaped + r'","delivery":"calm"}')
+        parser = _PerformanceJSONStream()
+        self.assertEqual(parser.feed('{"spoken_text":"Say this.","delivery":"Calm"}'), [])
+        with self.assertRaises(BackendError):
+            parser.feed("x")
+        self.assertEqual(parser.events, [])
+
+    def test_stream_parser_enforces_segment_and_field_limits(self):
+        valid = {"spoken_text": "x" * 2000, "delivery": "y" * 1000}
+        parser = _PerformanceJSONStream()
+        parser.feed(json.dumps(valid))
+        self.assertEqual(parser.finish(), valid)
+        self.assertEqual(len(parser.events), 1)
+
+        too_many_segments = "a" * 1997 + ". " + "b" * 1997 + ". " + "c" * 10
+        invalid = (
+            {"spoken_text": "x" * 2001, "delivery": "calm"},
+            {"spoken_text": "valid.", "delivery": "y" * 1001},
+            {"spoken_text": too_many_segments, "delivery": "calm"},
+        )
+        for fields in invalid:
+            with self.subTest(spoken=len(fields["spoken_text"]), delivery=len(fields["delivery"])):
+                parser = _PerformanceJSONStream()
+                with self.assertRaises(BackendError):
+                    parser.feed(json.dumps(fields))
+                self.assertEqual(parser.events, [])
+
     def test_invalid_json_is_never_spoken_as_fallback(self):
         for content in ("[sad] Sorry.", '{"spoken_text":"Hi", "delivery":', '{"spoken_text":"Hi","delivery":"warm","extra":"x"}'):
             with self.subTest(content=content), self.assertRaises(BackendError):
@@ -102,18 +157,61 @@ class PerformanceTests(unittest.TestCase):
 class FakeBackend(BaseHTTPRequestHandler):
     recorded = []
     truncate = False
+    stream_failure = None
 
     def log_message(self, *_):
         pass
+
+    def do_GET(self):
+        if self.path != "/v1/audio/voices":
+            return self.send_error(404)
+        body = json.dumps({"voices": [{"name": "Ryan", "kind": "speaker"},
+                                      {"name": "private-reference", "kind": "clone"}]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self):
         raw = self.rfile.read(int(self.headers["Content-Length"]))
         data = json.loads(raw)
         self.server.recorded.append((self.path, data))
         if self.path == "/v1/chat/completions":
+            if data.get("stream"):
+                first = '{"delivery":"Warm, composed and unhurried.","spoken_text":"First sentence. '
+                rest = 'Then the final sentence."}'
+                if self.server.stream_failure == "malformed":
+                    rest = 'Then the final sentence.","unexpected":true}'
+                elif self.server.stream_failure == "oversized_content":
+                    first, rest = " " * 16_001, ""
+                elif self.server.stream_failure == "oversized_sse":
+                    first, rest = "x" * (256 * 1024 + 1), ""
+                def sse(content):
+                    return b"data: " + json.dumps({"choices": [{"delta": {"content": content}}]}).encode() + b"\n\n"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                def chunk(content):
+                    self.wfile.write(f"{len(content):x}\r\n".encode() + content + b"\r\n")
+                    self.wfile.flush()
+                try:
+                    chunk(sse(first))
+                    self.server.stream_first.set()
+                    self.server.stream_release.wait(10)
+                    chunk(sse(rest))
+                    chunk(b"data: [DONE]\n\n")
+                    chunk(b"")
+                except OSError:
+                    pass
+                return
             result = {"choices": [{"message": {"content": json.dumps({"spoken_text": "I hear you.", "delivery": "Warm, composed and unhurried."})}}]}
             body, mime = json.dumps(result).encode(), "application/json"
         else:
+            if self.server.tts_block.is_set():
+                self.server.tts_started.set()
+                self.server.tts_release.wait(10)
             body, mime = b"\x00\x00\x10\x00" * 100, "audio/pcm"
         self.send_response(200)
         self.send_header("Content-Type", mime)
@@ -127,7 +225,12 @@ class HTTPTests(unittest.TestCase):
     def setUpClass(cls):
         cls.temporary = tempfile.TemporaryDirectory()
         cls.backend = ThreadingHTTPServer(("127.0.0.1", 0), FakeBackend)
-        cls.backend.recorded, cls.backend.truncate = [], False
+        cls.backend.recorded, cls.backend.truncate, cls.backend.stream_failure = [], False, None
+        cls.backend.stream_first = threading.Event()
+        cls.backend.stream_release = threading.Event(); cls.backend.stream_release.set()
+        cls.backend.tts_block = threading.Event()
+        cls.backend.tts_started = threading.Event()
+        cls.backend.tts_release = threading.Event(); cls.backend.tts_release.set()
         cls.backend_thread = threading.Thread(target=cls.backend.serve_forever, daemon=True)
         cls.backend_thread.start()
         config = copy.deepcopy(DEFAULTS)
@@ -135,7 +238,7 @@ class HTTPTests(unittest.TestCase):
         config["audio_dir"] = str(Path(cls.temporary.name) / "assets")
         config["allowed_origins"] = ["https://voice.test:8443"]
         base = f"http://127.0.0.1:{cls.backend.server_port}"
-        config["llm"].update({"base_url": base + "/v1", "model": "fixture"})
+        config["llm"].update({"base_url": base + "/v1", "model": "fixture", "json_response_format": True})
         config["tts"]["base_url"] = base
         cls.application = Application(config)
         cls.server = Server(("127.0.0.1", 0), cls.application)
@@ -167,6 +270,59 @@ class HTTPTests(unittest.TestCase):
             return response.status, dict(response.getheaders()), response.read()
         finally:
             connection.close()
+    def open_generation(self, identifier):
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        connection.request("POST", "/api/generations", json.dumps(
+            {"message": "Hello", "history": [], "generation_id": identifier}).encode(),
+            {"Authorization": "Bearer " + self.application.config["access_token"],
+             "Content-Type": "application/json"})
+        return connection, connection.getresponse()
+
+    def read_generation_event(self, response):
+        return json.loads(response.readline())
+
+
+    def test_cancel_keeps_terminal_wakeup_after_producer_exit(self):
+        identifier = uuid.uuid4().hex
+        run = self.application.start_generation(identifier)
+        run.events.put(("event", {"type": "complete"}))
+
+        run.cancel()
+        run.cancel()
+
+        self.assertEqual(run.events.get_nowait(), ("cancel", None))
+        self.application.finish_generation(run, "cancelled")
+        self.assertTrue(self.application.llm_gate.acquire(blocking=False))
+        self.application.llm_gate.release()
+
+
+    def test_generation_ids_share_admission_and_cancel_state(self):
+        identifier = uuid.uuid4().hex
+        run = self.application.start_generation(identifier)
+        with self.assertRaises(APIError):
+            with self.application.request(identifier):
+                self.fail("duplicate ID entered request")
+        self.application.cancel(identifier)
+        self.application.finish_generation(run, "cancelled")
+        with self.assertRaises(APIError):
+            self.application.start_generation(identifier)
+
+        cancelled_first = uuid.uuid4().hex
+        result = self.application.cancel(cancelled_first)
+        self.assertFalse(result["active_request_found"])
+        with self.assertRaises(APIError):
+            self.application.start_generation(cancelled_first)
+        self.assertTrue(self.application.llm_gate.acquire(blocking=False))
+        self.application.llm_gate.release()
+
+        for cancelled_id in self.application.cancelled_ids:
+            self.application.cancelled_ids[cancelled_id] = 0
+        run = self.application.start_generation(cancelled_first)
+        self.application.finish_generation(run, "cancelled")
+
+        for _ in range(CANCELLED_ID_LIMIT + 1):
+            self.application.cancel(uuid.uuid4().hex)
+        self.assertLessEqual(len(self.application.cancelled_ids), CANCELLED_ID_LIMIT)
 
     def test_health_distinguishes_web_liveness_from_backend_readiness(self):
         status, _, raw = self.request("GET", "/health", authenticated=False)
@@ -189,6 +345,42 @@ class HTTPTests(unittest.TestCase):
         self.assertNotIn(self.application.config["access_token"].encode(), raw)
         self.assertNotIn(b"base_url", raw)
 
+    def test_voice_inventory_only_exposes_runtime_presets(self):
+        self.assertEqual(runtime_voices(self.application.config, RequestToken()), ("Ryan",))
+
+    def test_voice_tool_scope_is_server_owned(self):
+        body = {"name": "voice_tools_list", "arguments": {}}
+        route = "/api/voice-tools"
+        self.assertEqual(self.request("POST", route, body)[0], 409)
+        with patch.dict(self.application.config["llm"], read_only_voice_tools=True):
+            self.assertEqual(self.request("POST", route, body, authenticated=False)[0], 401)
+            self.assertEqual(self.request("POST", route, body, origin="https://foreign.test")[0], 403)
+            self.assertEqual(self.request("POST", route, {**body, "grants": ["voice.write"]})[0], 400)
+            status, _, raw = self.request("POST", route, body)
+            self.assertEqual(status, 200)
+            self.assertIn(b"voice_tools_describe", raw)
+
+    def test_cancel_does_not_interrupt_other_generation(self):
+        first, second = uuid.uuid4().hex, uuid.uuid4().hex
+        a, ra = self.open_generation(first)
+        b, rb = self.open_generation(second)
+        try:
+            self.assertEqual(self.read_generation_event(ra)["generation_id"], first)
+            segment = self.read_generation_event(rb)
+            self.assertTrue(json.loads(self.request("POST", "/api/cancel", {"generation_id": first})[2])["active_request_found"])
+            for index in (0, 1):
+                if index:
+                    segment = self.read_generation_event(rb)
+                self.assertEqual((segment["generation_id"], segment["segment_id"]), (second, index))
+                status, _, pcm = self.request("POST", "/api/speak", {"generation_id": second, "segment_id": index,
+                    "spoken_text": segment["spoken_text"], "delivery": segment["delivery"]["instruction"]})
+                self.assertEqual(status, 200)
+                self.assertTrue(pcm)
+            self.assertEqual(self.read_generation_event(rb)["type"], "complete")
+        finally:
+            a.close()
+            b.close()
+
     def test_turn_contract_and_pcm_adapter(self):
         identifier = uuid.uuid4().hex
         status, _, raw = self.request("POST", "/api/chat", {"message": "Hello", "history": [], "generation_id": identifier})
@@ -204,6 +396,207 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(path, "/v1/audio/speech")
         self.assertEqual(payload["instructions"], "Warm, composed and unhurried.")
         self.assertNotIn("Warm", payload["input"])
+
+    def test_generation_rejects_without_strict_schema(self):
+        block = self.application.config["llm"]
+        previous = block["json_response_format"]
+        block["json_response_format"] = False
+        previous_requests = len(self.backend.recorded)
+        try:
+            status, _, raw = self.request("POST", "/api/generations", {
+                "message": "Hello", "history": [], "generation_id": str(uuid.uuid4())})
+            self.assertEqual(status, 409)
+            self.assertIn(b"strict JSON-schema LLM", raw)
+            self.assertEqual(len(self.backend.recorded), previous_requests)
+            self.assertTrue(self.application.llm_gate.acquire(blocking=False))
+            self.application.llm_gate.release()
+        finally:
+            block["json_response_format"] = previous
+
+    def test_stream_failures_cancel_token_and_close_response(self):
+        for failure in ("malformed", "oversized_content", "oversized_sse"):
+            with self.subTest(failure=failure):
+                self.backend.stream_failure = failure
+                self.backend.stream_first.clear()
+                self.backend.stream_release.clear()
+                identifier = str(uuid.uuid4())
+                expected_id = identifier.replace("-", "")
+                connection, response = self.open_generation(identifier)
+                run = self.application.generations[expected_id]
+                try:
+                    self.assertTrue(self.backend.stream_first.wait(1))
+                    self.backend.stream_release.set()
+                    event = self.read_generation_event(response)
+                    self.assertEqual(event["type"], "failure")
+                    self.assertTrue(run.producer.event.is_set())
+                    self.assertIsNone(run.producer.socket)
+                    with run.condition:
+                        self.assertTrue(run.condition.wait_for(lambda: run.producer_done, timeout=1))
+                    self.assertTrue(run.llm_released)
+                    self.assertNotIn(expected_id, self.application.generations)
+                finally:
+                    self.backend.stream_release.set()
+                    self.backend.stream_failure = None
+                    connection.close()
+
+
+    def test_unclaimed_segments_expire_and_release_generation(self):
+        config = self.application.config
+        identifier = uuid.uuid4().hex
+        with patch.dict(config["tts"], timeout_seconds=0.1), patch.dict(config, max_audio_seconds=0.2):
+            connection, response = self.open_generation(identifier)
+            try:
+                for index in (0, 1):
+                    self.assertEqual(self.read_generation_event(response)["segment_id"], index)
+                failure = self.read_generation_event(response)
+                self.assertEqual((failure["type"], failure["generation_id"]), ("failure", identifier))
+                self.assertIn("deadline", failure["error"])
+                self.assertEqual(response.read(), b"")
+            finally:
+                connection.close()
+        self.assertNotIn(identifier, self.application.generations)
+
+    def test_generation_waits_for_llm_schema_validation_before_segments(self):
+        self.backend.stream_first.clear()
+        self.backend.stream_release.clear()
+        identifier = str(uuid.uuid4())
+        expected_id = identifier.replace("-", "")
+        connection, response = self.open_generation(identifier)
+        run = self.application.generations[expected_id]
+        try:
+            self.assertTrue(self.backend.stream_first.wait(1))
+            self.assertFalse(self.backend.stream_release.wait(0.35), "simulate LLM time to first speech")
+            self.assertTrue(run.events.empty())
+            self.backend.stream_release.set()
+            first = self.read_generation_event(response)
+            self.assertEqual((first["version"], first["type"], first["generation_id"], first["segment_id"]),
+                             (1, "segment", expected_id, 0))
+            self.assertEqual(first["spoken_text"], "First sentence.")
+            payload = next(payload for path, payload in reversed(self.backend.recorded)
+                           if path == "/v1/chat/completions" and payload.get("stream"))
+            schema = payload["response_format"]["json_schema"]
+            self.assertTrue(schema["strict"])
+            self.assertFalse(schema["schema"]["additionalProperties"])
+            self.assertEqual(set(schema["schema"]["required"]), {"delivery", "spoken_text"})
+            self.assertTrue(self.backend.stream_release.is_set())
+            status, _, audio = self.request("POST", "/api/speak", {
+                "generation_id": identifier, "segment_id": 1, "spoken_text": "wrong order",
+                "delivery": first["delivery"]["instruction"]})
+            self.assertEqual(status, 409)
+            status, _, _ = self.request("POST", "/api/speak", {
+                "generation_id": identifier, "segment_id": 0, "spoken_text": "altered",
+                "delivery": first["delivery"]["instruction"]})
+            self.assertEqual(status, 409, "segment payload must match the generation event")
+            status, _, audio = self.request("POST", "/api/speak", {
+                "generation_id": identifier, "segment_id": 0, "spoken_text": first["spoken_text"],
+                "delivery": first["delivery"]["instruction"]})
+            self.assertEqual(status, 200)
+            self.assertTrue(audio)
+            self.assertTrue(self.backend.stream_release.is_set(), "LLM schema must validate before speech")
+            status, _, _ = self.request("POST", "/api/speak", {
+                "generation_id": identifier, "segment_id": 0, "spoken_text": first["spoken_text"],
+                "delivery": first["delivery"]["instruction"]})
+            self.assertEqual(status, 409, "replayed segment must be rejected")
+            second = self.read_generation_event(response)
+            self.assertEqual((second["type"], second["segment_id"], second["spoken_text"]),
+                             ("segment", 1, "Then the final sentence."))
+            status, _, audio = self.request("POST", "/api/speak", {
+                "generation_id": identifier, "segment_id": 1, "spoken_text": second["spoken_text"],
+                "delivery": second["delivery"]["instruction"]})
+            self.assertEqual(status, 200)
+            self.assertTrue(audio)
+            terminal = self.read_generation_event(response)
+            self.assertEqual((terminal["version"], terminal["type"], terminal["segment_count"]),
+                             (1, "complete", 2))
+            self.assertEqual(terminal["spoken_text"], "First sentence. Then the final sentence.")
+            self.assertEqual(response.read(), b"")
+            with run.condition:
+                self.assertTrue(run.condition.wait_for(lambda: run.state == "complete", timeout=1))
+            self.assertNotIn(expected_id, self.application.generations)
+            status, _, stale = self.request("POST", "/api/speak", {
+                "generation_id": identifier, "segment_id": 2, "spoken_text": "late",
+                "delivery": terminal["delivery"]["instruction"]})
+            self.assertEqual(status, 409, "completed generation must reject stale TTS children")
+        finally:
+            self.backend.stream_release.set()
+            connection.close()
+
+    def test_cancel_stops_streaming_producer_and_active_child_tts(self):
+        self.backend.stream_first.clear()
+        self.backend.stream_release.clear()
+        self.backend.tts_started.clear()
+        self.backend.tts_release.clear()
+        self.backend.tts_block.set()
+        identifier = uuid.uuid4().hex
+        connection, response = self.open_generation(identifier)
+        speech_result = []
+        try:
+            self.assertTrue(self.backend.stream_first.wait(1))
+            self.backend.stream_release.set()
+            segment = self.read_generation_event(response)
+            next_segment = self.read_generation_event(response)
+            self.assertEqual(next_segment["type"], "segment")
+            worker = threading.Thread(target=lambda: self._capture_request(speech_result, "POST", "/api/speak", {
+                "generation_id": identifier, "segment_id": 0, "spoken_text": segment["spoken_text"],
+                "delivery": segment["delivery"]["instruction"]}))
+            worker.start()
+            self.assertTrue(self.backend.tts_started.wait(3), "child TTS did not reach its backend")
+            run = self.application.generations[identifier]
+            with run.lock:
+                children = tuple(run.children)
+            self.assertEqual(len(children), 1)
+            with run.lock:
+                self.assertGreaterEqual(run.pending_segments, 1, "active TTS child remains pending")
+            status, _, result = self.request("POST", "/api/cancel", {"generation_id": identifier})
+            self.assertEqual(status, 200)
+            self.assertTrue(run.producer.event.is_set())
+            self.assertTrue(all(token.event.is_set() for token in children))
+            worker.join(3)
+            self.assertFalse(worker.is_alive(), "cancelled child TTS remained blocked")
+            with run.lock:
+                self.assertEqual(run.pending_segments, 0)
+            self.assertTrue(self.backend.stream_release.is_set(), "LLM schema must validate before child TTS")
+            self.assertEqual(run.state, "cancelling")
+            status, _, _ = self.request("POST", "/api/cancel", {"generation_id": identifier})
+            self.assertEqual(status, 200, "repeated cancellation must remain successful")
+            self.assertTrue(json.loads(result)["active_request_found"])
+            try:
+                leaked = response.readline()
+            except http.client.IncompleteRead as exc:
+                leaked = exc.partial
+            self.assertEqual(leaked, b"", "cancelled generation must not emit later events")
+        finally:
+            self.backend.tts_block.clear()
+            self.backend.tts_release.set()
+            self.backend.stream_release.set()
+            connection.close()
+
+    def _capture_request(self, output, method, path, body):
+        try:
+            output.append(self.request(method, path, body))
+        except Exception as exc:
+            output.append(exc)
+
+    def test_generation_pending_segment_queue_never_exceeds_two(self):
+        run = Generation(uuid.uuid4().hex)
+        for segment_id in range(2):
+            run.enqueue_segment({"type": "segment", "segment_id": segment_id, "spoken_text": "x" * 2000})
+        queued = threading.Event()
+        producer = threading.Thread(target=lambda: (queued.set(), run.enqueue_segment(
+            {"type": "segment", "segment_id": 2, "spoken_text": "x"})))
+        producer.start()
+        self.assertTrue(queued.wait(1))
+        self.assertEqual(run.pending_segments, 2)
+        self.assertEqual(run.events.qsize(), 2)
+        event = run.events.get_nowait()[1]
+        run.segment_sent(event)
+        producer.join(1)
+        self.assertFalse(producer.is_alive(), "producer did not resume after pending capacity opened")
+        self.assertEqual(run.pending_segments, 2)
+        self.assertEqual(run.events.qsize(), 2)
+        run.cancel()
+        self.assertEqual(run.pending_segments, 0, "cancellation drains queued segments")
+        self.assertEqual(run.events.get_nowait(), ("cancel", None))
 
     def test_chat_passes_optional_reasoning_effort(self):
         block = self.application.config["llm"]

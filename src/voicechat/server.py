@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+from collections import OrderedDict
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -12,6 +13,7 @@ import shutil
 import socket
 import sys
 import tempfile
+import queue
 import threading
 import time
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -19,10 +21,86 @@ import uuid
 
 from . import __version__
 from .assets import Assets, AssetError
-from .backends import BackendError, Cancelled, RequestToken, chat, speech, transcribe
+from .backends import BackendError, Cancelled, RequestToken, chat, chat_segments, speech, transcribe
+from .voice_tools import VoiceTools
 
 
 STATIC = Path(__file__).parent / "static"
+
+CANCELLED_ID_TTL = 60.0
+CANCELLED_ID_LIMIT = 4096
+# shortcut: cancellation IDs expire after 60 seconds or 4096 retained IDs; raise these bounds if request delivery can be delayed longer.
+
+
+class Generation:
+    def __init__(self, identifier):
+        self.identifier = identifier
+        self.producer = RequestToken(identifier)
+        self.children = set()
+        self.state = "active"
+        self.segments = {}
+        self.lock = threading.RLock()
+        self.condition = threading.Condition(self.lock)
+        self.events = queue.Queue(3)
+        self.pending_segments = 0
+        self.queued_text = 0
+        self.audio_bytes = 0
+        self.next_tts_segment = 0
+        self.final_segment_id = None
+        self.producer_done = False
+        self.llm_released = False
+        self.active_segment_id = None
+
+
+
+
+    def cancel(self):
+        with self.condition:
+            if self.state == "active":
+                self.state = "cancelling"
+            self.producer.cancel()
+            for token in tuple(self.children):
+                token.cancel()
+            while True:
+                try:
+                    kind, event = self.events.get_nowait()
+                except queue.Empty:
+                    break
+                if kind == "event" and event["type"] == "segment":
+                    self.pending_segments -= 1
+                    self.queued_text -= len(event["spoken_text"])
+            self.pending_segments = int(self.active_segment_id is not None)
+            self.queued_text = (len(self.segments[self.active_segment_id]["spoken_text"])
+                                if self.active_segment_id is not None else 0)
+            self.events.put_nowait(("cancel", None))
+            self.condition.notify_all()
+    def fail(self):
+        with self.condition:
+            if self.state == "active":
+                self.state = "failed"
+            self.producer.cancel()
+            for token in tuple(self.children):
+                token.cancel()
+            self.condition.notify_all()
+    def enqueue_segment(self, event):
+        with self.condition:
+            while self.pending_segments >= 2 or self.queued_text + len(event["spoken_text"]) > 4000:
+                self.producer.check()
+                self.condition.wait(0.1)
+            self.producer.check()
+            if self.state != "active":
+                raise Cancelled("Generation cancelled")
+            self.pending_segments += 1
+            self.queued_text += len(event["spoken_text"])
+            self.events.put_nowait(("event", event))
+
+    def segment_sent(self, event):
+        with self.condition:
+            self.pending_segments -= 1
+            self.queued_text -= len(event["spoken_text"])
+            self.condition.notify_all()
+
+
 
 
 class APIError(ValueError):
@@ -51,20 +129,97 @@ class Application:
         self.config = config
         self.assets = Assets(config["audio_dir"], config["max_audio_seconds"])
         self.active = {}
+        self.generations = {}
         self.lock = threading.RLock()
         self.tts_gate = threading.BoundedSemaphore(1)
         self.media_gate = threading.BoundedSemaphore(2)
         self.llm_gate = threading.BoundedSemaphore(2)
+        self.cancelled_ids = OrderedDict()
 
+    def _prune_cancelled_ids(self, now):
+        while self.cancelled_ids:
+            _, expiry = next(iter(self.cancelled_ids.items()))
+            if expiry > now:
+                break
+            self.cancelled_ids.popitem(last=False)
+
+
+    def start_generation(self, identifier):
+        if not self.llm_gate.acquire(blocking=False):
+            raise APIError("The local backend is busy; wait for the active request or stop it", 409)
+        run = Generation(identifier)
+        with self.lock:
+            now = time.monotonic()
+            self._prune_cancelled_ids(now)
+            if (identifier in self.generations or identifier in self.active or
+                    identifier in self.cancelled_ids):
+                self.llm_gate.release()
+                raise APIError("A request with this generation ID is already active or cancelled", 409)
+            self.generations[identifier] = run
+        return run
+
+    def finish_generation(self, run, state):
+        with self.lock:
+            with run.lock:
+                run.producer_done = True
+                if state == "failed" and run.state == "active":
+                    run.state = "failed"
+                    for token in tuple(run.children):
+                        token.cancel()
+                elif (run.state == "active" and run.final_segment_id is not None and
+                      run.next_tts_segment > run.final_segment_id):
+                    run.state = "complete"
+                if not run.llm_released:
+                    run.llm_released = True
+                    self.llm_gate.release()
+                if self.generations.get(run.identifier) is run:
+                    del self.generations[run.identifier]
+                run.condition.notify_all()
+
+    @contextlib.contextmanager
+    def child_request(self, run, segment_id):
+        if not self.tts_gate.acquire(blocking=False):
+            raise APIError("The local speech backend is busy", 409)
+        token = RequestToken(run.identifier)
+        with run.lock:
+            if run.state != "active" or segment_id != run.next_tts_segment or segment_id not in run.segments or run.active_segment_id is not None:
+                self.tts_gate.release()
+                raise APIError("The segment is stale, out of order, or its generation was cancelled", 409)
+            run.children.add(token)
+            run.active_segment_id = segment_id
+        succeeded = False
+        try:
+            yield token
+            succeeded = True
+        finally:
+            token.cancel()
+            with run.lock:
+                run.children.discard(token)
+                run.active_segment_id = None
+                if succeeded and run.state == "active":
+                    run.next_tts_segment += 1
+                    if run.producer_done and segment_id == run.final_segment_id:
+                        run.state = "complete"
+                elif run.state == "active":
+                    run.state = "failed"
+                    run.producer.cancel()
+                    for child in tuple(run.children):
+                        child.cancel()
+                run.segment_sent(run.segments[segment_id])
+                run.condition.notify_all()
+            self.tts_gate.release()
     @contextlib.contextmanager
     def request(self, identifier, gate=None):
         if gate and not gate.acquire(blocking=False):
             raise APIError("The local backend is busy; wait for the active request or stop it", 409)
-        token = RequestToken()
+        token = RequestToken(identifier)
         try:
             with self.lock:
-                if identifier in self.active:
-                    raise APIError("A request with this generation ID is already active", 409)
+                now = time.monotonic()
+                self._prune_cancelled_ids(now)
+                if (identifier in self.active or identifier in self.generations or
+                        identifier in self.cancelled_ids):
+                    raise APIError("A request with this generation ID is already active or cancelled", 409)
                 self.active[identifier] = token
             try:
                 yield token
@@ -79,11 +234,20 @@ class Application:
 
     def cancel(self, identifier):
         with self.lock:
+            now = time.monotonic()
+            self._prune_cancelled_ids(now)
+            self.cancelled_ids.pop(identifier, None)
+            self.cancelled_ids[identifier] = now + CANCELLED_ID_TTL
+            while len(self.cancelled_ids) > CANCELLED_ID_LIMIT:
+                self.cancelled_ids.popitem(last=False)
+            run = self.generations.get(identifier)
             token = self.active.get(identifier)
             if token:
                 token.cancel()
-        return {"generation_id": identifier, "active_request_found": token is not None}
-
+            was_active = bool(run and run.state == "active")
+            if run:
+                run.cancel()
+        return {"generation_id": identifier, "active_request_found": token is not None or was_active}
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
@@ -258,11 +422,14 @@ class Handler(BaseHTTPRequestHandler):
             c = self.app.config
             return self.json_response({"version": __version__, "stage": "application foundation",
                 "capabilities": {"chat_configured": bool(c["llm"]["base_url"] and c["llm"]["model"]),
+                                 "read_only_voice_tools": c["llm"]["read_only_voice_tools"],
                                  "tts_configured": bool(c["tts"]["base_url"]),
                                  "stt_configured": bool(c["stt"]["base_url"]),
                                  "voice_cloning": False, "streaming_pcm_playback": True,
-                                 "streaming_llm_segments": False, "full_duplex": False,
-                                 "automatic_cleanup": False, "audio_tools": bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))},
+                                 "streaming_llm_segments": bool(c["llm"]["base_url"] and c["llm"]["model"] and c["llm"]["json_response_format"]),
+                                 "automatic_turn_detection": bool(c["stt"]["base_url"]),
+                                 "full_duplex": False, "automatic_cleanup": False,
+                                 "audio_tools": bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))},
                 "voice": c["tts"]["voice"], "sample_rate": c["tts"]["sample_rate"],
                 "max_upload_bytes": c["max_upload_bytes"], "max_audio_seconds": c["max_audio_seconds"]})
         if path == "/api/assets":
@@ -298,6 +465,117 @@ class Handler(BaseHTTPRequestHandler):
         data = self.json_body()
         if path == "/api/cancel":
             return self.json_response(self.app.cancel(generation_id(data)))
+        if path == "/api/voice-tools":
+            if not self.app.config["llm"]["read_only_voice_tools"]:
+                raise APIError("Read-only voice tools are disabled", 409)
+            if set(data) != {"name", "arguments"} or not isinstance(data["arguments"], dict):
+                raise APIError("A tool request requires name and arguments")
+            name = string(data, "name", 100)
+            with self.app.request(uuid.uuid4().hex, self.app.media_gate) as token:
+                return self.json_response(VoiceTools(self.app.config, token).call(name, data["arguments"]))
+        if path == "/api/generations":
+            identifier = generation_id(data)
+            self.generation = identifier
+            message = string(data, "message", 4000)
+            history = data.get("history", [])
+            if not isinstance(history, list) or len(history) > 20:
+                raise APIError("history must contain at most 20 messages")
+            clean = []
+            for item in history:
+                if not isinstance(item, dict) or item.get("role") not in {"user", "assistant"}:
+                    raise APIError("Invalid conversation history")
+                clean.append({"role": item["role"], "content": string(item, "content", 4000)})
+            if not self.app.config["llm"]["json_response_format"]:
+                raise APIError("Incremental speech requires a configured strict JSON-schema LLM; use /api/chat and /api/speak for explicit turns", 409)
+            run = self.app.start_generation(identifier)
+
+            def produce():
+                sequence, total_text = 0, 0
+                try:
+                    for part in chat_segments(self.app.config, message, clean, run.producer):
+                        run.producer.check()
+                        if part.get("type") == "complete":
+                            with run.lock:
+                                run.final_segment_id = sequence - 1
+                            event = {"version": 1, "type": "complete", "generation_id": identifier,
+                                     "segment_count": sequence, "spoken_text": part["spoken_text"],
+                                     "delivery": {"instruction": part["delivery"]}}
+                            with run.condition:
+                                while run.pending_segments:
+                                    run.producer.check()
+                                    run.condition.wait(0.1)
+                                run.events.put_nowait(("event", event))
+                            return
+                        text, delivery = part["spoken_text"], part["delivery"]
+                        if (not isinstance(text, str) or not text.strip() or len(text) > 2000 or
+                                not isinstance(delivery, dict) or not isinstance(delivery.get("instruction"), str) or
+                                len(delivery["instruction"]) > 1000):
+                            raise BackendError("LLM returned an invalid performance segment")
+                        total_text += len(text)
+                        if total_text > 4000:
+                            raise BackendError("LLM returned invalid spoken_text")
+                        event = {"version": 1, "type": "segment", "generation_id": identifier,
+                                 "segment_id": sequence, "spoken_text": text,
+                                 "delivery": {"instruction": delivery["instruction"]}}
+                        with run.lock:
+                            run.segments[sequence] = event
+                        run.enqueue_segment(event)
+                        sequence += 1
+                    raise BackendError("LLM stream ended without terminal validation")
+                except Cancelled:
+                    with run.condition:
+                        if not run.events.full():
+                            run.events.put_nowait(("cancel", None))
+                except Exception as exc:
+                    failure = {"version": 1, "type": "failure", "generation_id": identifier,
+                               "error": str(exc)[:1000]}
+                    run.fail()
+                    run.events.put_nowait(("event", failure))
+
+
+            state = "cancelled"
+            try:
+                threading.Thread(target=produce, daemon=True).start()
+                self.send_response(200)
+                self.headers_common()
+                self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                self.response_started = True
+                wait_seconds = self.app.config["llm"]["timeout_seconds"]
+                while True:
+                    try:
+                        kind, event = run.events.get(timeout=wait_seconds)
+                    except queue.Empty:
+                        run.fail()
+                        kind, event = "event", {"version": 1, "type": "failure",
+                            "generation_id": identifier, "error": "Generation made no progress before its deadline"}
+                    if kind == "cancel":
+                        state = "cancelled"
+                        self.close_connection = True
+                        return
+                    line = json.dumps(event, ensure_ascii=False, allow_nan=False).encode() + b"\n"
+                    with run.lock:
+                        if run.state == "failed" and event["type"] == "segment":
+                            run.segment_sent(event)
+                            continue
+                        if run.state != "active" and not (run.state == "failed" and event["type"] == "failure"):
+                            raise Cancelled("Generation cancelled")
+                        self.wfile.write(f"{len(line):x}\r\n".encode() + line + b"\r\n")
+                        self.wfile.flush()
+                    if event["type"] == "segment":
+                        # Both queued segments may need synthesis and playback before the next event.
+                        wait_seconds = 2 * self.app.config["tts"]["timeout_seconds"] + self.app.config["max_audio_seconds"]
+                    if event["type"] in {"complete", "failure"}:
+                        state = "failed" if event["type"] == "failure" else "complete"
+                        break
+                self.wfile.write(b"0\r\n\r\n")
+                self.wfile.flush()
+            finally:
+                if state == "cancelled":
+                    run.cancel()
+                self.app.finish_generation(run, state)
+            return
         if path == "/api/chat":
             identifier = generation_id(data)
             self.generation = identifier
@@ -320,30 +598,69 @@ class Handler(BaseHTTPRequestHandler):
             text = string(data, "spoken_text", 4000)
             delivery = string(data, "delivery", 1000, default="")
             voice = string(data, "voice", 120, default=self.app.config["tts"]["voice"])
+            segment_id = data.get("segment_id")
+            if segment_id is None:
+                run = None
+                ownership = self.app.request(identifier, self.app.tts_gate)
+                audio_limit = self.app.config["max_audio_seconds"] * 24000 * 2
+            else:
+                if type(segment_id) is not int or segment_id < 0:
+                    raise APIError("segment_id must be a nonnegative integer")
+                with self.app.lock:
+                    run = self.app.generations.get(identifier)
+                if run is None:
+                    raise APIError("The generation is stale or was cancelled", 409)
+                with run.lock:
+                    segment = run.segments.get(segment_id)
+                    if not segment or text != segment["spoken_text"] or delivery != segment["delivery"]["instruction"]:
+                        raise APIError("The speech request does not match its generation segment", 409)
+                ownership = self.app.child_request(run, segment_id)
+                with run.lock:
+                    audio_limit = self.app.config["max_audio_seconds"] * 24000 * 2 - run.audio_bytes
             started = time.monotonic()
-            with self.app.request(identifier, self.app.tts_gate) as token:
+            with ownership as token:
                 response = speech(self.app.config, text, delivery, token, voice)
-                chunks = response.chunks(self.app.config["max_audio_seconds"] * 24000 * 2)
+                chunks = response.chunks(audio_limit)
                 try:
                     first = next(chunks, None)
                     if not first:
                         raise BackendError("TTS returned no PCM audio")
                     first_pcm_ms = (time.monotonic() - started) * 1000
-                    self.send_response(200)
-                    self.headers_common()
-                    self.send_header("Content-Type", "audio/pcm")
-                    self.send_header("X-Sample-Rate", "24000")
-                    self.send_header("X-Channels", "1")
-                    self.send_header("X-Sample-Format", "s16le")
-                    self.send_header("X-First-PCM-Ms", str(round(first_pcm_ms, 2)))
-                    self.send_header("Transfer-Encoding", "chunked")
-                    self.end_headers()
+                    if run is None:
+                        self.send_response(200)
+                        self.headers_common()
+                        self.send_header("Content-Type", "audio/pcm")
+                        self.send_header("X-Sample-Rate", "24000")
+                        self.send_header("X-Channels", "1")
+                        self.send_header("X-Sample-Format", "s16le")
+                        self.send_header("X-First-PCM-Ms", str(round(first_pcm_ms, 2)))
+                        self.send_header("Transfer-Encoding", "chunked")
+                        self.end_headers()
+                    else:
+                        with run.lock:
+                            token.check()
+                            self.send_response(200)
+                            self.headers_common()
+                            self.send_header("Content-Type", "audio/pcm")
+                            self.send_header("X-Sample-Rate", "24000")
+                            self.send_header("X-Channels", "1")
+                            self.send_header("X-Sample-Format", "s16le")
+                            self.send_header("X-First-PCM-Ms", str(round(first_pcm_ms, 2)))
+                            self.send_header("Transfer-Encoding", "chunked")
+                            self.end_headers()
                     self.response_started = True
                     total = 0
                     for part in self.prepend(first, chunks):
-                        token.check()
-                        self.wfile.write(f"{len(part):x}\r\n".encode() + part + b"\r\n")
-                        self.wfile.flush()
+                        if run is None:
+                            token.check()
+                            self.wfile.write(f"{len(part):x}\r\n".encode() + part + b"\r\n")
+                            self.wfile.flush()
+                        else:
+                            with run.lock:
+                                token.check()
+                                self.wfile.write(f"{len(part):x}\r\n".encode() + part + b"\r\n")
+                                self.wfile.flush()
+                                run.audio_bytes += len(part)
                         total += len(part)
                     if total % 2:
                         raise BackendError("TTS ended with an incomplete PCM sample")

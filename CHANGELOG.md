@@ -2,6 +2,12 @@
 
 ## Unreleased — LLM voice tools and interactive audio scenes
 
+- Support LAN HTTPS clients that connect by IPv4 address without sending a TLS
+  server name. Keep certificate, authentication and origin checks enabled.
+- Add opt-in read-only LLM tools for runtime voice discovery and manual lookup.
+  Keep tool exchanges separate from spoken output.
+- Add hands-free input, generation-scoped Stop and bounded segment playback.
+  Keep explicit turns available when the backend cannot return the strict schema.
 - Prompt for the GPU test container number when `--ctid` is omitted. Enter accepts
   Proxmox's next free cluster VM/LXC ID; explicit IDs support automation. Resume
   requires the original explicit ID and never allocates a new target.

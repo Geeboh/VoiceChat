@@ -14,7 +14,7 @@ DEFAULTS = {
     "audio_dir": "/opt/models/voice-chat/voicechat-assets",
     "max_upload_bytes": 32 * 1024 * 1024, "max_audio_seconds": 600,
     "llm": {"base_url": "", "model": "", "api_key_env": "", "timeout_seconds": 120,
-            "json_response_format": False, "max_tokens": 1024, "reasoning_effort": ""},
+            "json_response_format": False, "read_only_voice_tools": False, "max_tokens": 1024, "reasoning_effort": ""},
     "tts": {"base_url": "http://127.0.0.1:8080", "voice": "ryan", "language": "English",
             "sample_rate": 24000, "timeout_seconds": 120, "max_new_tokens": 2048,
             "supports_instructions": True},
@@ -88,6 +88,8 @@ def load(path: str | Path | None = None, *, require_token: bool = True) -> dict:
         raise ValueError("tts.supports_instructions must be boolean")
     if type(config["llm"]["json_response_format"]) is not bool:
         raise ValueError("llm.json_response_format must be boolean")
+    if type(config["llm"]["read_only_voice_tools"]) is not bool:
+        raise ValueError("llm.read_only_voice_tools must be boolean")
     for block, key in (("llm", "model"), ("llm", "api_key_env"), ("tts", "voice"),
                        ("tts", "language"), ("stt", "language")):
         if not isinstance(config[block][key], str) or len(config[block][key]) > 256:

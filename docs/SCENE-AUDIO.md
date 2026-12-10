@@ -28,6 +28,17 @@ over a selected voice. Requested vocal age is a sound-design target, not an esti
 of the person's actual age. Do not present pitch alone as a reliable age or identity
 transformation. Native TTS conditioning, voice conversion and DSP remain distinct.
 
+## Typed nonverbal vocal events
+
+Nonverbal performance is a typed event, not spoken dialogue or a growing delivery-style
+enum. The event identifies a bounded category such as cough, sigh, laughter, sneeze,
+groan or yell, plus the selected voice version, context, delivery intent and exact
+rendering capability. A voice-specific vocal palette declares which event types it
+supports and whether each uses generative synthesis or a licensed, cached asset.
+Receipts preserve source/model/runtime or asset provenance, cache status and playback
+acknowledgements. Unsupported events stay unavailable; ordinary speech is never
+silently substituted. Events use the same generation cancellation, queue limits,
+headroom, privacy and Stop rules as other audio.
 The [clone lifecycle](VOICE-CLONE-LIFECYCLE.md) covers reference banks, ongoing
 refinement, candidate evaluation and rollback.
 

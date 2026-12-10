@@ -1,5 +1,23 @@
 # Validation record and its limits
 
+## Local integration checkout, 2026-12-10
+
+The existing Ubuntu 24.04 KVM guest passed 270 unit and fixture tests with no skips,
+including cases for generation cancellation, native tool-call correlation, HTTPS and
+diagnostic archive analysis. The offline catalog validator checked 99 contracts and
+21 manual topics. These tests did not exercise a physical microphone or qualify an LLM.
+
+The first run failed one key-ownership fixture with the guest user's `0002` umask.
+The fixture now creates each private parent with mode `0700`, so the original assertion
+reaches the unmanaged target. Production permission checks did not change.
+
+On the earlier `28c91368de2458e49bcdd14bb2422bbf09008b26` release, VM records show
+repeat install, update from `8a9dc35095d0a2eac4f5163d2edf0f8acc124dee`, explicit
+rollback, preservation-checked uninstall, reinstall, and restoration of the
+pre-uninstall snapshot. The retained-configuration reinstall was not a pristine
+install. A nonexistent candidate returned 404 before switching releases; that was
+not restoration after candidate health failure.
+
 ## Proxmox compatibility remediation, 2026-12-10
 
 The owner supplied actual Proxmox output showing two compatibility failures in
@@ -169,7 +187,7 @@ is recorded as a marker, not an independent attestation. The archive never embed
 an invented commit SHA or a self-referential checksum. A source package is not a
 signed release and contains no pretrained models.
 
-## Current workspace and evidence status
+## Earlier workspace evidence (2026-12-09)
 
 On 2026-12-09, package validation in the isolated Ubuntu 24.04 VM verified 92 source files and passed all 133 tests. It checked 34 Python files, 3 Bash scripts, 1 JavaScript file, 8 JSON files, and 34 Markdown link sets. This package-validator command did not run browser acceptance, GPU tests, or native deployment; separate browser evidence follows.
 
@@ -179,9 +197,57 @@ The VM has Ollama 0.40.21 and Qwen3:4b. Authenticated Playwright Chromium submit
 
 The browser captured a synthetic-tone MediaRecorder WebM and sent it to a loopback STT fixture. The fixture returned its fixed transcript. Loopback TTS returned 24 kHz s16le PCM. Chromium consumed the response and reached `Ready to listen`. The browser saved generated speech, downloaded a WAV that decoded as mono 24 kHz 24-bit PCM, moved the asset to Trash, and restored it. These checks do not establish real STT/TTS inference, physical microphone or speaker use, or subjective audio quality.
 
-The installed immutable app release was not updated. Its config has an empty STT `base_url` and a TTS endpoint at `127.0.0.1:8080`, with no matching listener or service. No real STT/TTS inference has been tested.
+For this earlier checkout, the installed app was not updated. Its config had an empty STT `base_url` and a TTS endpoint at `127.0.0.1:8080` with no matching listener or service. Later CT582 results are recorded below.
 
 A source archive install succeeded in the VM, but the archive came from the local checkout, not a fresh GitHub install. The VM has no `/dev/dri`; the host GPU remains bound to `amdgpu`, and bare-metal PCIe/VFIO passthrough was not established. Venus paravirtualized Vulkan is a separate profile, not PCIe passthrough acceptance. No GPU inference, runtime benchmark, or Vulkan summary is established. Host `vulkaninfo` is unavailable. Historical RX 5700 XT measurements remain in [the verified baseline](VERIFIED-BASELINE.md).
+
+## CT582 native inference (2026-12-10)
+
+The authenticated session used the pinned CT582 SSH host key. The guest returned
+`uid=1000(omp) gid=1001(omp) groups=1001(omp),1000(host-data),993(render)` and
+hostname `voicechat-582`. The native tests ran in the authorized guest, not the
+isolated application VM.
+
+`/dev/dri/renderD128` was `root:render` mode `0660`. PCI `1002:731f` was AMD Navi10
+RX 5700 XT on `amdgpu`. RADV Mesa 25.2.8 enumerated the Radeon and llvmpipe. The TTS
+runtime selected the Radeon with `MESA_VK_DEVICE_SELECT=1002:731f!`.
+
+TTS source revision was `2edb35f87b709a070b2d5379f77e5c52a1daa585`; ggml revision was
+`ef4555b7aede4467a5de803b103615e0a5f30dd8`; model revision was
+`b7ee2e8c7459c3bea99da23e3d178125a7d1713c`; binary SHA-256 was
+`4fced9454c96b6b43d702bfd9091fb2bbc4dd0a8d62101faa51650f880311f2b`. Qwen3-TTS
+1.7B CustomVoice Q8_0 and its 12 Hz codec generated 24 kHz mono PCM. Cold first PCM
+took 3,677.32 ms for 5.76 audio seconds, with RTF 0.88416. Warm instruction changes
+returned first PCM in 55.82–71.63 ms, with RTF 0.2128–0.2187. A 40.8-second utterance
+returned first PCM in 100.161 ms, with RTF 0.213952. Cancellation closed the stream,
+and the immediate next request completed. Seven lossless FLAC auditions remain in
+`/var/lib/voicechat/gpu-acceptance-20261210T033842Z/`; no human listening ratings
+were recorded.
+
+CPU whisper.cpp source revision was `45acbbae461c975622bdb6093176b6ddabd1b9ff`;
+model revision was `5359861c739e955e79d9a303bcbc70fb988958b1`; runtime used four
+threads. Known speech produced the expected transcript in 0.958 seconds. During
+concurrent GPU TTS, STT completed in 1.016 seconds and TTS returned HTTP 200 with
+1,578,240 PCM bytes. Idle whole-device memory readings were stable at 0, 5, 10, and
+15 seconds. Stopping and restarting only `voicechat-tts` restored its health.
+Whole-GPU GTT changed from 2,889,908,224 to 13,930,496 bytes; VRAM remained
+11,681,792 bytes. These counters do not identify per-process usage.
+
+Evidence files remain private in `/code/voicechat-test-vm/ct582-gpu-preflight.log`,
+`ct582-native-inference.log`, `ct582-native-runtime-evidence.log`,
+`ct582-concurrent-stt-tts.log`, and `ct582-idle-residency.log`. Worker shutdown
+evidence remains at `/var/log/voicechat/gpu-worker-shutdown-20261210T040702Z.log`
+inside CT582. The VM still has no GPU device.
+
+CT582's installed LLM fields were empty during these probes. A later HTTPS setup using
+`default_sni` for the IP origin passed CA-verified `/health` (200), unauthenticated API
+(401) and untrusted-origin (403) checks from CT580. The app, STT and TTS listeners
+remained loopback-only. These checks do not establish physical playback, the production
+LLM requirement or Windows trust. Optimizer matrix, priority/graphics-queue comparisons,
+contention, per-process GPU memory, update/rollback/uninstall GPU cleanup, and subjective
+listening remain untested. The timing comparison with `VERIFIED-BASELINE.md` is
+uncontrolled and does not establish a speedup.
+M0 and M1 remain incomplete. M2 implementation is underway and has not passed its acceptance gates.
 
 ## Acceptance still required
 
@@ -189,7 +255,7 @@ Use the [acceptance gates](ACCEPTANCE.md) and record separate evidence for each:
 
 - **Isolated Ubuntu 24.04 VM:** fresh GitHub install, source/install separation, snapshot/restore, repeat install, update, rollback, preservation-checked uninstall/reinstall, and interrupted-install recovery. Verify service-account identity and model-store access.
 - **VM application integration:** real local LLM with qualified uncensored production configuration, CPU recognition using known speech, browser protocol tests, real local STT/TTS inference where practical, additional chat scenarios, backend failure and recovery, diagnostic collection and self-analysis, and explicit missing-evidence reporting. The browser smoke run above used a real local LLM with fixture STT/TTS.
-- **GPU requests:** inspect device exposure and fail explicitly unless physical hardware acceleration is verified through real inference. Never report CPU or software Vulkan fallback as GPU coverage.
+- **GPU profile:** CT582 verified native Radeon TTS. The optimizer matrix, GPU contention and priority comparisons, per-process memory attribution, and GPU cleanup across application lifecycle remain untested. A requested GPU run still requires real hardware inference; CPU and software Vulkan do not qualify.
 - **Physical and deployment gates:** Windows/Firefox certificate trust, microphone, speaker, audio quality, listening, and actual Proxmox guest/device/mount/identity behavior. Simulated nested-Proxmox evidence remains labeled simulation.
 
-M0 and M1 remain incomplete. M2 remains unimplemented until the source implements its planned behavior.
+M0 and M1 remain incomplete. M2 implementation is underway and has not passed its acceptance gates.

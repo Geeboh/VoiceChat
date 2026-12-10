@@ -39,8 +39,10 @@
         <form id="chat-form" class="card composer">
           <label for="message">Your message</label>
           <textarea id="message" rows="3" maxlength="4000" placeholder="What's on your mind?" required></textarea>
-          <div class="toolbar"><button type="submit" id="send" class="primary">Send &amp; listen</button><button id="record" type="button" class="quiet" aria-pressed="false">Record a message</button><span id="record-status" class="hint"></span></div>
-          <p class="hint">Recording stops when you press the button again. Review the transcript before sending. Automatic turn detection is a later milestone.</p>
+          <div class="toolbar"><button type="submit" id="send" class="primary">Send &amp; listen</button><button id="hands-free" type="button" class="quiet">Start hands-free</button><button id="record" type="button" class="quiet" aria-pressed="false">Push to talk</button><span id="record-status" class="hint"></span></div>
+          <label for="pause-tolerance">Silence before sending <output id="pause-value" for="pause-tolerance">1.6 seconds</output></label>
+          <input id="pause-tolerance" type="range" min="800" max="4000" step="200" value="1600">
+          <p class="hint">Hands-free listens locally and sends after speech followed by the selected silence. Push to talk stays available.</p>
         </form>
       </section>
       <section id="laboratory" class="panel" hidden>
@@ -71,8 +73,8 @@
       </section>
       <section id="system" class="panel" hidden>
         <p class="eyebrow">CLEAR ABOUT WHAT'S READY</p><h1>System status.</h1>
-        <div class="card"><div id="capabilities"></div><p class="hint">Configured means an endpoint is present in the configuration. A successful audition or conversation verifies the actual connection.</p></div>
-        <div class="card"><h2>This build</h2><p>Application foundation: authenticated local UI, turn-based text planning, streamed PCM playback, push-to-record transcription when configured, audio uploads, exports, Trash and reviewed cleanup.</p><p>Continuous listening, automatic turn completion, true full duplex, incremental LLM-to-speech segments, cloning and multi-engine comparisons remain development milestones.</p><p>Administrator settings live in <code>/etc/voicechat/config.json</code>. Backends connect only to local or private network addresses.</p></div>
+        <div class="card"><div id="capabilities"></div><p class="hint">Incremental speech requires an LLM endpoint that guarantees strict JSON Schema output; otherwise VoiceChat uses explicit-turn chat and speech. Configured endpoints are not connection-tested here.</p></div>
+        <div class="card"><h2>This build</h2><p>Authenticated local UI, strict-schema incremental LLM-to-speech segments when configured, streamed PCM playback, push-to-talk or hands-free voice activity detection, local speech recognition, audio uploads, exports, Trash and reviewed cleanup. Explicit-turn chat and speech remain available without strict-schema streaming.</p><p>Continuous full-duplex conversation, cloning and multi-engine comparisons remain development milestones.</p><p>Administrator settings live in <code>/etc/voicechat/config.json</code>. Backends connect only to local or private network addresses.</p></div>
       </section>
       <aside class="playback-bar" aria-label="Audio status"><div><span class="status-dot" aria-hidden="true"></span><strong id="playback-state">Ready to listen</strong></div><span id="timing" class="hint">First audio timing appears after an audition.</span></aside>
     </div>

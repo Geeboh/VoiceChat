@@ -43,8 +43,10 @@ function markInterrupted(run) {
   }
 }
 function resetRecordingControls() {
-  $("record").textContent = "Record a message";
+  $("record").textContent = "Push to talk";
   $("record").setAttribute("aria-pressed", "false");
+  $("hands-free").textContent = "Start hands-free";
+  $("hands-free").setAttribute("aria-pressed", "false");
   $("record-status").textContent = "";
 }
 function stopCurrent() {
@@ -62,6 +64,8 @@ function stopCurrent() {
     const capture = state.recorder;
     capture.cancelled = true;
     state.recorder = null;
+    clearInterval(capture.vadTimer);
+    capture.audioSource?.disconnect();
     if (capture.recorder && capture.recorder.state !== "inactive") capture.recorder.stop();
     capture.stream?.getTracks().forEach(track => track.stop());
     resetRecordingControls();
@@ -71,7 +75,7 @@ function stopCurrent() {
 }
 function startRun() {
   stopCurrent();
-  const run = {id: crypto.randomUUID(), controller: new AbortController(), nodes: new Set(), cancelled: false, finished: false};
+  const run = {id: crypto.randomUUID().replace(/-/g, ""), controller: new AbortController(), nodes: new Set(), cancelled: false, finished: false};
   state.current = run;
   $("stop").disabled = false;
   return run;
@@ -83,6 +87,8 @@ function finishRun(run) {
   }
 }
 function failedRun(run, error) {
+  run.controller.abort();
+  api("/api/cancel", {generation_id: run.id}).catch(() => {});
   for (const node of run.nodes) { try { node.stop(); } catch (_) {} }
   run.nodes.clear();
   markInterrupted(run);
@@ -92,17 +98,28 @@ function failedRun(run, error) {
   }
 }
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+function updateVoiceActivity(capture, rms, now) {
+  if (rms >= 0.02) {
+    capture.heardSpeech = true;
+    capture.lastVoiceAt = now;
+  }
+  return capture.heardSpeech && now - capture.lastVoiceAt >= capture.pauseMs;
+}
 
-async function speak(run, words, direction, voice) {
+async function speak(run, words, direction, voice, segmentId = null) {
   guard(run);
-  state.lastAudio = null;
-  $("save-audio").disabled = true;
+  if (segmentId === null) {
+    state.lastAudio = null;
+    $("save-audio").disabled = true;
+  }
   const audio = await context();
   guard(run);
   setPlayback("Preparing speech…");
   const started = performance.now();
+  const body = {generation_id: run.id, spoken_text: words, delivery: direction, voice};
+  if (segmentId !== null) body.segment_id = segmentId;
   const response = await checked(await fetch("/api/speak", {method: "POST", headers: headers({"Content-Type": "application/json"}),
-    body: JSON.stringify({generation_id: run.id, spoken_text: words, delivery: direction, voice}), signal: run.controller.signal}));
+    body: JSON.stringify(body), signal: run.controller.signal}));
   if (response.headers.get("X-Sample-Format") !== "s16le" || response.headers.get("X-Sample-Rate") !== "24000") {
     throw new Error("The server returned an unexpected PCM format");
   }
@@ -142,14 +159,29 @@ async function speak(run, words, direction, voice) {
     if (pending.length || first) throw new Error("Speech ended with incomplete or missing audio");
     while (audio.currentTime < nextTime) { guard(run); await delay(50); }
     guard(run);
-    run.finished = true;
-    state.lastAudio = {parts, bytes, words, direction, voice};
-    $("save-audio").disabled = false;
+    if (segmentId === null) {
+      run.finished = true;
+      state.lastAudio = {parts, bytes, words, direction, voice};
+      $("save-audio").disabled = false;
+    }
     setPlayback("Ready to listen");
+    return {parts, bytes};
   } catch (error) {
     await reader.cancel().catch(() => {});
     throw error;
   }
+}
+
+function finishStreamedTurn(run, reply) {
+  run.turn.querySelector("p").textContent = reply.spoken_text;
+  run.historyEntry.content = reply.spoken_text;
+  state.history.push(run.historyEntry);
+  run.turn.classList.remove("interrupted");
+  run.turn.querySelector(".role").textContent = "Assistant";
+  run.finished = true;
+  state.lastAudio = {parts: run.audioParts, bytes: run.audioBytes, words: reply.spoken_text,
+    direction: reply.delivery.instruction, voice: state.status.voice};
+  $("save-audio").disabled = false;
 }
 
 function addTurn(role, words, delivery = "") {
@@ -173,7 +205,7 @@ $("login-form").addEventListener("submit", async event => {
     $("token").value = ""; $("login").hidden = true; $("workspace").hidden = false;
     $("connection-status").textContent = "Connected to your local workspace";
     $("voice").value = state.status.voice; $("version").textContent = state.status.version;
-    $("record").disabled = !state.status.capabilities.stt_configured || !window.isSecureContext;
+    $("record").disabled = $("hands-free").disabled = !state.status.capabilities.stt_configured || !window.isSecureContext;
     $("record-status").textContent = !window.isSecureContext ? "Microphone needs a trusted HTTPS connection." : !state.status.capabilities.stt_configured ? "Configure local speech recognition to record." : "";
     showCapabilities();
     if (!state.status.capabilities.chat_configured) notify("Add your local LLM base URL and model ID to the server configuration. Voice auditions can be tried separately.");
@@ -194,12 +226,90 @@ $("chat-form").addEventListener("submit", async event => {
     const history = state.history.slice(-20).map(item => ({role: item.role, content: item.content.slice(0, 4000)}));
     addTurn("user", message); state.history.push({role: "user", content: message}); $("message").value = "";
     setPlayback("Thinking about the reply and its delivery…");
-    const reply = await api("/api/chat", {message, history, generation_id: run.id}, run.controller.signal);
+    if (!state.status.capabilities.streaming_llm_segments) {
+      const result = await api("/api/chat", {message, history, generation_id: run.id}, run.controller.signal);
+      guard(run);
+      if (typeof result.spoken_text !== "string" || !result.spoken_text.trim() || result.spoken_text.length > 4000 ||
+          typeof result.delivery !== "string" || !result.delivery.trim() || result.delivery.length > 1000) {
+        throw new Error("The server returned an invalid explicit turn");
+      }
+      run.spokenText = result.spoken_text;
+      run.turn = addTurn("assistant", result.spoken_text, result.delivery);
+      run.historyEntry = {role: "assistant", content: result.spoken_text};
+      await speak(run, result.spoken_text, result.delivery, state.status.voice);
+      guard(run);
+      state.history.push(run.historyEntry);
+      return;
+    }
+    const response = await checked(await fetch("/api/generations", {method: "POST", headers: headers({"Content-Type": "application/json"}),
+      body: JSON.stringify({message, history, generation_id: run.id}), signal: run.controller.signal, cache: "no-store"}));
+    const reader = response.body.getReader(), decoder = new TextDecoder();
+    let pending = "", nextSegment = 0, reply = null;
+    const consume = async line => {
+      if (!line) return;
+      if (line.length > 8192) throw new Error("The server returned an oversized generation event");
+      const event = JSON.parse(line); guard(run);
+      if (!event || typeof event !== "object" || Array.isArray(event) || reply ||
+          event.version !== 1 || event.generation_id !== run.id ||
+          !["segment", "complete", "failure"].includes(event.type)) throw new Error("The server returned an invalid generation event");
+      const keys = Object.keys(event).sort().join(",");
+      const expected = event.type === "segment" ? "delivery,generation_id,segment_id,spoken_text,type,version"
+        : event.type === "complete" ? "delivery,generation_id,segment_count,spoken_text,type,version"
+          : "error,generation_id,type,version";
+      if (keys !== expected) throw new Error("The server returned an invalid generation event");
+      if (event.type === "failure") {
+        if (typeof event.error !== "string" || event.error.length > 1000) throw new Error("The server returned an invalid generation error");
+        throw new Error(event.error || "The generation failed");
+      }
+      if (event.type === "complete") {
+        if (!Number.isInteger(event.segment_count) || event.segment_count < 0 || event.segment_count > 1000000 ||
+            typeof event.spoken_text !== "string" || event.spoken_text.length > 4000 ||
+            typeof event.delivery?.instruction !== "string" || event.delivery.instruction.length > 1000) {
+          throw new Error("The server returned an invalid generation completion");
+        }
+        if (Object.keys(event.delivery || {}).sort().join(",") !== "instruction") throw new Error("The server returned invalid delivery instructions");
+        reply = event; return;
+      }
+      const instruction = event.delivery?.instruction;
+      if (event.segment_id !== nextSegment++ || typeof event.spoken_text !== "string" ||
+          !event.spoken_text.trim() || event.spoken_text.length > 2000 ||
+          typeof instruction !== "string" || instruction.length > 1000) throw new Error("The server returned an invalid speech segment");
+      if (Object.keys(event.delivery || {}).sort().join(",") !== "instruction") throw new Error("The server returned invalid delivery instructions");
+      run.spokenText = (run.spokenText || "") + (run.spokenText ? " " : "") + event.spoken_text;
+      if (!run.turn) {
+        state.lastAudio = null;
+        $("save-audio").disabled = true;
+        run.audioParts = [];
+        run.audioBytes = 0;
+        run.turn = addTurn("assistant", run.spokenText, instruction);
+        run.turn.classList.add("interrupted");
+        run.turn.querySelector(".role").textContent = "Assistant · playback incomplete";
+        run.historyEntry = {role: "assistant", content: run.spokenText};
+      } else {
+        run.turn.querySelector("p").textContent = run.spokenText;
+        run.historyEntry.content = run.spokenText;
+      }
+      const audio = await speak(run, event.spoken_text, instruction, state.status.voice, event.segment_id);
+      for (const part of audio.parts) run.audioParts.push(part);
+      run.audioBytes += audio.bytes;
+    };
+    while (true) {
+      const {value, done} = await reader.read();
+      pending += decoder.decode(value || new Uint8Array(), {stream: !done});
+      let boundary;
+      while ((boundary = pending.indexOf("\n")) >= 0) {
+        const line = pending.slice(0, boundary); pending = pending.slice(boundary + 1);
+        await consume(line);
+      }
+      if (pending.length > 8192) throw new Error("The server returned an oversized generation event");
+      if (done) break;
+    }
+    if (pending) await consume(pending);
     guard(run);
-    run.spokenText = reply.spoken_text;
-    run.turn = addTurn("assistant", reply.spoken_text, reply.delivery);
-    run.historyEntry = {role: "assistant", content: reply.spoken_text}; state.history.push(run.historyEntry);
-    await speak(run, reply.spoken_text, reply.delivery, state.status.voice);
+    if (!reply || reply.segment_count !== nextSegment || typeof reply.spoken_text !== "string" ||
+        reply.spoken_text.replace(/\s+/g, " ").trim() !== run.spokenText.replace(/\s+/g, " ").trim() ||
+        typeof reply.delivery?.instruction !== "string") throw new Error("The server ended the turn before all speech segments arrived");
+    finishStreamedTurn(run, reply);
   } catch (error) {failedRun(run, error);} finally {finishRun(run);}
 });
 
@@ -234,22 +344,25 @@ $("save-audio").addEventListener("click", async () => {
   } catch (error) {notify(error.message, true); $("save-audio").disabled = false;}
 });
 
-$("record").addEventListener("click", async () => {
+async function startRecording(automatic = false) {
   if (state.recorder) {
     if (!state.recorder.recorder) stopCurrent();
     else if (state.recorder.recorder.state !== "inactive") state.recorder.recorder.stop();
     return;
   }
   stopCurrent();
-  // Track permission requests too: Stop must invalidate a late permission grant.
-  const capture = {recorder: null, stream: null, cancelled: false, chunks: [], bytes: 0};
+  const capture = {recorder: null, stream: null, cancelled: false, chunks: [], bytes: 0,
+    automatic, pauseMs: Number($("pause-tolerance").value), heardSpeech: false, lastVoiceAt: 0};
   state.recorder = capture;
-  $("record").textContent = "Cancel microphone request";
-  $("record").setAttribute("aria-pressed", "true");
+  $("record").setAttribute("aria-pressed", String(!automatic));
+  $("hands-free").textContent = automatic ? "Stop hands-free turn" : "Start hands-free";
+  $("hands-free").setAttribute("aria-pressed", String(automatic));
   $("record-status").textContent = "Waiting for microphone permission…";
   $("stop").disabled = false;
-  let stream;
+  let stream, audio;
   try {
+    if (automatic) audio = await context();
+    if (capture.cancelled || state.recorder !== capture) return;
     stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
     if (capture.cancelled || state.recorder !== capture) {stream.getTracks().forEach(track => track.stop()); return;}
     capture.stream = stream;
@@ -263,7 +376,8 @@ $("record").addEventListener("click", async () => {
       if (capture.bytes > state.status.max_upload_bytes) {capture.cancelled = true; if (recorder.state !== "inactive") recorder.stop(); notify("Recording exceeded the upload limit.", true);}
     });
     recorder.addEventListener("stop", async () => {
-      clearTimeout(timeout); stream.getTracks().forEach(track => track.stop());
+      clearTimeout(timeout); clearInterval(capture.vadTimer); capture.audioSource?.disconnect();
+      stream.getTracks().forEach(track => track.stop());
       const isCurrent = state.recorder === capture;
       if (isCurrent) {
         state.recorder = null;
@@ -272,21 +386,53 @@ $("record").addEventListener("click", async () => {
       }
       if (capture.cancelled || !isCurrent || !capture.bytes) return;
       const run = startRun(); setPlayback("Transcribing locally…");
+      let autoSend = false;
       try {
         const body = new Blob(capture.chunks, {type: mime});
         const response = await checked(await fetch("/api/transcribe", {method: "POST", signal: run.controller.signal,
           headers: headers({"Content-Type": "application/octet-stream", "X-Filename": mime.includes("ogg") ? "recording.ogg" : "recording.webm", "X-Generation-ID": run.id}), body}));
         const result = await response.json(); guard(run); $("message").value = result.text;
-        setPlayback("Review your transcript, then send"); $("message").focus();
-      } catch (error) {failedRun(run, error);} finally {finishRun(run);}
+        if (capture.automatic) {
+          autoSend = Boolean(result.text.trim());
+          if (!autoSend) notify("No speech was recognized. Start another hands-free turn.");
+        } else {
+          setPlayback("Review your transcript, then send"); $("message").focus();
+        }
+      } catch (error) {failedRun(run, error);} finally {
+        finishRun(run);
+        if (autoSend) $("chat-form").requestSubmit();
+      }
     });
-    recorder.start(1000); $("record").textContent = "Finish recording"; $("record").setAttribute("aria-pressed", "true");
-    $("record-status").textContent = "Recording locally…"; $("stop").disabled = false; setPlayback("Listening to your recording");
+    if (automatic) {
+      const source = audio.createMediaStreamSource(stream), analyser = audio.createAnalyser();
+      analyser.fftSize = 1024; source.connect(analyser); capture.audioSource = source;
+      const samples = new Float32Array(analyser.fftSize);
+      capture.vadTimer = setInterval(() => {
+        analyser.getFloatTimeDomainData(samples);
+        let energy = 0;
+        for (const sample of samples) energy += sample * sample;
+        if (updateVoiceActivity(capture, Math.sqrt(energy / samples.length), performance.now())) {
+          clearInterval(capture.vadTimer);
+          if (recorder.state !== "inactive") recorder.stop();
+        }
+      }, 100);
+    }
+    recorder.start(1000);
+    $("record").textContent = automatic ? "Push to talk" : "Finish push-to-talk";
+    $("record-status").textContent = automatic
+      ? `Listening for speech; ${capture.pauseMs / 1000} s silence ends turn…`
+      : "Push-to-talk recording locally…";
+    $("stop").disabled = false; setPlayback(automatic ? "Listening for speech…" : "Listening to your recording");
   } catch (error) {
     stream?.getTracks().forEach(track => track.stop());
     if (state.recorder === capture) {state.recorder = null; resetRecordingControls(); $("stop").disabled = !state.current;}
     if (!capture.cancelled) notify(error.message, true);
   }
+}
+$("record").addEventListener("click", () => startRecording(false));
+$("hands-free").addEventListener("click", () => startRecording(true));
+$("pause-tolerance").addEventListener("input", () => {
+  $("pause-value").textContent = (Number($("pause-tolerance").value) / 1000).toFixed(1) + " seconds";
 });
 
 function humanBytes(number) {return number >= 1024 * 1024 ? (number / 1024 / 1024).toFixed(1) + " MiB" : (number / 1024).toFixed(0) + " KiB";}
@@ -368,13 +514,14 @@ $("purge").addEventListener("click", async () => {
 function showCapabilities() {
   const names = {chat_configured: "Conversation endpoint configured", tts_configured: "Speech endpoint configured",
     stt_configured: "Recognition endpoint configured", audio_tools: "Audio conversion tools installed",
-    streaming_pcm_playback: "Streaming audio playback", streaming_llm_segments: "Incremental LLM speech segments",
+    streaming_pcm_playback: "Streaming audio playback", streaming_llm_segments: "Incremental speech (strict-schema LLM configured)",
+    automatic_turn_detection: "Hands-free voice activity detection",
     full_duplex: "Continuous full-duplex conversation", voice_cloning: "Voice cloning", automatic_cleanup: "Automatic archive removal"};
   $("capabilities").replaceChildren();
   for (const [key, label] of Object.entries(names)) {
     const row = document.createElement("div"); row.className = "status-row";
     const name = document.createElement("span"), value = document.createElement("span"); name.textContent = label; value.className = "status-value";
-    value.textContent = state.status.capabilities[key] ? "Yes" : key.endsWith("configured") ? "Not configured" : key === "automatic_cleanup" ? "Off by design" : "Not in this foundation";
+    value.textContent = state.status.capabilities[key] ? "Yes" : key === "streaming_llm_segments" ? "Requires strict JSON Schema" : key.endsWith("configured") ? "Not configured" : key === "automatic_cleanup" ? "Off by design" : "Not in this foundation";
     row.append(name, value); $("capabilities").append(row);
   }
 }

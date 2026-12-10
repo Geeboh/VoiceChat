@@ -21,7 +21,7 @@ class Recorder {
 const sandbox = {document: {getElementById: element, querySelectorAll: () => []},
   navigator: {mediaDevices: {getUserMedia: () => new Promise((resolve, reject) => permissions.push({resolve, reject}))}},
   window: {isSecureContext: true}, MediaRecorder: Recorder, AbortController, DOMException,
-  crypto: {randomUUID}, setTimeout: () => 1, clearTimeout() {},
+  crypto: {randomUUID}, setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {},
   fetch: async () => ({ok: true, json: async () => ({})}), console};
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/voicechat/static/app.js"), "utf8"), sandbox);
@@ -42,6 +42,7 @@ async function flushStops() {for (const callback of stopped.splice(0)) await cal
   // A recording's queued stop callback must not disable a newer run's Stop.
   const second = element("record").listeners.click();
   const active = stream(); permissions.shift().resolve(active); await second;
+  assert.equal(evaluate("state.recorder.automatic"), false, "push-to-talk keeps explicit manual completion");
   const run = evaluate("startRun()");
   assert.equal(element("stop").disabled, false);
   await flushStops();
@@ -67,5 +68,31 @@ async function flushStops() {for (const callback of stopped.splice(0)) await cal
   const newest = stream(); permissions.shift().resolve(newest); await newRequest;
   evaluate("stopCurrent()"); await flushStops();
   assert.ok(newest.track.stopped > 0);
-  console.log("Microphone callback regressions passed (no real browser or microphone used).");
+  const vad = evaluate("state.vadFixture = {heardSpeech: false, lastVoiceAt: 0, pauseMs: 1600}");
+  assert.equal(evaluate("updateVoiceActivity(state.vadFixture, 0, 0)"), false, "leading silence must not end a turn");
+  assert.equal(evaluate("updateVoiceActivity(state.vadFixture, 0.04, 1000)"), false);
+  assert.equal(evaluate("updateVoiceActivity(state.vadFixture, 0, 2500)"), false, "short pause stays within tolerance");
+  assert.equal(evaluate("updateVoiceActivity(state.vadFixture, 0.04, 2700)"), false, "new speech resets the silence clock");
+  assert.equal(evaluate("updateVoiceActivity(state.vadFixture, 0, 4299)"), false);
+  assert.equal(evaluate("updateVoiceActivity(state.vadFixture, 0, 4300)"), true, "configured silence completes the turn");
+  assert.equal(vad.automatic, undefined);
+  const paragraph = {textContent: "First sentence."}, role = {textContent: "Assistant · playback incomplete"};
+  const interrupted = {classList: {remove(name) {if (name === "interrupted") this.wasRemoved = true;}},
+    querySelector(selector) {return selector === "p" ? paragraph : role;}};
+  sandbox.streamFixtureRun = {turn: interrupted, historyEntry: {role: "assistant", content: "First sentence."},
+    audioParts: [new Uint8Array([1, 2])], audioBytes: 2, finished: false};
+  evaluate("state.history = []; state.lastAudio = null; state.status.voice = 'voice-1'");
+  element("save-audio").disabled = true;
+  assert.equal(evaluate("state.history.length"), 0, "provisional turn is not committed to history");
+  assert.equal(evaluate("state.lastAudio"), null, "provisional PCM is not saveable");
+  evaluate("finishStreamedTurn(streamFixtureRun, {spoken_text: 'First sentence.', delivery: {instruction: 'calm'}})");
+  assert.equal(evaluate("state.history[0].content"), "First sentence.");
+  assert.equal(evaluate("state.lastAudio.bytes"), 2);
+  assert.equal(evaluate("state.lastAudio.parts.length"), 1);
+  assert.equal(element("save-audio").disabled, false);
+  assert.equal(evaluate("streamFixtureRun.finished"), true);
+  assert.equal(interrupted.classList.wasRemoved, true);
+  assert.equal(role.textContent, "Assistant");
+  console.log("Microphone callback and voice-activity regressions passed (no real microphone used).");
+
 })().catch(error => {console.error(error); process.exitCode = 1;});

@@ -22,7 +22,8 @@ and inference tests; see [the GPU target launcher](docs/GPU-TEST-LXC.md) and
 The new [LLM voice-tools design](docs/VOICE-TOOLS.md) and
 [interactive audio-scene design](docs/SCENE-AUDIO.md) cover reusable user clones,
 reference-bank refinement, personas, spatial sound, environments, effects and journeys.
-Their catalogs/manuals are specifications, not enabled runtime tools.
+The optional local LLM broker exposes six read-only discovery tools. The remaining
+voice and scene catalog entries are specifications, not executable operations.
 
 **Model requirement:** all runtime LLM roles and fallback targets must follow the
 [uncensored model policy](docs/UNCENSORED-MODELS.md). VoiceChat adds no content

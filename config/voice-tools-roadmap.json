@@ -1,7 +1,8 @@
 {
   "schema_version": 1,
-  "status": "design_and_contracts_authored",
-  "application_tool_execution_connected": false,
+  "status": "partial_read_only_discovery",
+  "application_tool_execution_connected": true,
+  "application_tool_execution_scope": "opt_in_read_only",
   "development_environment": "isolated_test_vm",
   "ct581_status": "removed_historical_evidence_only",
   "milestone_policy": "Keep existing M IDs. VT/SA are independent implementation tracks. Missing target acceptance blocks dependent release claims, not unrelated development.",
@@ -9,12 +10,13 @@
     {
       "id": "VT1",
       "name": "Broker, discovery and session voice selection",
-      "implementation_status": "not_started",
+      "implementation_status": "read_only_discovery_implemented_session_mutations_pending",
       "contract_status": "authored",
       "depends_on_implementation": [],
       "deliverables": [
-        "Native/fallback LLM tool protocol",
-        "Authoritative grants/revisions/idempotency",
+        "Discoverable LLM tool protocol for all authorized domain operations",
+        "Capability-based CPU, browser CPU/GPU and optional native-worker target selection",
+        "Authoritative grants, revisions and idempotency",
         "Actual preset discovery, select, audition and undo"
       ],
       "verification": {
@@ -167,7 +169,8 @@
       "deliverables": [
         "Allowlisted modules and preset recipes",
         "Weather and material layers",
-        "Ear-separated binaural generator and explicit no-state-guarantee labels"
+        "Ear-separated binaural generator and explicit no-state-guarantee labels",
+        "Typed voice-specific nonverbal palettes with generated or cached vocal-event provenance"
       ],
       "verification": {
         "automated_vm": "pending",

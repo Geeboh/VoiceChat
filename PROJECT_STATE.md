@@ -2,6 +2,35 @@
 
 Last consolidated: 2026-12-10. Package version: `0.1.0-bootstrap`.
 
+## CT582 native inference evidence
+
+Authenticated to the authorized CT582 guest as `omp`. The account has the `render`
+and `host-data` groups. `/dev/dri/renderD128` was accessible as `root:render` mode
+`0660`; PCI `1002:731f` was Navi10 RX 5700 XT on `amdgpu`. RADV Mesa 25.2.8 listed
+the Radeon and llvmpipe. Native TTS explicitly selected the Radeon with
+`MESA_VK_DEVICE_SELECT=1002:731f!`.
+
+Pinned Qwen3-TTS CustomVoice and codec produced 24 kHz mono PCM. Cold first PCM was
+3,677.32 ms. Warm first PCM was 55.82–71.63 ms, with RTF 0.2128–0.2187. A 40.8
+second utterance had 100.161 ms first PCM and 0.213952 RTF. Cancellation closed the
+stream and the next request completed. These are single-run results, not a controlled
+comparison with the historical baseline. Seven audition files remain as lossless FLAC
+in the private CT582 acceptance directory; no listening ratings exist.
+
+Pinned CPU whisper.cpp transcribed known speech in 0.958 seconds. During concurrent
+GPU TTS, STT completed in 1.016 seconds and TTS returned HTTP 200 with 1,578,240 PCM
+bytes. Idle device-wide memory stayed stable over 15 seconds. Stopping and restarting
+only `voicechat-tts` restored its health. Device-wide GTT fell from 2,889,908,224 to
+13,930,496 bytes; VRAM remained 11,681,792 bytes. These are not per-process readings.
+
+CT582 has no configured production LLM endpoint. The dedicated HTTPS proxy now
+passes CA-verified health checks from another LAN guest. Its API rejected a missing
+token and an untrusted origin. These checks do not establish browser audio playback.
+Uncensored model qualification, optimizer matrix, CPU/GPU contention, memory-priority
+and graphics-queue comparisons, Windows/Firefox, physical audio, and listening remain
+open. Private logs are in `/code/voicechat-test-vm/ct582-*.log`; the audition files
+remain on CT582 and are not committed.
+
 ## Authorized GPU test LXC
 
 The owner explicitly requested a new unprivileged Proxmox LXC with shared Radeon
@@ -18,9 +47,10 @@ frozen resume identity cannot be replaced silently.
 The owner then supplied an actual `ready_for_omp` handoff for CT582 at source
 `b6ee04a4cf2e4b84de67b45abeab62e5c178a38d`, after temporary compatibility recovery.
 Its package/account/SSH-service, model-store and physical render/Vulkan access checks
-passed. This is owner-reported target evidence. The first authenticated OMP-client
-connection, native GPU inference and Windows/Firefox physical audio/listening remain
-pending. No live keys, private handoff, guest address or host logs are published here.
+passed. Later authenticated OMP access, native Radeon TTS, known-speech CPU STT, and
+concurrent STT/TTS passed on 2026-12-10. Corrected-source provisioning, full app
+integration, Windows/Firefox physical audio, and listening remain pending. No live
+keys, private handoff, guest address, or host logs are published here.
 
 Permanent remediation handles Proxmox's architecture column in `pveam available`,
 raw-comment/encoded description serialization and guarded reconciliation after a
@@ -54,10 +84,10 @@ test VM; earlier instructions to adopt a running CT 581 are superseded. Nesting 
 enabled, and GPU tests must be attempted using actual discovered access. See
 `docs/DEVELOPMENT-ENVIRONMENT.md`.
 
-The voice-tools and audio-scene extension adds machine-readable contracts, two
-model-facing manuals, an offline discovery helper, schemas, a preset catalog and a
-parallel VT/SA implementation plan. **It does not connect live tool calls or implement
-cloning/refinement, scene rendering or effects.** See `docs/VOICE-TOOLS.md`,
+The voice-tools extension connects six read-only discovery, manual and runtime
+inventory operations. The local LLM tool loop is opt-in. The offline catalog also
+describes unimplemented operations; those are not callable. Profile selection, undo,
+cloning/refinement, scene rendering and effects remain open. See `docs/VOICE-TOOLS.md`,
 `docs/SCENE-AUDIO.md` and `config/voice-tools-roadmap.json`.
 
 The owner reported OMP commit `fe3af5dc81` and subsequent browser checkpoint commits
@@ -179,9 +209,11 @@ save/export/Trash/restore. Real STT/TTS, physical audio quality, installed-relea
 integration, diagnostics, and remaining M1 acceptance are still pending. CPU inference
 and hardware-independent tests remain valid if VM GPU passthrough is unavailable.
 
-M2 remains unimplemented until source supports its continuous conversation state
-machine, incremental segmentation, bounded queues, and generation-wide cancellation.
-The GPU test matrix remains a separate requirement for GPU optimization claims.
+M2 includes hands-free capture, ordered NDJSON segments, bounded pending segments,
+and generation-wide cancellation. The server rejects stale speech and expires stalled
+streams. Safe speech before full answer validation, physical barge-in and reconnect
+remain open. Opt-in VT1 discovery can read the tool manual and built-in runtime
+presets. It does not authorize session mutations, private references or durable writes.
 
 ## Unresolved inputs
 

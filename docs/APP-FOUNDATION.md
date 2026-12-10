@@ -10,11 +10,11 @@ work in the project plan.
 | Area | Current behavior | Limit of the claim |
 | --- | --- | --- |
 | Access | One administrator-generated bearer token; token remains in browser-tab memory | Single-user foundation, not a multi-user identity system |
-| Conversation | Typed message → local OpenAI-compatible chat completion → strict `spoken_text` and `delivery` JSON → TTS | The LLM completes the turn before synthesis starts; incremental LLM segments are not implemented |
+| Conversation | Explicit turn or strict-schema NDJSON generation with bounded speech segments | The server validates the complete model object before releasing its speech |
 | Delivery | The same conversational LLM chooses a freeform natural-language direction | The TTS model's actual interpretation still needs listening evaluation |
 | Speech | The pinned qwentts HTTP adapter relays streamed PCM to Web Audio | PCM transport timing is not measured acoustic onset at the listener |
-| Stop | Browser cancels the fetch, stops scheduled audio nodes and requests upstream socket cancellation | This is an explicit Stop action, not automatic barge-in or full duplex |
-| Recording | Explicit start/finish recording, local normalization, configured local transcription, editable transcript | No continuous mic capture, VAD or automatic end-of-turn inference |
+| Stop | Browser stops scheduled audio and cancels the generation, its producer and active speech requests | Stopping a client socket does not prove upstream GPU compute has stopped |
+| Recording | Push-to-talk or hands-free voice activity detection, local normalization and transcription | Physical microphone, speaker echo and double-talk acceptance remain separate |
 | Audition | Arbitrary words, delivery direction and runtime voice ID | Preset CustomVoice speakers; no voice-cloning execution in this foundation |
 | Audio library | Bounded uploads, validation, native/lossless storage, exports and audio ZIP packs | Existing legacy preflight audio directories are not imported automatically |
 | Cleanup | Pin/unpin, Trash, restore, exact purge preview and explicit confirmation | No automatic retention or permanent removal without an active preview |
@@ -86,6 +86,11 @@ only on the server and is not returned by the status API. Do not put credentials
 in the base URL. `json_response_format` can be enabled when the selected backend
 supports `response_format: {"type": "json_object"}`; it is off by default to avoid
 assuming that every local server implements that optional request field.
+
+Set `llm.read_only_voice_tools` to `true` to allow a bounded, same-model discovery
+phase before final speech. The configured provider must implement native tool calls.
+No cloud or secondary model fallback exists. Leave this setting off to keep the
+ordinary single-call speech path. See [voice tools](VOICE-TOOLS.md) for live scope.
 `reasoning_effort` is omitted when empty. Set it only when the selected backend
 supports one of `none`, `low`, `medium` or `high`. On the tested Ollama Qwen3:4b
 endpoint, `none` prevents reasoning from consuming the bounded response budget.

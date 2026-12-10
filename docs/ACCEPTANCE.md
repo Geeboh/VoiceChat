@@ -60,10 +60,12 @@ Source upgrade must keep all resources/key identities frozen and refuse any run 
 guest foundation installation has started.
 
 Fixture tests and simulated nested-Proxmox results do not satisfy actual Proxmox
-acceptance. The owner-reported CT582 handoff after compatibility recovery covers its
-reported access checks; it does not establish fresh corrected-launcher creation,
-client authentication or native inference. The former preflight deployment is not
-active or required, even if a future fresh guest is assigned the same unused number.
+acceptance. CT582 now has authenticated OMP access, verified Radeon TTS inference,
+known-speech CPU STT, and concurrent STT/TTS evidence. This does not prove a fresh
+run of the corrected provisioner or a complete VoiceChat application path. The guest
+has no configured production LLM endpoint. The dedicated HTTPS proxy passed health,
+authentication and origin checks from another LAN guest. Windows trust and physical
+audio still need a client test. Preserve CT582 and the parent's GPU binding.
 
 ## B. Inference and GPU matrix
 
@@ -147,6 +149,20 @@ For cloning, use authorized references with held-out text. Verify reference tran
 input normalization, runtime registry restoration and model-specific control limits.
 The CustomVoice preset test cannot satisfy the Base/clone gate. Do not claim arbitrary
 emotional control when the active model rejects instruction input.
+
+### D1. Execution targets and nonverbal vocal events
+
+For each bounded operation, record the capability snapshot and selected target. Test
+browser CPU and WebGPU paths only when their real capability probes pass; test the
+optional native worker separately when installed. Unsupported targets must remain
+unavailable or use an explicitly authorized fallback. No silent CPU/GPU, local/remote
+or model/voice substitution is acceptable.
+
+Exercise typed cough, sigh, laughter, sneeze, groan, yell and additional declared vocal
+events separately from dialogue. Verify the selected voice palette, generated versus
+cached path, exact runtime/asset provenance, queue limits, cancellation, playback
+acknowledgement and Stop. Listening evidence is required for claims about audible
+identity or event quality.
 
 ## E. Data safety and formats
 
