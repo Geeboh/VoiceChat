@@ -207,6 +207,16 @@ class AnalyzerTests(unittest.TestCase):
         documents, info = analyzer.load_input(path)
         return analyzer.analyze(documents, info)
 
+    def test_vram_and_gtt_peaks_are_independent_optional_observations(self):
+        row = measurement()
+        for vram, gtt, expected in ((1024, 8192, (1024, 8192)), (0, None, (0, None)),
+                                    (10 ** 500, 4096, (None, 4096)), (None, False, (None, None))):
+            with self.subTest(expected=expected):
+                row["gpu_memory"] = {f"mem_info_{pool}_used": {"peak_observed_bytes": peak}
+                                     for pool, peak in (("vram", vram), ("gtt", gtt)) if peak is not None}
+                record = analyzer.analyze([("probe.json", 0, row)], {"warnings": []})["records"][0]
+                self.assertEqual((record["whole_gpu_peak_vram_bytes"], record["whole_gpu_peak_gtt_bytes"]), expected)
+
     def test_summary_and_individual_records_are_deduplicated(self):
         row = measurement()
         with tempfile.TemporaryDirectory() as work:
