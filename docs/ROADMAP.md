@@ -75,8 +75,8 @@ Trash/restore, and diagnostic self-analysis, including incomplete-evidence repor
 
 VM gate: add ten ordinary turns, a technical/numerical turn, a long answer, Stop,
 backend failure and recovery, diagnostic self-analysis, and explicit missing-evidence
-reporting. Exercise real local STT/TTS inference where practical. Current browser
-evidence covers one chat turn and fixture-backed media only. Keep Windows/Firefox
+reporting. Firefox completed one known-speech turn on `2440b76` using real CPU STT,
+local Qwen3:4b, native Radeon TTS and virtual audio input/output. Keep Windows/Firefox
 trust, physical microphone, output devices, and listening acceptance as separate
 target gates. No raw directions spoken, no cloud calls, no stale playback. Keep M1
 open while continuing M2 work that does not depend on missing deployment configuration.
@@ -127,6 +127,11 @@ dependency handling and complete export/import metadata. Evaluate alternative cl
 engines only against this concrete need and hardware budget.
 
 ## M5 — Generation, durable assets and operations
+
+Generation Studio can now save a bounded job, stop, resume and assemble a
+library asset. An Ubuntu VM browser test exported its result as FLAC. A preset
+can be restored as a new revision and used in the current session. Job and
+profile portability, native long-form listening and full retention remain open.
 
 Implement long-form segmented jobs, partial/resumable generation, metadata migrations,
 portable pack import, richer library filtering, usage graph, retention preview/policies,

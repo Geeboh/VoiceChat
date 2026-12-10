@@ -347,12 +347,55 @@ Firefox 159 exercised peak/RMS analysis in a browser CPU worker, cancellation,
 the input size limit and refusal of an unavailable WebGPU target. No clip was
 uploaded. This run does not establish WebGPU execution on a physical GPU.
 
+A headed Firefox 159 run used the normal permission dialog and a virtual microphone
+playing known speech. Real CPU STT returned the expected transcript, and the browser
+submitted it to the local model. Radeon synthesis returned PCM and the output
+monitor recorded nonzero samples. Firefox then reported `Error in input stream`;
+Save stayed disabled. This run on source receipt `3d1c443a69ec9b4d27450f2791b9769930b65754`
+did **not** pass playback completion. An HTTP 200 and nonzero audio are insufficient.
+
+A subsequent run used the published source `2440b762c08043dacd7d11ac0c4a0ba9dbc0260c`.
+Headed Firefox 159 granted microphone access to the VM's virtual input. CPU
+whisper.cpp transcribed the known speech in 1.233 s including HTTP. The VM's local
+`qwen3:4b` returned one framed segment and a `complete` event. CT582 Radeon TTS
+returned its first PCM in 3.654 s and delivered 11.04 s of audio in 5.894 s
+(transport RTF 0.5339). Firefox reached “Ready to listen”, enabled Save, and the
+virtual output monitor recorded a nonzero peak of 18368. Generation through
+playback took 27.098 s. This is one successful virtual-audio turn, not a physical
+listening result, a sustained latency distribution, or production LLM qualification.
+
+Firefox 159 also restored a saved profile as revision `r3`, selected its voice,
+stopped and resumed a two-paragraph Studio job, and exported 9,600 mono FLAC
+samples at 24 kHz. The test added and removed a licensed palette association
+and loaded the resulting library asset in the scene mixer. This run used a
+local speech fixture. The separate Firefox mixer test measured stereo samples
+and distance attenuation and checked cancellation of a pending asset fetch.
+Neither test establishes audible identity or native synthesis quality.
+
+### GitHub installation and interrupted installation recovery
+
+A disposable Ubuntu 24.04.5 overlay started with no `/opt/voicechat` and no
+VoiceChat dependency cache. The bootstrap URL and `--ref` both pinned
+`0942a9be50119dbe2a82ca74c3e9850237ad7213`. Source verification passed.
+APT downloaded 153 packages, but package configuration exceeded its one-hour
+deadline. On the same guest, `dpkg --configure -a` finished the six pending
+packages and triggers in 90.26 s. The same-SHA retry finished in 22.05 s.
+This was recovered installation, not an uninterrupted fresh-install pass.
+
+Repeat installation and the pinned update to `2440b762c08043dacd7d11ac0c4a0ba9dbc0260c`
+passed. A guest-only pre-start failure on a verified candidate caused bootstrap
+to return 1 and restore the healthy prior service. Explicit rollback, uninstall
+and reinstall preserved hashes for config, state and model-store sentinels.
+The final service was active at `2440b76`, web health was `ok`, `dpkg --audit`
+was clean and the injected override was absent. The overlay shut down and the
+base image hash did not change. No GPU or production array was used.
+
 ## Acceptance still required
 
 Use the [acceptance gates](ACCEPTANCE.md) and record separate evidence for each:
 
-- **Isolated Ubuntu 24.04 VM:** fresh GitHub install, source/install separation, snapshot/restore, repeat install, update, rollback, preservation-checked uninstall/reinstall, and interrupted-install recovery. Verify service-account identity and model-store access.
-- **VM application integration:** real local LLM with qualified uncensored production configuration, CPU recognition using known speech, browser protocol tests, real local STT/TTS inference where practical, additional chat scenarios, backend failure and recovery, diagnostic collection and self-analysis, and explicit missing-evidence reporting. The browser smoke run above used a real local LLM with fixture STT/TTS.
+- **Isolated Ubuntu 24.04 VM:** obtain an uninterrupted fresh GitHub installation on the release candidate. Repeat the preservation gates on the shipping revision. The interrupted installation and lifecycle results above apply to their named revisions.
+- **VM application integration:** qualify an uncensored local production LLM, exercise additional chat scenarios, backend failure and recovery, and verify diagnostic completeness. The published-candidate Firefox run used real STT/TTS and a protocol-test LLM.
 - **GPU profile:** Native Radeon TTS and the short-text priority and graphics-queue comparison ran on CT582. Wider workloads, per-process memory attribution and GPU cleanup across application lifecycle remain open. CPU and software Vulkan do not qualify.
 - **Physical and deployment gates:** Windows/Firefox certificate trust, microphone, speaker, audio quality, listening, and actual Proxmox guest/device/mount/identity behavior. Simulated nested-Proxmox evidence remains labeled simulation.
 

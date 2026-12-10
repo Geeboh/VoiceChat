@@ -68,6 +68,21 @@ class LiveVoiceToolsTests(unittest.TestCase):
         self.assertNotIn("ready", result)
         self.assertNotIn("C11", result)
 
+    @patch("voicechat.voice_tools.runtime_voices", return_value=("Ryan",))
+    def test_capability_lookup_does_not_silently_substitute_another_build_or_preset(self, inventory):
+        with patch.dict(self.tools.config["tts"], runtime_id="test:12", model_revision="model@34",
+                        supports_instructions=False):
+            declared = self.tools.call("voice_capabilities_get", {})
+            self.assertEqual(declared["runtime_id"], "test:12")
+            item = self.tools.call("voice_library_search", {})["items"][0]
+            selected = self.tools.call("voice_capabilities_get", {
+                "runtime_id": declared["runtime_id"], "voice_profile_id": item["item_id"]})
+            self.assertEqual((selected["selected_preset"], selected["declared_model_revision"]), ("Ryan", "model@34"))
+            self.assertEqual(selected["capabilities"]["delivery_instructions"], "unsupported")
+            for args in ({"runtime_id": "build:other"}, {"voice_profile_id": "runtime:other"}):
+                with self.subTest(args=args), self.assertRaises(BackendError):
+                    self.tools.call("voice_capabilities_get", args)
+
     def test_model_cannot_supply_grants_or_invoke_unimplemented_mutations(self):
         with self.assertRaises(BackendError):
             self.tools.call("voice_tools_list", {"grants": ["voice.write"]})

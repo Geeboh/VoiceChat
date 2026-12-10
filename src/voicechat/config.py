@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import ipaddress
 import json
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -19,6 +20,7 @@ DEFAULTS = {
             "framed_segments": False,
             "max_tokens": 1024, "reasoning_effort": ""},
     "tts": {"base_url": "http://127.0.0.1:8080", "voice": "ryan", "language": "English",
+            "runtime_id": "", "model_revision": "",
             "sample_rate": 24000, "timeout_seconds": 120, "max_new_tokens": 2048,
             "supports_instructions": True, "normalize_pronunciation": False},
     "stt": {"base_url": "", "language": "en", "timeout_seconds": 120},
@@ -85,6 +87,12 @@ def load(path: str | Path | None = None, *, require_token: bool = True) -> dict:
         validate_url(block["base_url"])
         if type(block["timeout_seconds"]) is not int or not 5 <= block["timeout_seconds"] <= 600:
             raise ValueError(f"{name}.timeout_seconds must be in 5..600")
+    pins = [config["tts"][key] for key in ("runtime_id", "model_revision")]
+    if (any(not isinstance(pin, str) or len(pin) > 160 or pin != pin.strip() or
+            (pin and not pin.isprintable()) for pin in pins) or bool(pins[0]) != bool(pins[1])):
+        raise ValueError("Set both tts.runtime_id and tts.model_revision to bounded printable identifiers, or leave both empty")
+    if pins[0] and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", pins[0]):
+        raise ValueError("tts.runtime_id must be a voice-library identifier (letters, digits, '.', '_', ':' or '-')")
     if config["tts"]["sample_rate"] != 24000:
         raise ValueError("This qwentts adapter requires 24000 Hz mono PCM")
     if type(config["tts"]["supports_instructions"]) is not bool:

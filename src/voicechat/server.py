@@ -21,12 +21,18 @@ import uuid
 
 from . import __version__
 from .assets import Assets, AssetError
-from .backends import BackendError, Cancelled, RequestToken, chat, chat_segments, speech, transcribe
+from .backends import BackendError, Cancelled, RequestToken, chat, chat_segments, runtime_voices, speech, transcribe
+from .generation_studio import GenerationStudio, StudioError
+from .profiles import ProfileStore, ProfileError
+from .vocal_palette import VocalPaletteError, VocalPaletteStore
 from .reference_inspection import inspect_reference
 from .voice_tools import SessionVoiceBroker, VoiceTools
 
 
 STATIC = Path(__file__).parent / "static"
+STATIC_ROUTES = {"/": "index.html", **{"/static/" + name: name for name in (
+    "app.js", "device-choice.js", "reference-inspection.js", "offload.js", "offload-worker.js",
+    "profiles.js", "generation-studio.js", "scene-mixer.js", "vocal-palette.js", "style.css")}}
 
 CANCELLED_ID_TTL = 60.0
 CANCELLED_ID_LIMIT = 4096
@@ -149,6 +155,35 @@ class Application:
         self.media_gate = threading.BoundedSemaphore(2)
         self.llm_gate = threading.BoundedSemaphore(2)
         self.cancelled_ids = OrderedDict()
+        self.store_lock = threading.Lock()
+        self._profiles = None
+        self._studio = None
+        self._palette = None
+
+    @property
+    def palette(self):
+        with self.store_lock:
+            if self._palette is None:
+                self._palette = VocalPaletteStore(Path(self.config["state_dir"]) / "vocal-palette.json", self.assets)
+            return self._palette
+
+    @property
+    def profiles(self):
+        with self.store_lock:
+            if self._profiles is None:
+                tts = self.config["tts"]
+                if not tts["runtime_id"] or not tts["model_revision"]:
+                    raise APIError("Set the speech runtime ID and model revision before using saved profiles", 503)
+                self._profiles = ProfileStore(Path(self.config["state_dir"]) / "voice-profiles.json",
+                                              runtime_id=tts["runtime_id"], model_revision=tts["model_revision"])
+            return self._profiles
+
+    @property
+    def studio(self):
+        with self.store_lock:
+            if self._studio is None:
+                self._studio = GenerationStudio(self.config, self.assets, self.tts_gate)
+            return self._studio
 
     def _prune_cancelled_ids(self, now):
         while self.cancelled_ids:
@@ -401,7 +436,7 @@ class Handler(BaseHTTPRequestHandler):
         outcome = "ok"
         try:
             function()
-        except (APIError, AssetError, BackendError) as exc:
+        except (APIError, AssetError, BackendError, ProfileError, StudioError, VocalPaletteError) as exc:
             outcome = type(exc).__name__
             if not self.response_started:
                 self.json_response({"error": str(exc), "request_id": request_id},
@@ -446,12 +481,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             return self.json_response({"application": "voicechat", "status": "ok", "version": __version__,
                                        "readiness": {"application": True, "backends": "not_probed"}})
-        if path in {"/", "/static/app.js", "/static/device-choice.js", "/static/reference-inspection.js", "/static/style.css",
-                    "/static/offload.js", "/static/offload-worker.js"}:
-            return self.send_file(STATIC / {"/": "index.html", "/static/app.js": "app.js",
-                "/static/device-choice.js": "device-choice.js", "/static/reference-inspection.js": "reference-inspection.js",
-                "/static/style.css": "style.css", "/static/offload.js": "offload.js",
-                "/static/offload-worker.js": "offload-worker.js"}[path])
+        if path in STATIC_ROUTES:
+            return self.send_file(STATIC / STATIC_ROUTES[path])
         self.authenticate()
         if path == "/api/status":
             c = self.app.config
@@ -460,23 +491,92 @@ class Handler(BaseHTTPRequestHandler):
                                  "read_only_voice_tools": c["llm"]["read_only_voice_tools"],
                                  "allow_session_voice_writes": c["llm"]["allow_session_voice_writes"],
                                  "tts_configured": bool(c["tts"]["base_url"]),
+                                 "tts_pins_configured": bool(c["tts"]["runtime_id"] and c["tts"]["model_revision"]),
                                  "stt_configured": bool(c["stt"]["base_url"]),
                                  "voice_cloning": False, "streaming_pcm_playback": True,
                                  "streaming_llm_segments": bool(c["llm"]["base_url"] and c["llm"]["model"] and c["llm"]["strict_json_schema"]),
                                  "automatic_turn_detection": bool(c["stt"]["base_url"]),
                                  "full_duplex": False, "automatic_cleanup": False,
                                  "audio_tools": bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))},
+                "llm": {"configured_model": c["llm"]["model"] or None,
+                        "roles": ["conversation", "delivery"] + (["tool planning"] if c["llm"]["read_only_voice_tools"] else []),
+                        "qualification": "not assessed", "automatic_fallback": False},
                 "voice": c["tts"]["voice"], "sample_rate": c["tts"]["sample_rate"],
                 "max_upload_bytes": c["max_upload_bytes"], "max_audio_seconds": c["max_audio_seconds"]})
         if path == "/api/assets":
             return self.json_response(self.app.assets.inventory())
         pieces = path.strip("/").split("/")
+        if pieces == ["api", "vocal-palette"]:
+            return self.json_response(self.app.palette.list())
+        if pieces[:2] == ["api", "studio"]:
+            if len(pieces) == 2:
+                return self.json_response(self.app.studio.list())
+            if len(pieces) == 3:
+                return self.json_response(self.app.studio.status(pieces[2]))
+        if pieces[:2] == ["api", "voice-profiles"]:
+            return self.profile_request(pieces[2:])
         if len(pieces) == 4 and pieces[:2] == ["api", "assets"] and pieces[3] == "export":
             fmt = parse_qs(parsed.query).get("format", ["native"])[0]
             with tempfile.TemporaryDirectory(prefix="export-", dir=self.app.assets.root / "tmp") as work:
                 output = self.app.assets.export(pieces[2], fmt, work)
                 return self.send_file(output, output.name)
         raise APIError("Endpoint not found", 404)
+
+    def selected_profile(self, identifier, revision, token):
+        profile = self.app.profiles.get(identifier, runtime_voices(self.app.config, token))
+        if (profile["revision"] != revision or profile["runtime_status"] != "listed" or
+                profile["provenance_status"] != "current"):
+            raise APIError("The selected profile changed or is unavailable on the current speech backend", 409)
+        return profile
+
+    def profile_request(self, parts, data=None):
+        store = self.app.profiles
+        if len(parts) == 2 and parts[1] == "history" and data is None:
+            return self.json_response({"revisions": store.history(unquote(parts[0]))})
+        if len(parts) > 1 and not (len(parts) == 2 and parts[1] == "restore" and data is not None):
+            raise APIError("Profile endpoint not found", 404)
+        with self.app.request(uuid.uuid4().hex, self.app.media_gate) as token:
+            voices = runtime_voices(self.app.config, token)
+        if data is None:
+            if not parts:
+                return self.json_response({"profiles": store.list(voices)})
+            return self.json_response(store.get(unquote(parts[0]), voices))
+        if not parts:
+            if set(data) - {"name", "voice", "description", "tags"} or not {"voice", "name"} <= data.keys():
+                raise APIError("Profile creation requires a preset voice and name, with optional description and tags")
+            return self.json_response(store.create(data["voice"], data["name"], voices,
+                                      description=data.get("description"), tags=data.get("tags")), 201)
+        item_id = unquote(parts[0])
+        if len(parts) == 2:
+            if set(data) != {"expected_revision", "revision"}:
+                raise APIError("Restore requires expected_revision and revision")
+            return self.json_response(store.restore(item_id, data["expected_revision"], data["revision"], voices))
+        if "expected_revision" not in data or set(data) - {"expected_revision", "name", "description", "tags"}:
+            raise APIError("Update requires expected_revision and profile label changes")
+        revision = data.pop("expected_revision")
+        return self.json_response(store.update(item_id, revision, voices, **data))
+
+    def palette_request(self, parts, data):
+        if len(parts) == 2 and parts[1] == "remove" and not data:
+            self.app.palette.remove(parts[0])
+            return self.json_response({"removed": True})
+        creating = not parts
+        if not creating and not (len(parts) == 2 and parts[1] == "resolve"):
+            raise APIError("Vocal palette endpoint not found", 404)
+        fields = {"profile_id", "profile_revision"}
+        if creating:
+            fields.update(("event", "asset_id", "grant"))
+        if set(data) != fields:
+            raise APIError("Supply the selected profile revision and only the fields required by this operation")
+        with self.app.request(uuid.uuid4().hex, self.app.media_gate) as token:
+            profile = self.selected_profile(data["profile_id"], data["profile_revision"], token)
+            tts = self.app.config["tts"]
+            pins = {"item_id": profile["item_id"], "revision": profile["revision"],
+                    "runtime_id": tts["runtime_id"], "model_revision": tts["model_revision"]}
+            if creating:
+                result = self.app.palette.add(data["event"], data["asset_id"], pins, data["grant"])
+                return self.json_response(result, 201)
+            return self.json_response(self.app.palette.resolve(parts[0], pins))
 
     def post(self):
         self.authenticate()
@@ -509,6 +609,27 @@ class Handler(BaseHTTPRequestHandler):
                     text = transcribe(self.app.config, wav, token)
             return self.json_response({"text": text, "generation_id": identifier})
         data = self.json_body()
+        parts = path.strip("/").split("/")
+        if parts[:2] == ["api", "vocal-palette"]:
+            return self.palette_request(parts[2:], data)
+        if parts[:2] == ["api", "voice-profiles"]:
+            return self.profile_request(parts[2:], data)
+        if parts[:2] == ["api", "studio"]:
+            if len(parts) == 2:
+                if not self.app.config["tts"]["runtime_id"] or not self.app.config["tts"]["model_revision"]:
+                    raise APIError("Set the TTS runtime ID and model revision before creating a durable job", 503)
+                voice = string(data, "voice", 120)
+                with self.app.request(uuid.uuid4().hex, self.app.media_gate) as token:
+                    if voice not in runtime_voices(self.app.config, token):
+                        raise APIError("Select a preset listed by the configured speech backend", 400)
+                return self.json_response(self.app.studio.create(data), 201)
+            if len(parts) == 4 and parts[3] in {"resume", "stop", "delete"}:
+                if data:
+                    raise APIError("Job control accepts an empty object")
+                studio = self.app.studio
+                action = {"resume": studio.resume, "stop": studio.stop, "delete": studio.delete}[parts[3]]
+                return self.json_response(action(parts[2]))
+            raise APIError("Generation Studio endpoint not found", 404)
         if path == "/api/references/inspect":
             if set(data) != {"reference_id"}:
                 raise APIError("Reference inspection requires only a reference_id")
@@ -551,6 +672,15 @@ class Handler(BaseHTTPRequestHandler):
                     if asset["kind"] != "reference" or asset.get("consent_declared") is not True:
                         raise APIError("Selected audio is not an authorized reference", 403)
                 return self.json_response(self.app.session_voice.set_reference_grant(identifier, reference_id))
+            if path == "/api/session-voice/profile":
+                if set(data) != {"session_id", "profile_id", "profile_revision", "expected_revision", "idempotency_key"}:
+                    raise APIError("Profile selection requires an exact profile and session revision")
+                with self.app.request(uuid.uuid4().hex, self.app.media_gate) as token:
+                    profile = self.selected_profile(data["profile_id"], data["profile_revision"], token)
+                    result = self.app.session_voice.select(
+                        identifier, profile["voice"], string(data, "expected_revision", 128),
+                        string(data, "idempotency_key", 128), {"voice.session.write"}, token)
+                return self.json_response(result)
             if path == "/api/session-voice/select":
                 if set(data) != {"session_id", "voice", "expected_revision", "idempotency_key"}:
                     raise APIError("Voice selection request has invalid fields")

@@ -22,6 +22,8 @@
   },
   "tts": {
     "base_url": "http://127.0.0.1:8080",
+    "runtime_id": "",
+    "model_revision": "",
     "voice": "ryan",
     "language": "English",
     "sample_rate": 24000,

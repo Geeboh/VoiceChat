@@ -63,6 +63,18 @@ class ConfigurationTests(unittest.TestCase):
             path.write_text('{"llm":{"framed_segments":true,"strict_json_schema":true}}')
             self.assertIs(load(path, require_token=False)["llm"]["framed_segments"], True)
 
+    def test_durable_voice_pins_are_optional_but_paired(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            for runtime, model in (("runtime:commit", ""), ("", "model@revision"), ("bad\nname", "model"),
+                                   ("runtime@commit", "model"), ("r" * 129, "model"),
+                                   (["runtime"], "model"), ("runtime", "m" * 161)):
+                path.write_text(json.dumps({"tts": {"runtime_id": runtime, "model_revision": model}}))
+                with self.subTest(runtime=runtime, model=model), self.assertRaises(ValueError):
+                    load(path, require_token=False)
+            path.write_text('{"tts":{"runtime_id":"runtime:commit","model_revision":"model@revision"}}')
+            self.assertEqual(load(path, require_token=False)["tts"]["runtime_id"], "runtime:commit")
+
     def test_lan_bind_must_use_proxy(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"
@@ -248,6 +260,7 @@ class HTTPTests(unittest.TestCase):
         config = copy.deepcopy(DEFAULTS)
         config["access_token"] = "secret-for-test-" + "a" * 32
         config["audio_dir"] = str(Path(cls.temporary.name) / "assets")
+        config["state_dir"] = str(Path(cls.temporary.name) / "state")
         config["allowed_origins"] = ["https://voice.test:8443"]
         base = f"http://127.0.0.1:{cls.backend.server_port}"
         config["llm"].update({"base_url": base + "/v1", "model": "fixture", "strict_json_schema": True})
@@ -336,6 +349,15 @@ class HTTPTests(unittest.TestCase):
             self.application.cancel(uuid.uuid4().hex)
         self.assertLessEqual(len(self.application.cancelled_ids), CANCELLED_ID_LIMIT)
 
+    def test_studio_and_palette_require_authentication_and_actual_pins(self):
+        for endpoint in ("/api/voice-profiles", "/api/studio", "/api/vocal-palette"):
+            with self.subTest(endpoint=endpoint):
+                self.assertEqual(self.request("GET", endpoint, authenticated=False)[0], 401)
+                self.assertEqual(self.request("POST", endpoint, {}, origin="https://not-allowed.test")[0], 403)
+        self.assertEqual(self.request("POST", "/api/studio", {"voice": "ryan", "text": "Hello.", "delivery": ""})[0], 503)
+        self.assertEqual(self.request("POST", "/api/voice-profiles", {"name": "Saved", "voice": "ryan"})[0], 503)
+        self.assertEqual(self.request("POST", "/api/vocal-palette", {"runtime_id": "invented"})[0], 400)
+
     def test_health_distinguishes_web_liveness_from_backend_readiness(self):
         status, _, raw = self.request("GET", "/health", authenticated=False)
         data = json.loads(raw)
@@ -356,6 +378,34 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertNotIn(self.application.config["access_token"].encode(), raw)
         self.assertNotIn(b"base_url", raw)
+        self.assertEqual(json.loads(raw)["llm"], {"configured_model": "fixture",
+                         "roles": ["conversation", "delivery"], "qualification": "not assessed", "automatic_fallback": False})
+
+    def test_profile_history_restore_and_studio_authentication(self):
+        root = "/api/voice-profiles"
+        for route in (root, "/api/studio"):
+            self.assertEqual(self.request("GET", route, authenticated=False)[0], 401)
+            self.assertEqual(self.request("POST", route, {}, origin="https://untrusted.test")[0], 403)
+        self.assertEqual(self.request("GET", root)[0], 503)
+        self.assertEqual(self.request("GET", "/api/studio/" + "0" * 32)[0], 404)
+        with patch.dict(self.application.config["tts"], runtime_id="fixture:1", model_revision="preset@2"):
+            status, _, raw = self.request("POST", root, {"name": "Saved preset", "voice": "Ryan"})
+            self.assertEqual(status, 201, raw)
+            profile = json.loads(raw)
+            item = root + "/" + profile["item_id"].replace(":", "%3A")
+            try:
+                self.assertEqual(json.loads(self.request("GET", item)[2])["voice"], "Ryan")
+                update = {"name": "Edited", "expected_revision": profile["revision"]}
+                self.assertEqual(self.request("POST", item, update)[0], 200)
+                self.assertEqual(self.request("POST", item, update)[0], 409)
+                status, _, raw = self.request("POST", item + "/restore", {"expected_revision": "r2", "revision": "r1"})
+                self.assertEqual(status, 200, raw)
+                self.assertEqual(json.loads(raw)["name"], "Saved preset")
+                history = json.loads(self.request("GET", item + "/history")[2])["revisions"]
+                self.assertEqual([r["revision"] for r in history], ["r1", "r2", "r3"])
+                self.assertEqual(self.request("POST", root, {"name": "Private", "voice": "private-reference"})[0], 404)
+            finally:
+                self.application._profiles = None
 
     def test_voice_inventory_only_exposes_runtime_presets(self):
         self.assertEqual(runtime_voices(self.application.config, RequestToken()), ("Ryan",))

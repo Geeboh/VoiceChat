@@ -153,7 +153,7 @@ class BackendHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/v1/audio/voices":
-            self.send_json({"voices": [{"name": "fixture", "kind": "speaker"}]})
+            self.send_json({"voices": [{"name": voice, "kind": "speaker"} for voice in ("fixture", "reader")]})
         else:
             self.send_json({"error": "not found"}, 404)
 
@@ -173,6 +173,7 @@ def app_server(backend_port, strict, root, framed=False):
                          "timeout_seconds": 15, "json_response_format": strict,
                          "strict_json_schema": strict, "framed_segments": framed})
     config["tts"].update({"base_url": f"http://127.0.0.1:{backend_port}", "voice": "fixture",
+                         "runtime_id": "fixture:1", "model_revision": "fixture-preset@1",
                          "timeout_seconds": 15})
     config["stt"]["base_url"] = f"http://127.0.0.1:{backend_port}"
     app = Server((config["listen_host"], config["listen_port"]), Application(config))

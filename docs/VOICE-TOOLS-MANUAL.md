@@ -74,6 +74,11 @@ manual, every library record, or every runtime parameter in each prompt.
 5. Use `voice_library_search` with a narrow query and bounded page size; retrieve
    full detail only for selected IDs with `voice_library_get`.
 
+`voice_capabilities_get` reports the observed preset inventory separately from
+administrator-declared runtime and model pins. For a narrower lookup, reuse its
+`runtime_id` and a preset `item_id` from `voice_library_search`. An absent pin
+means unknown. A declared instruction channel is not a listening result.
+
 An operation can be documented without being installed, ready, permitted, or tested.
 Read those states separately. Unknown capability is not supported capability. Refresh
 after a runtime change or a stale-revision error. Never invent a tool name, voice ID,

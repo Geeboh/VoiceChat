@@ -533,16 +533,26 @@ class VoiceTools:
                 "catalog_revision": self.revision}
 
     def _capabilities(self, args):
-        if args.get("voice_profile_id") or args.get("runtime_id"):
-            raise BackendError("Specific profile/runtime capability lookup is not implemented")
+        tts = self.config["tts"]
+        runtime_id = tts.get("runtime_id") or None
+        if "runtime_id" in args and args["runtime_id"] != runtime_id:
+            raise BackendError("The requested runtime is not the configured speech runtime")
         voices = runtime_voices(self.config, self.token)
-        configured = self.config.get("tts", {}).get("voice")
+        requested = args.get("voice_profile_id")
+        voice = next((name for name in voices if _preset_id(name) == requested), None)
+        if requested and voice is None:
+            raise BackendError("The requested preset is not in the current speech inventory")
+        configured = tts.get("voice")
         return {"runtime_inventory_observed": True, "runtime_voice_names": list(voices),
-                "configured_voice": configured,
-                "configured_voice_present": isinstance(configured, str) and configured.casefold() in {voice.casefold() for voice in voices},
-                "qualification": "not assessed", "capabilities": [],
-                "note": "Runtime inventory confirms names only; it does not establish model qualification, C11, or active session state."}
-
+                "configured_voice": configured, "selected_preset": voice,
+                "configured_voice_present": isinstance(configured, str) and any(
+                    configured.casefold() == name.casefold() for name in voices),
+                "runtime_id": runtime_id,
+                "declared_model_revision": tts.get("model_revision") or None,
+                "qualification": "not assessed", "capabilities": {
+                    "delivery_instructions": "configured" if tts.get("supports_instructions") else "unsupported",
+                    "speech_format": "mono s16le PCM at 24000 Hz"},
+                "note": "Preset names were observed. Runtime and model pins are administrator declarations, not attestations or listening results."}
     def _library_search(self, args):
         kinds = args.get("kinds")
         if kinds is not None and any(kind != "voice_profile" for kind in kinds):

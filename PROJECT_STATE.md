@@ -253,10 +253,14 @@ qualified production model configuration.
 
 ## Next implementation step
 
-Keep the existing QEMU VM and CT582. Complete pristine GitHub installation in a
-disposable overlay. Exercise the browser's real microphone permission dialog in the
-VM, then replay known speech through native STT, a local LLM and Radeon TTS.
-Keep model qualification and physical listening separate. Continue M2 and VT1 while
+Keep the existing QEMU VM and CT582. A pristine-start GitHub installation on a
+disposable overlay recovered after a package timeout. Repeat install, update,
+controlled failure recovery, rollback, preservation uninstall and reinstall passed.
+An uninterrupted first install remains open. A headed Firefox run on `2440b76` completed a known-speech
+turn using real STT, the VM's local protocol-test LLM, Radeon TTS and virtual output.
+Generation through playback took 27.098 s. See [measured stages](docs/VALIDATION.md).
+Repeat with the qualified production checkpoint. Keep Windows listening separate.
+Continue M2 and VT1 while
 target-only gates remain pending. The first voice-tool slice is discovery, supported
 session voice selection, audition, and undo. Persistent personas and clones and the bounded
 scene layer follow. Do not treat schemas or documentation as live tools or a completed

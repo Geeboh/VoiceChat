@@ -39,6 +39,25 @@ The deployed service reads `/etc/voicechat/config.json`. The installer creates a
 random `access_token`; the example intentionally has an empty placeholder. Startup
 refuses an empty or short token. Do not paste the token into a URL or commit it.
 
+Durable preset profiles and resumable synthesis need two additional declarations
+under `tts`: `runtime_id` and `model_revision`. Set both to identify the runtime
+build and exact checkpoint served at `tts.base_url`. For a managed installation,
+consult `/etc/voicechat/tts-runtime.json` on the machine running that backend.
+Include the model artifact identity, not just a family name. Update the pair if
+the service changes. These are administrator declarations, not remote attestations
+or listening qualifications. Leave both empty to use ordinary chat and audition
+without claiming a known runtime.
+The runtime ID follows the voice-library schema: 1–128 characters, starting with a
+letter or digit, followed by letters, digits, dots, underscores, colons or hyphens.
+The model revision accepts up to 160 printable characters.
+
+Voice Laboratory saves preset labels and immutable revisions. Restoring an earlier
+revision creates a new revision. Selecting the preset changes only this session.
+Generation Studio stores text, completed segments and job state under `state_dir`;
+those files are private. Removing a finished job does not remove the library asset.
+Stop the app before restoring a backup. Preserve both the state and audio directories
+as one backup; older binaries cannot be assumed to understand newer state versions.
+
 The app binds to a loopback address on port 8765. Its current configuration validator
 refuses a non-loopback bind. Use the documented LAN HTTPS proxy and add its exact
 origin, including a non-default port, to `allowed_origins`:

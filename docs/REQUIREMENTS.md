@@ -12,7 +12,7 @@ evidence. Milestones are defined in `ROADMAP.md`.
 | C01 | All inference, audio processing and conversation data stay on configured local services | F | M1: complete a session with internet access blocked after installation |
 | C02 | Windows browser UI over LAN HTTPS, including Firefox microphone permission and audio output | F | M1: actual browser secure-context and microphone/playback test |
 | C03 | Configurable local LLM URL/model, authenticated when needed; no assumption about Agentic580's API | F / one real API turn with VM `qwen3:4b` | M1: [measured protocol result](VALIDATION.md); production checkpoint qualification and browser acceptance remain separate |
-| C04 | Typed and explicitly recorded input with editable transcription | F | M1: record, inspect transcript, submit, hear answer |
+| C04 | Typed and explicitly recorded input with editable transcription | F / Ubuntu Firefox completed one known-speech turn with real STT, local LLM, Radeon TTS and virtual playback | M1: physical Windows microphone and output remain separate |
 | C05 | Hands-free VAD, turn completion, configurable pause tolerance and push-to-talk fallback | F | M2: browser capture controls exist; real pauses, false starts and long utterances remain acceptance gates |
 | C06 | Incremental LLM answers segmented for TTS with bounded queues and coherent prosody | F/P | M2: opt-in framed strict output releases complete validated segments early; real-model quality and sustained queue latency remain open |
 | C07 | Stop/interrupt flushes browser playback and propagates to every upstream stage | F/P | M2: no stale audio/events from an older generation; compute-stop timing measured |
@@ -38,8 +38,8 @@ evidence. Milestones are defined in `ROADMAP.md`.
 | S01 | Upload or record reference audio, listen, trim, align reference transcript and record provenance | F/P | M4: local inspection measures duration, channels, sample rate, peak level and silence on the selected reference; trimming, transcript alignment and listening remain open |
 | S02 | Clone registration, persistence, model-specific readiness and identity audition | P | M4: restart reconstructs runtime registry; held-out voice similarity test |
 | S03 | Separate cloning capability from instruction-controlled CustomVoice; no silent quality substitution | F/design | M4: Base rejects instructions; UI honestly shows allowed controls |
-| S04 | Standalone long-form generation, segmented jobs, progress, cancellation and resumable outputs | F/P | M5: partial jobs, restart, concatenation and boundary quality |
-| S05 | Voice comparison and saved presets remember engine/model/revision/voice/reference provenance | P | M4/M5: portable export/import and unavailable-model recovery |
+| S04 | Standalone long-form generation, segmented jobs, progress, cancellation and resumable outputs | F/P | M5: Firefox stopped and resumed a job and exported the assembled FLAC. Native long-form quality and boundary listening remain open. |
+| S05 | Voice comparison and saved presets remember engine/model/revision/voice/reference provenance | F/P | Saved preset revisions bind declared runtime/model and a listed voice. Cross-deployment profile import and qualified clone comparison remain open. |
 | A01 | Browser upload/download, bounded formats/sizes/duration, safe generated asset IDs | F | M1: traversal, MIME mismatch, malformed audio and concurrent upload tests |
 | A02 | Lossless integer PCM references/masters stored as FLAC; lossy/floating originals retain provenance | F/P | M4: decoded sample equality where lossless conversion is promised |
 | A03 | Opus listening/conversation exports and optional WAV compatibility; no giant WAV default archive | F | M1/M5: decode/play exported media and retain codec metadata |
@@ -94,7 +94,7 @@ The [VT/SA work plan](../config/voice-tools-roadmap.json) supplements the M mile
 | T05 | Younger/older and masculine/feminine/androgynous vocal variants preserve source lineage and declare transformation method | P / VT4: native/DSP/conversion distinctions and identity listening gate |
 | T06 | Persona/profile/preferences have scoped versioned updates and undo; ordinary delivery remains freeform | P / VT2–VT5: revision/idempotency and genuine feedback provenance |
 | T07 | Multiple actors interact in bounded scenarios with separate roles, knowledge, voices and user agency | P / SA4: actual turn/overlap scheduling, no fabricated real-user actions |
-| T08 | Listener/source positions, directions, motion, distance and output modes have explicit coordinate and renderer semantics | P / SA2: real HRTF/pan/output tests, declared near-field/occlusion limits |
+| T08 | Listener/source positions, directions, motion, distance and output modes have explicit coordinate and renderer semantics | F/P / SA2: bounded browser playback supports stereo pan, distance attenuation and generic HRTF on supported devices. Calibrated spatial listening remains open. |
 | T09 | Measured IRs, synthetic rooms and physical solvers are separate; imported assets retain license/layout/hash/provenance | P / SA2: channel/gain/import and attribution evidence |
 | T10 | Weather, ambience, voice effects and scene buses are independently adjustable and composable | P / SA3: bounded graphs, smooth changes, headroom/latency and dry source preservation |
 | T11 | Inner narration, ear-separated binaural beats, monaural patterns and pulses have distinct routes; preset labels do not claim measured brain states | P / SA3: actual signal/channel tests and listening feedback |
@@ -102,9 +102,9 @@ The [VT/SA work plan](../config/voice-tools-roadmap.json) supplements the M mile
 | T13 | Scene exports include optional dry stems, mix and reproducible recipe/attribution pack | P / SA5: render/export and reconstruction evidence |
 | T14 | Actor Stop, scene Stop and emergency all-audio Stop have explicit scopes and actual acknowledgements | P / SA1–SA5: no orphaned loops/tails/jobs or stale restart |
 | T15 | General builds/tests run in a VM; the explicitly authorized D12 GPU test LXC permits its native preparation and inference tests; removed preflight CT581 is not a dependency | Policy / every VT/SA task: recorded environment and separate GPU/browser/listening gates |
-| T16 | Capability-based target selection and browser CPU/GPU offload; optional versioned native desktop worker; no silent target/fallback changes | P / VT1: capability probes and explicit target/failure receipts in the isolated VM |
+| T16 | Capability-based target selection and browser CPU/GPU offload; optional versioned native desktop worker; no silent target/fallback changes | F/P / VT1: Firefox verified CPU clip analysis, cancellation and refusal of unavailable WebGPU. Physical WebGPU execution and a native desktop worker remain open. |
 | T17 | Typed nonverbal vocal events remain distinct from dialogue and delivery metadata | P / SA3: event validation, scheduling, cancellation and Stop behavior |
-| T18 | Voice-specific vocal palettes support qualified generative or cached coughs, sighs, laughter, sneezes, groans, yells and other events with provenance | P / VT2/SA3: per-voice capability, source/runtime or asset lineage, and listening evidence |
+| T18 | Voice-specific vocal palettes support qualified generative or cached coughs, sighs, laughter, sneezes, groans, yells and other events with provenance | F/P / VT2/SA3: cached event playback requires a matching preset revision, authorized asset and explicit rights. Generative event synthesis and listening remain open. |
 
 ## Scope discipline
 

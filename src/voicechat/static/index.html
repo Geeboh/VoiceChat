@@ -8,6 +8,10 @@
   <script src="/static/device-choice.js" defer></script>
   <script src="/static/reference-inspection.js" defer></script>
   <script src="/static/offload.js" defer></script>
+  <script src="/static/profiles.js" defer></script>
+  <script src="/static/generation-studio.js" defer></script>
+  <script src="/static/scene-mixer.js" defer></script>
+  <script src="/static/vocal-palette.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -33,6 +37,7 @@
         <button class="tab selected" data-panel="conversation" type="button">Conversation</button>
         <button class="tab" data-panel="laboratory" type="button">Voice Laboratory</button>
         <button class="tab" data-panel="library" type="button">Audio Library</button>
+        <button class="tab" data-panel="studio" type="button">Generation Studio</button>
         <button class="tab" data-panel="system" type="button">System</button>
       </nav>
       <section id="conversation" class="panel">
@@ -64,6 +69,13 @@
           <div class="toolbar"><button type="submit" class="primary">Audition</button><button id="save-audio" type="button" class="quiet" disabled>Save completed audio</button></div>
           <p class="hint">The current CustomVoice profile uses preset voices. Cloning is a separate model and validation milestone.</p>
         </form>
+        <section class="card"><h2>Saved preset profiles</h2><div id="voice-profiles"></div></section>
+        <div id="vocal-palette" class="card"></div>
+      </section>
+      <section id="studio" class="panel" hidden>
+        <h1>Long-form generation</h1>
+        <p>Save a synthesis job on this server. Completed segments can be reused when you resume with the same runtime and model.</p>
+        <div id="generation-studio" class="card"></div>
       </section>
       <section id="library" class="panel" hidden>
         <div class="section-heading"><div><p class="eyebrow">KEEP WHAT MATTERS</p><h1>Your audio.</h1></div><button id="refresh-assets" class="quiet" type="button">Refresh</button></div>
@@ -81,6 +93,7 @@
           <p class="hint wide">Imports one verified VoiceChat audio pack. Existing assets are never replaced.</p>
         </form>
         <section id="audio-offload" class="card" aria-labelledby="audio-offload-heading"></section>
+        <div id="scene-mixer" class="card"></div>
         <div id="asset-warning" class="notice" hidden></div>
         <h2>Saved audio</h2><div id="assets" class="asset-grid"></div>
         <div class="section-heading compact"><h2>Trash</h2><button id="preview-purge" class="danger quiet" type="button">Preview permanent removal</button></div>
@@ -89,6 +102,7 @@
       </section>
       <section id="system" class="panel" hidden>
         <p class="eyebrow">CLEAR ABOUT WHAT'S READY</p><h1>System status.</h1>
+        <div class="card"><h2>Local language model</h2><p id="llm-identity"></p></div>
         <div class="card"><div id="capabilities"></div><p class="hint">Incremental speech requires an LLM endpoint that guarantees strict JSON Schema output; otherwise VoiceChat uses explicit-turn chat and speech. Configured endpoints are not connection-tested here.</p></div>
         <div class="card"><h2>This build</h2><p>Authenticated local UI, strict-schema incremental LLM-to-speech segments when configured, streamed PCM playback, push-to-talk or hands-free voice activity detection, local speech recognition, audio uploads, exports, Trash and reviewed cleanup. Explicit-turn chat and speech remain available without strict-schema streaming.</p><p>Continuous full-duplex conversation, cloning and multi-engine comparisons remain development milestones.</p><p>Administrator settings live in <code>/etc/voicechat/config.json</code>. Backends connect only to local or private network addresses.</p></div>
       </section>

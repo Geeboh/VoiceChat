@@ -7,7 +7,7 @@ import sys
 
 from . import __version__
 from .config import load
-from .server import Application, Server, STATIC
+from .server import Application, Server, STATIC, STATIC_ROUTES
 
 
 def main(argv=None):
@@ -18,7 +18,7 @@ def main(argv=None):
     try:
         if args.self_check:
             load(args.config, require_token=bool(args.config))
-            for name in ("index.html", "app.js", "reference-inspection.js", "style.css"):
+            for name in STATIC_ROUTES.values():
                 if not (STATIC / name).is_file():
                     raise ValueError(f"Missing static asset: {name}")
             print(json.dumps({"application": "voicechat", "status": "ok", "version": __version__, "scope": "static self-check; no backend or hardware validation"}))
