@@ -184,6 +184,18 @@ class LifecycleTests(unittest.TestCase):
         life.packages(self.layout, "http://192.168.1.106:3142", True)
         self.assertIn('Acquire::https::Proxy "DIRECT";', self.layout.proxy.read_text())
 
+    def test_interrupted_unpack_is_not_retried_as_download_failure(self):
+        calls = []
+        def interrupt(argv, **kwargs):
+            calls.append(argv)
+            if "--no-download" in argv:
+                raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+        with patch.object(life, "run", side_effect=interrupt), self.assertRaisesRegex(life.LifecycleError, "dpkg --configure -a"):
+            life.packages(self.layout, None, False)
+        self.assertEqual(len(calls), 3)
+        self.assertIn("--download-only", calls[1])
+        self.assertIn("--no-download", calls[2])
+
     def test_existing_voice_group_is_reused_explicitly(self):
         voice = types.SimpleNamespace(pw_uid=999, pw_gid=22)
         voice_group = types.SimpleNamespace(gr_gid=22)

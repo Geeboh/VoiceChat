@@ -231,20 +231,29 @@ def packages(layout: Layout, proxy: str | None, skip: bool) -> None:
         return
     env = os.environ.copy()
     env["DEBIAN_FRONTEND"] = "noninteractive"
-    # Each complete retry re-resolves DNS/routes, including newly acquired DHCP leases.
+    required = ["python3", "curl", "ca-certificates", "ffmpeg", "openssl"]
     options = ["-o", "Acquire::Retries=2", "-o", "Acquire::http::Timeout=20",
                "-o", "Acquire::https::Timeout=20", "-o", "DPkg::Lock::Timeout=120"]
     for attempt in range(1, 4):
-        log("packages", f"APT attempt {attempt}/3 (network and cache may still be becoming ready).", layout)
+        log("packages", f"APT index/download attempt {attempt}/3.", layout)
         try:
             run(["apt-get", *options, "update"], timeout=480, env=env)
-            run(["apt-get", *options, "install", "-y", "--no-install-recommends",
-                 "python3", "curl", "ca-certificates", "ffmpeg", "openssl"], timeout=600, env=env)
-            return
-        except (LifecycleError, subprocess.TimeoutExpired):
+            run(["apt-get", *options, "install", "--download-only", "-y", "--no-install-recommends",
+                 *required], timeout=600, env=env)
+            break
+        except (LifecycleError, subprocess.TimeoutExpired) as error:
+            log("package_fetch_failed", f"Attempt {attempt}/3: {error}", layout)
             if attempt == 3:
-                raise LifecycleError("APT failed after three bounded attempts. Inspect DHCP, proxy reachability, and lifecycle log, then rerun install.")
+                raise LifecycleError(f"Package download failed: {error}. Check DHCP and proxy reachability before resuming.") from error
             time.sleep(3 * attempt)
+    log("package_install", "Installing cached packages; unpacking and configuration can take up to one hour.", layout)
+    try:
+        run(["apt-get", *options, "install", "--no-download", "-y", "--no-install-recommends",
+             *required], timeout=3600, env=env)
+    except (LifecycleError, subprocess.TimeoutExpired) as error:
+        raise LifecycleError(f"Package installation failed: {error}. Check for active apt/dpkg processes. "
+                             "If dpkg reports an interrupted transaction, finish it with sudo dpkg --configure -a "
+                             "inside the guest before rerunning install. Do not remove lock files.") from error
 
 
 def ensure_account() -> tuple[int, int]:
