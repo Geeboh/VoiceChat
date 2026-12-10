@@ -38,7 +38,8 @@ quality guarantees. Sources: [FLAC](https://xiph.org/flac/faq.html) and
 
 1. Require authenticated, same-origin submission with byte/duration limits.
 2. Store under an application-generated temporary name within a controlled directory.
-3. Inspect the actual media using bounded ffprobe; extension/MIME alone is insufficient.
+3. Inspect the actual media using bounded ffprobe. Reject a container that does not
+   match its filename extension; an `.opus` file must also contain Opus audio.
 4. Reject malformed, empty, over-limit or unsupported media with an actionable error.
 5. Preserve the original or verified lossless canonical master and its checksum.
 6. Generate model-specific trimmed/resampled/normalized derivatives separately.

@@ -21,7 +21,8 @@ class AssetError(ValueError):
 
 
 ID = re.compile(r"^[0-9a-f]{32}$")
-EXTENSIONS = {".wav", ".flac", ".ogg", ".opus", ".mp3", ".m4a", ".aac", ".webm"}
+CONTAINERS = {".wav": "wav", ".flac": "flac", ".ogg": "ogg", ".opus": "ogg",
+              ".mp3": "mp3", ".m4a": "m4a", ".aac": "aac", ".webm": "webm"}
 # Permit self-contained audio containers only. file/pipe protocols alone still
 # allow concat/HLS playlists to read other local files through nested inputs.
 MEDIA_INPUT_OPTIONS = ["-protocol_whitelist", "file,pipe", "-format_whitelist",
@@ -66,6 +67,10 @@ def probe(path, max_seconds):
         audio = [s for s in streams if s.get("codec_type") == "audio"]
         if len(audio) != 1 or any(s.get("codec_type") != "audio" for s in streams):
             raise AssetError("Upload one audio track without video or embedded cover art")
+        extension = path.suffix.lower()
+        if (CONTAINERS.get(extension) not in result["format"]["format_name"].split(",")
+                or (extension == ".opus" and audio[0]["codec_name"] != "opus")):
+            raise AssetError("The detected audio format does not match the filename extension")
         duration_value = result.get("format", {}).get("duration")
         if duration_value in (None, "N/A"):
             duration_value = audio[0].get("duration")
@@ -229,7 +234,7 @@ class Assets:
 
     def import_audio(self, body, filename, kind="reference", title="", consent=False):
         extension = Path(filename).suffix.lower()
-        if extension not in EXTENSIONS or kind not in {"reference", "generated", "recording"}:
+        if extension not in CONTAINERS or kind not in {"reference", "generated", "recording"}:
             raise AssetError("Unsupported audio extension or asset kind")
         identifier = uuid.uuid4().hex
         with self.lock, tempfile.TemporaryDirectory(prefix="import-", dir=self.area_directory("tmp")) as work:
@@ -376,7 +381,7 @@ class Assets:
             return output
 
     def stt_wav(self, body, extension, destination):
-        if extension not in EXTENSIONS:
+        if extension not in CONTAINERS:
             raise AssetError("Unsupported microphone recording format")
         source = Path(destination) / ("recording" + extension)
         source.write_bytes(body)
