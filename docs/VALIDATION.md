@@ -399,13 +399,42 @@ The same run stopped and resumed a Studio job, played the resulting library
 asset in the palette and scene, and exported mono FLAC at 24 kHz. Playback used
 a private null sink. This does not establish audible pronunciation or identity.
 
+### Native optimizer and pristine installation
+
+CT582 ran three disposable workers against the pinned Radeon CustomVoice runtime.
+Each profile made eight synthesis requests. The first-PCM measurements below start
+at HTTP submission to an already loaded worker; they exclude model-load time.
+
+| Profile | First short request | Warm short request | First request after 60 s idle | Warm long RTF (two requests) |
+| --- | ---: | ---: | ---: | --- |
+| Baseline | 78.82 ms | 49.51 ms | 3650.31 ms | 0.2152, 0.2102 |
+| Memory priority | 76.80 ms | 51.17 ms | 4355.29 ms | 0.2108, 0.2103 |
+| Graphics queue | 76.94 ms | 53.65 ms | 3976.21 ms | 0.2168, 0.2132 |
+
+All three profiles identified the Radeon, returned nonzero PCM, and completed
+a new request after client cancellation. GPU activity counters covered the
+whole device. Concurrent CPU whisper.cpp requests returned HTTP 200 in
+0.934–1.021 s; this particular matrix did not score their transcripts.
+Neither option improved both timing measures on every comparable sample.
+The runner skipped the combined profile and left the production settings alone.
+It did not measure a CPU TTS profile, physical output, or the time at which
+upstream computation stopped. Service PIDs survived the disposable worker runs.
+
+A separate pristine Ubuntu 24.04.5 VM installed
+`85a2377c45ae47c06ed0e7f446f88de766e035f4` uninterrupted from GitHub, using
+that SHA in both the bootstrap URL and `--ref`. Its `/opt/models` was guest-local
+and initially empty. Doctor verified the source; systemd reported active and
+enabled; the configured loopback `/health` returned `ok`; `dpkg --audit` was
+clean. This checks installation, not inference. A different run without the
+model-store directory failed explicitly before starting the service.
+
 ## Acceptance still required
 
 Use the [acceptance gates](ACCEPTANCE.md) and record separate evidence for each:
 
-- **Isolated Ubuntu 24.04 VM:** obtain an uninterrupted fresh GitHub installation on the release candidate. Repeat the preservation gates on the shipping revision. The interrupted installation and lifecycle results above apply to their named revisions.
+- **Isolated Ubuntu 24.04 VM:** repeat the pristine installation and preservation gates on the shipping revision. Installation and lifecycle evidence above applies only to the named revisions.
 - **VM application integration:** qualify an uncensored local production LLM, exercise additional chat scenarios, backend failure and recovery, and verify diagnostic completeness. The published-candidate Firefox run used real STT/TTS and a protocol-test LLM.
-- **GPU profile:** Native Radeon TTS and the short-text priority and graphics-queue comparison ran on CT582. Wider workloads, per-process memory attribution and GPU cleanup across application lifecycle remain open. CPU and software Vulkan do not qualify.
+- **GPU profile:** CT582 measured the bounded Radeon profiles above. Per-process memory attribution, longer idle and contention sweeps, and GPU cleanup across application update, rollback and uninstall remain open.
 - **Physical and deployment gates:** Windows/Firefox certificate trust, microphone, speaker, audio quality, listening, and actual Proxmox guest/device/mount/identity behavior. Simulated nested-Proxmox evidence remains labeled simulation.
 
 M0 and M1 remain incomplete. M2 implementation is underway and has not passed its acceptance gates.

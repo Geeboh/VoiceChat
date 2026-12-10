@@ -157,9 +157,10 @@ matrix across cold, warm, idle, voice change, concurrency, cancellation, and mix
 workloads before optimizer conclusions. GPU-requested tests require verified hardware
 acceleration and must report failure when it is unavailable, not substitute CPU or
 software Vulkan. Test GPU sharing deliberately.
-CT582 completed the short-text baseline, memory-priority and graphics-queue trials.
+CT582 ran the short/long, voice-change, 60-second idle, cancellation and CPU STT
+workloads against the baseline, memory-priority and graphics-queue profiles.
 Neither option justified changing defaults. See the [native measurements](VALIDATION.md).
-This trial does not cover the full workload matrix.
+Longer contention, per-process residency and listening remain separate gates.
 Bare-metal PCIe/SR-IOV passthrough and Venus paravirtualized Vulkan are separate
 profiles; Venus does not satisfy PCIe passthrough acceptance.
 Optional acoustic affect is a separately evaluated extension, not inferred certainty.

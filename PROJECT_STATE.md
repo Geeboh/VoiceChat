@@ -252,10 +252,11 @@ qualified production model configuration.
 
 ## Next implementation step
 
-Keep the existing QEMU VM and CT582. A pristine-start GitHub installation on a
-disposable overlay recovered after a package timeout. Repeat install, update,
-controlled failure recovery, rollback, preservation uninstall and reinstall passed.
-An uninterrupted first install remains open. A headed Firefox run on `2440b76` completed a known-speech
+Keep the existing QEMU VM and CT582. A pristine Ubuntu 24.04.5 VM installed
+`85a2377` from GitHub with an empty guest-local model store; doctor verified
+source and application health. Earlier runs exercised interrupted installation,
+repeat install, failed update recovery, rollback, preservation uninstall and reinstall.
+A headed Firefox run on `2440b76` completed a known-speech
 turn using real STT, the VM's local protocol-test LLM, Radeon TTS and virtual output.
 Generation through playback took 27.098 s. See [measured stages](docs/VALIDATION.md).
 Repeat with the qualified production checkpoint. Keep Windows listening separate.
