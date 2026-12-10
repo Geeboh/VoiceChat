@@ -20,9 +20,25 @@ the active OMP history and completing available VM acceptance work.
 
 ## Working rules
 
-- Preserve existing user work. CT 581 was removed after feasibility checks; retain its
-  measurements as historical evidence and do not depend on or recreate it for testing.
-  Run all builds, native runtime compilation, installation tests, integration tests and
+- **2026-12-10 authorized GPU target:** the owner now explicitly requests a new
+  unprivileged LXC with shared Radeon access and SSH for OMP. Follow
+  `docs/GPU-TEST-LXC.md` and `prompts/GPU-LXC-OMP.md`. Native preparation, necessary
+  compilation and GPU inference/integration tests may run in that named new guest.
+  This limited exception supersedes earlier blanket external-LXC prohibitions.
+  Source/unit/package checks and destructive lifecycle tests remain in the isolated
+  VM. The request does not authorize replacing an occupied CT, deleting array data,
+  rebinding the host GPU or granting SSH access to the Proxmox host.
+- The owner explicitly requested automatic client-key preparation after the old VM
+  key path was absent. The GPU launcher may create/reuse its dedicated root-owned
+  key directory inside the selected existing OMP client (default CT580), export the
+  public half and record its private-key path. Preserve unrelated SSH state and keep
+  private key material inside that client. Preview does not create keys.
+- Preserve existing user work. The former CT581 preflight deployment was removed;
+  retain its measurements as historical evidence and do not depend on its old runtime.
+  The GPU launcher now prompts with Proxmox's next available cluster ID. A deliberately
+  selected, currently unused number creates a fresh provisioning identity; it does not
+  restore or inherit evidence from a removed guest that once used that number.
+  Except for the authorized GPU target above, run builds, native runtime compilation, installation tests, integration tests and
   destructive lifecycle tests inside an isolated Ubuntu 24.04 test VM. Keep the source
   checkout separate from the installed test application and use VM snapshots for repeatable
   clean states. Source authoring may occur in the checkout. Read
@@ -35,7 +51,7 @@ the active OMP history and completing available VM acceptance work.
 - Keep Proxmox host actions separate from guest packages, services, and application code.
   Retain the unprivileged LXC path with managed `devN` GPU attachments, the verified
   GID1000 mapping, the array bind mount, and the existing service account.
-- Do not depend on an external LXC or production deployment for development and testing.
+- Except for the authorized GPU target above, do not depend on an external LXC or production deployment for development and testing.
   Validate nested Proxmox behavior only in an isolated test environment where practical,
   and label simulated results.
 - Discover local virtualization, GPU, render-node, permission, and Vulkan capabilities

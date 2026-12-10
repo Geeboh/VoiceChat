@@ -9,15 +9,19 @@ can remain in another guest; no assumption about its model or port is built in.
 
 ## Test and deployment environments
 
-Development builds, native compilation, installation, integration tests, and destructive
-lifecycle tests run in an isolated Ubuntu 24.04 test VM. Keep its source checkout
+General development builds, source/package checks and destructive lifecycle tests
+run in an isolated Ubuntu 24.04 test VM. The owner's authorized GPU test LXC is the
+limited exception for native preparation, necessary compilation and GPU/integration
+tests; see [the target instructions](GPU-TEST-LXC.md). Keep the VM's source checkout
 separate from the installed application, and use VM snapshots/restores for repeatable
 clean states. This VM is a test boundary, not the production deployment.
 
 Production remains a Proxmox-managed LXC with the existing account/GID, managed render
 device, and models-array mount. Provisioning does not depend on a fixed container ID.
-CT 581 is not active and must not be recreated. A simulated nested-Proxmox result is
-not evidence of actual Proxmox behavior.
+The removed preflight deployment is not active or required. A new guest selected
+through the launcher's next-free-ID prompt receives a fresh identity, including when
+an old number is legitimately reused. A simulated nested-Proxmox result is not
+evidence of actual Proxmox behavior.
 
 When physical GPU passthrough into the VM is unavailable, CPU inference and
 hardware-independent coverage continue. A requested GPU test must fail explicitly
@@ -25,12 +29,11 @@ unless hardware acceleration is verified; software Vulkan and CPU fallback are n
 GPU results. Physical Radeon performance and Windows/Firefox microphone, speaker, and
 listening acceptance remain separate target gates.
 
-The current workspace is itself an LXC. QEMU 8.2.2, `qemu-img`, `cloud-localds`,
-`/dev/kvm`, and `/dev/dri/renderD128` are present. The Ubuntu 24.04 VM booted with 8
-vCPUs and 16 GiB RAM, but has no `/dev/dri` device. Ollama 0.40.21 with Qwen3:4b
-returned a direct CPU inference response; VoiceChat has not been installed or
-configured there. Host `vulkaninfo` is unavailable. Historical RX 5700 XT results
-remain in `VERIFIED-BASELINE.md` and are not current VM results.
+Earlier workspace and VM observations are recorded in [project state](../PROJECT_STATE.md)
+and [validation](VALIDATION.md); inspect current access before running native tests.
+The owner has reported the new CT582 ready for OMP with physical render/Vulkan access,
+while native GPU inference remains pending. Historical RX 5700 XT measurements remain
+in `VERIFIED-BASELINE.md` and are not results from the current VM or new GPU guest.
 
 ```mermaid
 flowchart TD

@@ -2,6 +2,31 @@
 
 ## Unreleased — LLM voice tools and interactive audio scenes
 
+- Prompt for the GPU test container number when `--ctid` is omitted. Enter accepts
+  Proxmox's next free cluster VM/LXC ID; explicit IDs support automation. Resume
+  requires the original explicit ID and never allocates a new target.
+- Fix official template discovery for both two-column and architecture-suffixed
+  Proxmox catalogue output, retaining checksum validation when reusing cached images.
+- Normalize Proxmox's raw-comment and encoded description formats without relaxing
+  exact ownership checks. Record successful `pct create` before validation and add
+  guarded reconciliation for interrupted checkpoints and the known legacy failure.
+- Add explicit early `--upgrade-provisioner` recovery with private backups and source
+  history. Keep the resource/key plan frozen and refuse new source changes after
+  foundation installation starts. Retrying an already-applied upgrade is a no-op,
+  allowing the same command to resume later failures. Preserve the owner's now-working CT582.
+- Record the owner-reported GPU guest handoff separately from CI, authenticated SSH,
+  native inference and physical browser/listening acceptance.
+- Remove the manual OMP key-copy prerequisite. The GPU launcher automatically
+  creates/verifies a dedicated key in the selected running client CT, exports only
+  the public half and records its identity path in the handoff. Preserve existing
+  keys, validate pairs, recover an owned missing public half and retain the frozen
+  key on resume. Preview remains free of client-key mutation.
+- Add the explicitly requested Proxmox GPU test LXC launcher: managed shared Radeon,
+  preserved GID1000 model mount, client-public-key SSH, separate operator
+  account with guest sudo, private stage logs, live device/store checks and an OMP
+  handoff. Resume keeps the original identity/source and refreshes actual readiness.
+- Base GPU-target work on the published OMP/feature integration and record its limited
+  exception to VM-only testing. Source/package checks remain inside an isolated VM.
 - Add a continuation prompt for the owner-reported T6 browser checkpoint: preserve
   active OMP commits, integrate the published feature branch, and publish to the
   already authorized repository. Separate runnable CPU/lifecycle VM checks from
