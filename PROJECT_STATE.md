@@ -9,6 +9,13 @@ access and SSH for OMP. The new `create-voicechat-gpu-lxc.sh` entry point reuses
 identity-checked provisioner and adds key-only operator SSH, guest sudo, GPU/store
 checks and an explicit handoff. See [GPU target setup](docs/GPU-TEST-LXC.md).
 
+The owner's first attempt found no key at the old VM-workflow path. The launcher
+now prepares a dedicated client key automatically on application inside root@CT580
+(configurable), exports only the public half, and records the identity path for OMP.
+Preview does not create keys. Existing managed pairs are verified and reused; the
+frozen resume identity cannot be replaced silently. Actual client execution remains
+an owner-machine check, separate from isolated-VM regression evidence.
+
 This is the limited exception to the prior VM-only rule for native GPU preparation
 and inference/integration testing. General source/package and destructive lifecycle
 checks stay in the VM. No actual new Proxmox creation, OMP client login or native

@@ -11,6 +11,7 @@ import fcntl
 import grp
 import hashlib
 import importlib.util
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -114,6 +115,140 @@ def ssh_request(key_path, username):
             "guest_sudo": "passwordless-root-in-guest"}
 
 
+def read_root_private_file(path, limit=16384):
+    """Read a host receipt/export only through root-controlled, non-linked parents."""
+    path = Path(path)
+    if not path.is_absolute() or ".." in path.parts or path.resolve() != path:
+        raise ValueError("Client receipt/export path must be absolute and contain no symlinks")
+    for parent in path.parents:
+        info = parent.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            raise ValueError("Client receipt/export parents must be root-owned and not writable by other accounts")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as source:
+        info = os.fstat(source.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o077 or info.st_size > limit:
+            raise ValueError("Client receipt/export must be a bounded private root-owned regular file")
+        data = source.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("Client receipt/export exceeds its size limit")
+    return data
+
+
+def unique_json_object(pairs):
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise ValueError("Client receipt has duplicate fields")
+        result[name] = value
+    return result
+
+
+def validate_ssh_client_receipt(receipt, request, ctid, key_path):
+    expected_fields = {"schema_version", "client_ctid", "client_user", "target_ctid", "private_key_path",
+                       "public_key_sha256", "client_key_fingerprints", "public_key_path"}
+    if not isinstance(receipt, dict) or set(receipt) != expected_fields:
+        raise ValueError("Client receipt has unexpected or missing fields")
+    if not isinstance(request, dict) or not {"public_key_sha256", "client_key_fingerprints"}.issubset(request):
+        raise ValueError("Client receipt requires an authorized SSH key plan")
+    for name in ("schema_version", "client_ctid", "target_ctid"):
+        if type(receipt[name]) is not int:
+            raise ValueError("Client receipt numeric identities must be integers")
+    for name in ("client_user", "private_key_path", "public_key_sha256", "public_key_path"):
+        if type(receipt[name]) is not str:
+            raise ValueError("Client receipt paths and identities must be strings")
+    if receipt["schema_version"] != 1 or receipt["target_ctid"] != ctid:
+        raise ValueError("Client receipt version or target CT differs from this request")
+    if not 100 <= receipt["client_ctid"] <= 999999999 or receipt["client_ctid"] == ctid:
+        raise ValueError("Client receipt requires a distinct valid source CT")
+    if receipt["client_user"] != "root":
+        raise ValueError("Managed OMP client receipt supports only the root client account")
+    expected_private = f"/root/.ssh/voicechat/ct-{ctid}/id_ed25519"
+    if receipt["private_key_path"] != expected_private:
+        raise ValueError("Client receipt private-key path differs from the managed target-specific path")
+    public = Path(receipt["public_key_path"])
+    if (not public.is_absolute() or ".." in public.parts or str(public) != receipt["public_key_path"]
+            or public != Path(key_path) or any(ord(character) < 32 or ord(character) == 127 for character in str(public))):
+        raise ValueError("Client receipt public-key source differs from the explicit key file")
+    if (not re.fullmatch(r"[0-9a-f]{64}", receipt["public_key_sha256"])
+            or receipt["public_key_sha256"] != request["public_key_sha256"]):
+        raise ValueError("Client receipt key digest differs from the authorized SSH key")
+    fingerprints = receipt["client_key_fingerprints"]
+    if (type(fingerprints) is not list or not 1 <= len(fingerprints) <= 32
+            or any(type(value) is not str or not re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", value) for value in fingerprints)
+            or fingerprints != request["client_key_fingerprints"]):
+        raise ValueError("Client receipt fingerprints differ from the authorized SSH key")
+    return dict(receipt)
+
+
+def load_ssh_client_receipt(path, request, ctid, key_path):
+    if request is None or key_path is None:
+        raise ValueError("--ssh-client-receipt requires --ssh-public-key")
+    receipt = json.loads(read_root_private_file(path).decode("utf-8"), object_pairs_hook=unique_json_object)
+    key_path = Path(key_path)
+    exported = load_gpu_test_helper().parse_public_keys(read_root_private_file(key_path, 65536).decode("utf-8"))
+    if exported["sha256"] != request["public_key_sha256"] or exported["fingerprints"] != request["client_key_fingerprints"]:
+        raise ValueError("Client public-key export changed after initial authorization validation")
+    return validate_ssh_client_receipt(receipt, request, ctid, key_path)
+
+
+def remember_ssh_client(state, receipt, request):
+    existing = state.get("ssh_client")
+    if existing is None and receipt is None:
+        return
+    frozen = state["plan"].get("ssh", {})
+    if not isinstance(request, dict) or frozen.get("public_key_sha256") != request.get("public_key_sha256"):
+        raise ValueError("Client metadata does not match the saved SSH key plan")
+    if receipt is not None:
+        if not isinstance(receipt, dict):
+            raise ValueError("OMP client receipt must be an object")
+        validate_ssh_client_receipt(receipt, request, state["plan"]["ctid"], receipt.get("public_key_path", ""))
+    if existing is not None:
+        if not isinstance(existing, dict):
+            raise ValueError("Saved OMP client metadata must be an object")
+        validate_ssh_client_receipt(existing, request, state["plan"]["ctid"], existing.get("public_key_path", ""))
+        if receipt is not None and existing != receipt:
+            raise RuntimeError("Saved OMP client identity differs; it was not replaced")
+    elif receipt is not None:
+        state["ssh_client"] = receipt
+
+
+def add_client_handoff(report, markdown, state):
+    """Enrich trusted guest evidence with separately verified host client metadata."""
+    receipt = state.get("ssh_client")
+    if receipt is None:
+        return report, markdown
+    if not isinstance(receipt, dict):
+        raise ValueError("Saved OMP client metadata must be an object")
+    frozen = {"public_key_sha256": state["plan"]["ssh"]["public_key_sha256"],
+              "client_key_fingerprints": report.get("client_key_fingerprints")}
+    client = validate_ssh_client_receipt(receipt, frozen, state["plan"]["ctid"], receipt.get("public_key_path", ""))
+    result = dict(report, ssh_client=client)
+    private = client["private_key_path"]
+    known_hosts = str(Path(private).with_name("known_hosts"))
+    markdown = markdown.replace("/path/to/OMP_PRIVATE_KEY", private).replace(
+        f"/path/to/voicechat-{state['plan']['ctid']}-known_hosts", known_hosts)
+    lines = ["## Managed OMP client key", "",
+             f"Run the client connection as `{client['client_user']}` inside CT `{client['client_ctid']}`.",
+             f"The managed private key stays in that CT at `{private}`; its contents were not exported.",
+             "Before connecting, OMP must create the dedicated known_hosts file from the trusted target host-key entries above.",
+             f"Expected known_hosts path: `{known_hosts}`. Its creation and authenticated login remain pending.", ""]
+    addresses = report.get("ipv4", [])
+    if addresses:
+        address = ipaddress.ip_address(addresses[0])
+        if address.version != 4 or address.is_unspecified or address.is_loopback or address.is_multicast:
+            raise ValueError("Target handoff contains an invalid SSH IPv4 address")
+        user = state["plan"]["ssh"]["user"]
+        command_line = (f"ssh -i {private} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "
+                        f"-o UserKnownHostsFile={known_hosts} {user}@{address}")
+        result["ssh_client_command"] = command_line
+        lines += ["```bash", command_line, "```", ""]
+    else:
+        lines += ["A usable target address is still pending; no connection command is claimed ready.", ""]
+    result["ssh_client_known_hosts"] = {"path": known_hosts, "status": "preparation_pending"}
+    return result, markdown.rstrip() + "\n\n" + "\n".join(lines)
+
+
 def log_event(path, state, event, **detail):
     record = {"utc": datetime.now(timezone.utc).isoformat(), "event": event,
               "ctid": state["plan"]["ctid"], "identity": state["identity"], **detail}
@@ -210,10 +345,11 @@ def pull_handoff(state):
         bodies[suffix] = body
     report = json.loads(bodies["json"])
     validate_handoff(report, state)
+    report, markdown = add_client_handoff(report, bodies["md"], state)
     json_path = STATE_DIR / f"{ctid}-handoff.json"
     markdown_path = STATE_DIR / f"{ctid}-handoff.md"
     state_write(json_path, report)
-    private_text_write(markdown_path, bodies["md"] + "\n")
+    private_text_write(markdown_path, markdown + "\n")
     return json_path, markdown_path, report
 
 
@@ -360,6 +496,7 @@ def main(argv=None):
     p.add_argument("--apt-proxy")
     p.add_argument("--ssh-public-key", type=Path, help="OMP client's public-key file; enables the GPU-test SSH handoff")
     p.add_argument("--ssh-user", help="Named guest administrator for --ssh-public-key (default: omp)")
+    p.add_argument("--ssh-client-receipt", type=Path, help="Private host receipt for an automatically managed OMP client key")
     args = p.parse_args(argv)
     if not 100 <= args.ctid <= 999999999 or not 1 <= args.cores <= 128 or not 2048 <= args.memory <= 524288 or not 16 <= args.disk <= 4096:
         p.error("Invalid CT ID or resource allocation")
@@ -370,6 +507,8 @@ def main(argv=None):
         p.error("Use a complete lowercase PCI address, for example 0000:83:00.0")
     try:
         ssh = ssh_request(args.ssh_public_key, args.ssh_user)
+        ssh_client = (load_ssh_client_receipt(args.ssh_client_receipt, ssh, args.ctid, args.ssh_public_key)
+                      if args.ssh_client_receipt is not None else None)
     except (OSError, ValueError, RuntimeError) as exc:
         p.error(str(exc))
     proxy = validate_proxy(args.apt_proxy)
@@ -441,6 +580,9 @@ def main(argv=None):
                 raise RuntimeError("A provision record already exists. Use --resume with its exact plan; records are never silently replaced.")
             assert_unused(args, config_path)
             state = {"schema_version": 1, "identity": uuid.uuid4().hex, "plan": plan, "completed": [], "last_stage": "template"}
+            state_write(state_path, state)
+        remember_ssh_client(state, ssh_client, ssh)
+        if ssh_client is not None:
             state_write(state_path, state)
         event_path = STATE_DIR / f"{args.ctid}-events.jsonl"
         log_event(event_path, state, "provision_started", status="running", resume=args.resume,

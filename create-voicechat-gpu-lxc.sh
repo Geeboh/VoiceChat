@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # VoiceChat: Proxmox host launcher for the explicitly authorized GPU test LXC.
-# Downloads one immutable, manifest-verified repository revision. No private SSH
-# key is generated, copied, read or requested by this launcher.
+# Downloads one immutable, manifest-verified repository revision. Automatic client
+# keys are created inside the OMP client CT; only the public key reaches Proxmox.
 set -Eeuo pipefail
 umask 077
 
 usage() {
     cat <<'EOF'
-Usage: bash create-voicechat-gpu-lxc.sh --ssh-public-key FILE [options]
+Usage: bash create-voicechat-gpu-lxc.sh [options]
 
 Run as root on Proxmox. Preview is the default; --apply creates a NEW guest.
 
-  --ssh-public-key FILE  OMP client's OpenSSH PUBLIC key file (required).
+  --omp-client-ctid ID   Running OMP client LXC, root account (default 580).
+                        A dedicated key is created there automatically on --apply.
+  --ssh-public-key FILE  Optional existing PUBLIC key, or export path if missing.
+                        Omit for automatic managed client-key preparation.
   --ssh-user NAME        Guest login account (default omp); guest sudo included.
   --ctid ID              New, unused cluster ID (default 582).
   --cores N             Guest CPU cores (default 8).
@@ -35,7 +38,9 @@ render dev0, direct GID1000 mapping and /opt/models array mount. Installs the
 VoiceChat foundation, key-only SSH for the named operator, guest-only passwordless
 sudo and Vulkan diagnostics. TTS models/inference remain an OMP follow-up.
 
-The shared GPU stays on host amdgpu. No VFIO rebinding or existing-guest changes.
+The shared GPU stays on host amdgpu. No VFIO rebinding or existing-target changes.
+Automatic mode creates only its dedicated key directory in the running OMP client.
+Preview never creates client keys. Existing unrelated SSH keys/config are preserved.
 An occupied ID, residual volume/scaffold or changed resume plan is refused.
 Partial creation, private logs and models are retained for inspection.
 EOF
@@ -52,6 +57,8 @@ models_host=/chunk01/ai-workspace/models
 pci=0000:83:00.0
 ssh_user=omp
 ssh_public_key=
+key_explicit=0
+omp_client_ctid=580
 apt_proxy=
 source_ref=feature/gpu-test-lxc
 ref_explicit=0
@@ -83,7 +90,8 @@ while (($#)); do
         --models-host) need_value "$@"; models_host=$2; shift 2 ;;
         --pci) need_value "$@"; pci=$2; shift 2 ;;
         --ssh-user) need_value "$@"; ssh_user=$2; shift 2 ;;
-        --ssh-public-key) need_value "$@"; ssh_public_key=$2; shift 2 ;;
+        --ssh-public-key) need_value "$@"; ssh_public_key=$2; key_explicit=1; shift 2 ;;
+        --omp-client-ctid) need_value "$@"; omp_client_ctid=$2; shift 2 ;;
         --apt-proxy) need_value "$@"; apt_proxy=$2; shift 2 ;;
         --ref) need_value "$@"; source_ref=$2; ref_explicit=1; shift 2 ;;
         *) fail "Unknown option: $1 (use --help)" ;;
@@ -91,8 +99,12 @@ while (($#)); do
 done
 
 [[ "$ctid" =~ ^[1-9][0-9]{2,8}$ ]] || fail 'CTID must be an integer from 100 to 999999999'
-[[ -n "$ssh_public_key" ]] || fail 'Supply --ssh-public-key with the PUBLIC key belonging to the machine running OMP'
-[[ -f "$ssh_public_key" && -r "$ssh_public_key" ]] || fail 'The supplied public key file is not readable'
+[[ "$omp_client_ctid" =~ ^[1-9][0-9]{2,8}$ ]] || fail 'OMP client CTID must be an integer from 100 to 999999999'
+[[ "$omp_client_ctid" != "$ctid" ]] || fail 'The existing OMP client CT and the new target CT must be different'
+if [[ -z "$ssh_public_key" ]]; then
+    ssh_public_key="/var/lib/voicechat-provision/${ctid}-omp-client-${omp_client_ctid}.pub"
+fi
+[[ "$ssh_public_key" == /* ]] || fail 'The public-key/export path must be absolute'
 [[ $EUID -eq 0 && -d /etc/pve/lxc ]] || fail 'Run this launcher as root on the Proxmox host'
 (( !resume || apply )) || fail '--resume requires --apply'
 for executable in python3 curl tee mktemp date ssh-keygen pct pveam pvesm pvesh; do
@@ -181,8 +193,84 @@ download "https://raw.githubusercontent.com/Geeboh/VoiceChat/$revision/bootstrap
 
 args=(proxmox --ref "$revision" --ctid "$ctid" --cores "$cores" --memory "$memory"
       --disk "$disk" --storage "$storage" --template-storage "$template_storage"
-      --bridge "$bridge" --models-host "$models_host" --pci "$pci"
-      --ssh-public-key "$ssh_public_key" --ssh-user "$ssh_user")
+      --bridge "$bridge" --models-host "$models_host" --pci "$pci")
+
+stage=prepare-client-key
+client_receipt="/var/lib/voicechat-provision/${ctid}-omp-client.json"
+auto_key=0
+if (( !key_explicit )) || [[ ! -e "$ssh_public_key" && ! -L "$ssh_public_key" ]]; then
+    auto_key=1
+elif [[ -e "$client_receipt" || -L "$client_receipt" ]]; then
+    # An earlier automatic run may have filled the explicitly requested export.
+    # Verify its original client pair again instead of trusting a stale host copy.
+    auto_key=$(python3 - "$client_receipt" "$ssh_public_key" 2> >(tee -a "$log_file" >&2) <<'PY'
+import json, os, stat, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+info = path.lstat()
+if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o077 or info.st_size > 65536:
+    raise SystemExit('The managed client receipt must remain a private root-owned regular file')
+receipt = json.loads(path.read_text())
+print(1 if receipt.get('public_key_path') == sys.argv[2] else 0)
+PY
+)
+fi
+
+if ((auto_key)); then
+    log "OMP client: root in running CT $omp_client_ctid; dedicated key /root/.ssh/voicechat/ct-${ctid}/id_ed25519"
+    if ((apply)); then
+        expected_digest=
+        record="/var/lib/voicechat-provision/${ctid}.json"
+        if ((resume)); then
+            expected_digest=$(python3 - "$record" 2> >(tee -a "$log_file" >&2) <<'PY'
+import json, re, stat, sys
+from pathlib import Path
+path = Path(sys.argv[1]); info = path.lstat()
+if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o077 or info.st_size > 1048576:
+    raise SystemExit('Resume requires the existing private root-owned provision record')
+value = json.loads(path.read_text()).get('plan', {}).get('ssh', {}).get('public_key_sha256', '')
+if not re.fullmatch('[0-9a-f]{64}', value):
+    raise SystemExit('Resume has no frozen SSH key identity; automatic key replacement is refused')
+print(value)
+PY
+)
+        elif [[ -e "$record" || -L "$record" || -e "/etc/pve/lxc/${ctid}.conf" ]]; then
+            fail 'The target or its provision record already exists. Inspect it; use --resume only for the matching owned plan.'
+        fi
+        download "https://raw.githubusercontent.com/Geeboh/VoiceChat/$revision/scripts/prepare_omp_client_key.py" "$run_dir/prepare_omp_client_key.py"
+        download "https://raw.githubusercontent.com/Geeboh/VoiceChat/$revision/MANIFEST.sha256" "$run_dir/MANIFEST.sha256"
+        python3 - "$run_dir" 2> >(tee -a "$log_file" >&2) <<'PY'
+import hashlib, re, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+entries = [line for line in (root / 'MANIFEST.sha256').read_text().splitlines()
+           if line.endswith('  scripts/prepare_omp_client_key.py')]
+if len(entries) != 1 or not re.fullmatch(r'[0-9a-f]{64}  scripts/prepare_omp_client_key\.py', entries[0]):
+    raise SystemExit('The selected source manifest does not identify the automatic key helper')
+if hashlib.sha256((root / 'prepare_omp_client_key.py').read_bytes()).hexdigest() != entries[0].split()[0]:
+    raise SystemExit('Automatic client-key helper checksum differs from the selected source manifest')
+PY
+        key_args=(--client-ctid "$omp_client_ctid" --target-ctid "$ctid"
+                  --public-key "$ssh_public_key" --receipt "$client_receipt")
+        [[ -z "$expected_digest" ]] || key_args+=(--expected-sha256 "$expected_digest")
+        log 'Preparing and verifying the managed client key; private key material stays inside the OMP client.'
+        python3 "$run_dir/prepare_omp_client_key.py" "${key_args[@]}" 2>&1 | tee -a "$log_file"
+        args+=(--ssh-client-receipt "$client_receipt")
+    else
+        log 'Preview only: --apply will create or verify the managed client key and export its public half.'
+        log 'The client-key fingerprint is not verified in this preview; the frozen SSH plan is resolved on application.'
+    fi
+fi
+
+if [[ -e "$ssh_public_key" || -L "$ssh_public_key" ]]; then
+    [[ -f "$ssh_public_key" && -r "$ssh_public_key" && ! -L "$ssh_public_key" ]] || fail 'The supplied public key must be a readable regular file without a symlink'
+    args+=(--ssh-public-key "$ssh_public_key" --ssh-user "$ssh_user")
+elif ((apply || !auto_key)); then
+    fail 'Client key preparation did not produce the required public-key export'
+else
+    log "Public-key export planned: $ssh_public_key; guest SSH user $ssh_user with key-only login and guest sudo."
+    log 'The base preview below omits SSH because its key does not exist yet; --apply resolves it automatically.'
+fi
 [[ -z "$apt_proxy" ]] || args+=(--apt-proxy "$apt_proxy")
 (( !apply )) || args+=(--apply)
 (( !resume )) || args+=(--resume)

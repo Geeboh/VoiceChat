@@ -2,8 +2,13 @@
 
 ## Unreleased — LLM voice tools and interactive audio scenes
 
+- Remove the manual OMP key-copy prerequisite. The GPU launcher automatically
+  creates/verifies a dedicated key in the selected running client CT, exports only
+  the public half and records its identity path in the handoff. Preserve existing
+  keys, validate pairs, recover an owned missing public half and retain the frozen
+  key on resume. Preview remains free of client-key mutation.
 - Add the explicitly requested Proxmox GPU test LXC launcher: managed shared Radeon,
-  preserved GID1000 model mount, explicit client-public-key SSH, separate operator
+  preserved GID1000 model mount, client-public-key SSH, separate operator
   account with guest sudo, private stage logs, live device/store checks and an OMP
   handoff. Resume keeps the original identity/source and refreshes actual readiness.
 - Base GPU-target work on the published OMP/feature integration and record its limited

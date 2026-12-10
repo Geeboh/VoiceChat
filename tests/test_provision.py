@@ -6,8 +6,10 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import stat
 import subprocess
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -210,6 +212,96 @@ class ProvisionTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 provision.log_event(event, self.state, "stage_started", stage="fixture")
             self.assertEqual(victim.read_text(), "keep")
+
+    def managed_client_fixture(self):
+        request = {"public_key_sha256": "d" * 64, "client_key_fingerprints": ["SHA256:" + "A" * 43]}
+        receipt = {"schema_version": 1, "client_ctid": 580, "client_user": "root", "target_ctid": 900,
+                   "private_key_path": "/root/.ssh/voicechat/ct-900/id_ed25519", "public_key_sha256": "d" * 64,
+                   "client_key_fingerprints": list(request["client_key_fingerprints"]),
+                   "public_key_path": "/var/lib/voicechat-provision/omp-client-580-900.pub"}
+        return request, receipt
+
+    def test_matching_managed_client_receipt_keeps_frozen_plan_unchanged(self):
+        request, receipt = self.managed_client_fixture()
+        self.plan["ssh"] = {"user": "omp", "public_key_sha256": request["public_key_sha256"],
+                            "guest_sudo": "passwordless-root-in-guest"}
+        before = copy.deepcopy(self.plan)
+        validated = provision.validate_ssh_client_receipt(receipt, request, 900, receipt["public_key_path"])
+        provision.remember_ssh_client(self.state, validated, request)
+        provision.remember_ssh_client(self.state, validated, request)
+        self.assertEqual(self.state["ssh_client"], receipt)
+        self.assertEqual(self.plan, before)
+        self.assertNotIn("ssh_client", self.plan)
+
+    def test_managed_client_receipt_rejects_wrong_identity_types_key_and_source(self):
+        request, receipt = self.managed_client_fixture()
+        changes = [{"schema_version": True}, {"schema_version": 2}, {"client_ctid": "580"},
+                   {"client_ctid": 900}, {"target_ctid": 901}, {"client_user": "voice"},
+                   {"private_key_path": "/root/.ssh/id_ed25519"}, {"public_key_sha256": "e" * 64},
+                   {"client_key_fingerprints": ["SHA256:" + "B" * 43]},
+                   {"client_key_fingerprints": "not-a-list"}, {"public_key_path": "/tmp/another.pub"},
+                   {"extra_identity": "unverified"}]
+        for change in changes:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                provision.validate_ssh_client_receipt(dict(receipt, **change), request, 900, receipt["public_key_path"])
+
+    def test_client_receipt_private_file_guards(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = root / "receipt.json"
+            path.write_text("{}")
+            path.chmod(0o600)
+            directory = SimpleNamespace(st_mode=stat.S_IFDIR | 0o755, st_uid=0)
+            cases = [SimpleNamespace(st_mode=stat.S_IFREG | 0o644, st_uid=0, st_size=2),
+                     SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_uid=1000, st_size=2),
+                     SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_uid=0, st_size=20000),
+                     SimpleNamespace(st_mode=stat.S_IFIFO | 0o600, st_uid=0, st_size=0)]
+            for info in cases:
+                with self.subTest(info=info), patch.object(provision.Path, "lstat", return_value=directory):
+                    with patch.object(provision.os, "fstat", return_value=info), self.assertRaises(ValueError):
+                        provision.read_root_private_file(path)
+            linked = root / "linked.json"
+            linked.symlink_to(path)
+            with self.assertRaisesRegex(ValueError, "symlinks"):
+                provision.read_root_private_file(linked)
+            unsafe_parent = SimpleNamespace(st_mode=stat.S_IFDIR | 0o777, st_uid=0)
+            with patch.object(provision.Path, "lstat", return_value=unsafe_parent), self.assertRaisesRegex(ValueError, "parents"):
+                provision.read_root_private_file(path)
+
+    def test_client_receipt_requires_key_and_does_not_replace_saved_client(self):
+        request, receipt = self.managed_client_fixture()
+        with patch.object(provision, "read_root_private_file") as reader:
+            with self.assertRaisesRegex(ValueError, "requires --ssh-public-key"):
+                provision.load_ssh_client_receipt(Path("/root/receipt.json"), None, 900, None)
+            reader.assert_not_called()
+        self.plan["ssh"] = {"user": "omp", "public_key_sha256": request["public_key_sha256"],
+                            "guest_sudo": "passwordless-root-in-guest"}
+        self.state["ssh_client"] = copy.deepcopy(receipt)
+        with self.assertRaisesRegex(RuntimeError, "not replaced"):
+            provision.remember_ssh_client(self.state, dict(receipt, client_ctid=579), request)
+        self.assertEqual(self.state["ssh_client"], receipt)
+
+    def test_partial_handoff_uses_exact_managed_client_path_and_rechecks_frozen_key(self):
+        request, receipt = self.managed_client_fixture()
+        self.plan["ssh"] = {"user": "omp", "public_key_sha256": request["public_key_sha256"],
+                            "guest_sudo": "passwordless-root-in-guest"}
+        self.state["ssh_client"] = receipt
+        report = {"status": "failed", "ipv4": ["192.168.1.200"],
+                  "client_key_fingerprints": request["client_key_fingerprints"]}
+        markdown = "Use /path/to/OMP_PRIVATE_KEY with /path/to/voicechat-900-known_hosts."
+        enriched, text = provision.add_client_handoff(report, markdown, self.state)
+        self.assertEqual(enriched["status"], "failed")
+        self.assertEqual(enriched["ssh_client"], receipt)
+        self.assertIn("ssh -i /root/.ssh/voicechat/ct-900/id_ed25519", enriched["ssh_client_command"])
+        self.assertIn("omp@192.168.1.200", enriched["ssh_client_command"])
+        self.assertIn("StrictHostKeyChecking=yes", enriched["ssh_client_command"])
+        self.assertNotIn("/path/to/", text)
+        self.assertIn("CT `580`", text)
+        self.assertEqual(enriched["ssh_client_known_hosts"]["status"], "preparation_pending")
+        self.assertNotIn("ssh_client", report)
+        self.plan["ssh"]["public_key_sha256"] = "f" * 64
+        with self.assertRaisesRegex(ValueError, "digest"):
+            provision.add_client_handoff(report, markdown, self.state)
 
     def test_duplicate_existing_subgid_grants_are_recognized(self):
         text = "root:1000:1\nroot:1000:1\nroot:100000:65536\n"

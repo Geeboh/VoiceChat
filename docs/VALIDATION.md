@@ -2,6 +2,13 @@
 
 ## GPU target launcher added 2026-12-10
 
+The automatic-key follow-up addresses the owner's failed manual-copy step: the
+launcher now creates/reuses a dedicated key inside the selected running OMP client,
+exports the public half, and carries verified client identity metadata into the
+handoff. Preview remains free of client-key mutation. Keypair generation/derivation,
+recovery, mismatch refusal, export preservation and resume identity are covered by
+isolated-VM regression checks; they do not establish an actual CT580 execution.
+
 The new host launcher and optional SSH handoff stage are based on published integration
 `28c91368de2458e49bcdd14bb2422bbf09008b26`. They add public-key validation, frozen SSH
 identity in the saved plan, owned guest account/configuration, effective authentication

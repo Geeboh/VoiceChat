@@ -14,8 +14,10 @@ already joins the earlier OMP history and the voice-tools branch. The GPU target
 branch is based on it; inspect current branch heads rather than resetting local work.
 
 1. Read the host-produced CTID, LAN IP, SSH username, source revision, client-key
-   fingerprints and SSH host fingerprint/key. Use the corresponding existing client
-   private key. Confirm host trust against the Proxmox report and make a real SSH
+   fingerprints and SSH host fingerprint/key. Automatic setup creates/verifies its
+   dedicated client key inside root@CT580 by default; use the exact client CT/account
+   and private-key path in the host receipt/handoff, not the absent old VM key path.
+   Confirm host trust against the Proxmox report and make a real SSH
    connection. Do not disable host-key checking or request/send a private key.
 2. Confirm the named account's noninteractive guest sudo, `voice` identity/groups,
    mounted model store and actual render node. Keep the distinction between mapped

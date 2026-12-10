@@ -2,7 +2,7 @@
   "schema_version": 1,
   "reviewed_date": "2026-12-09",
   "project": "VoiceChat",
-  "next_action": "Preserve the published integration and current VM. The owner now authorizes a new GPU test LXC: use create-voicechat-gpu-lxc.sh and prompts/GPU-LXC-OMP.md for key-only SSH, shared Radeon and native inference acceptance. Continue general VM lifecycle/source checks and keep physical, LAN and listening evidence separate.",
+  "next_action": "Preserve the published integration and current VM. Use create-voicechat-gpu-lxc.sh --apply for the authorized GPU test LXC; it automatically prepares a dedicated OMP client key inside root@CT580 and exports its public half. Follow prompts/GPU-LXC-OMP.md for shared Radeon/native inference acceptance. Continue general VM lifecycle/source checks and keep physical, LAN and listening evidence separate.",
   "milestones": [
     {
       "id": "M0",

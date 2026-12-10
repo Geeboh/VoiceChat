@@ -46,9 +46,11 @@ before treating any planned feature as available.
 
 ## Create the authorized GPU test LXC
 
-Run [create-voicechat-gpu-lxc.sh](create-voicechat-gpu-lxc.sh) as root on Proxmox with
-the **public key belonging to the OMP client**. It previews by default and requires
-`--apply` to create the guest. Defaults are CT582, Ubuntu 24.04, 8 cores, 16 GiB RAM,
+Run [create-voicechat-gpu-lxc.sh](create-voicechat-gpu-lxc.sh) as root on Proxmox.
+On `--apply` it automatically creates or verifies a dedicated SSH key inside the
+running OMP client CT580 and exports only its public half. No manual key copy is
+needed; use `--omp-client-ctid` for another client or `--ssh-public-key` for an existing
+external key. It previews by default. Defaults are CT582, Ubuntu 24.04, 8 cores, 16 GiB RAM,
 64 GiB root disk, the shared Radeon and existing model array. It provides a separate
 `omp` account with key-only SSH and guest sudo, then prints actual IP, host-key trust
 data and access checks. Read [the complete instructions](docs/GPU-TEST-LXC.md).

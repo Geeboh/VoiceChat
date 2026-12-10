@@ -28,6 +28,11 @@ the active OMP history and completing available VM acceptance work.
   Source/unit/package checks and destructive lifecycle tests remain in the isolated
   VM. The request does not authorize replacing an occupied CT, deleting array data,
   rebinding the host GPU or granting SSH access to the Proxmox host.
+- The owner explicitly requested automatic client-key preparation after the old VM
+  key path was absent. The GPU launcher may create/reuse its dedicated root-owned
+  key directory inside the selected existing OMP client (default CT580), export the
+  public half and record its private-key path. Preserve unrelated SSH state and keep
+  private key material inside that client. Preview does not create keys.
 - Preserve existing user work. CT 581 was removed after feasibility checks; retain its
   measurements as historical evidence and do not depend on or recreate it for testing.
   Except for the authorized GPU target above, run builds, native runtime compilation, installation tests, integration tests and

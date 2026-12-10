@@ -20,38 +20,49 @@ the new launcher proposes CT582 and refuses any occupied or ambiguous ID.
 | Shared group | Guest GID1000 maps to host GID1000; other IDs retain the unprivileged mapping |
 | Service identity | Existing/new `voice` account and actual groups |
 | OMP identity | Separate `omp` SSH user with key-only login and passwordless sudo inside this guest |
+| OMP client | Root in existing running CT580; automatic dedicated client key, override with `--omp-client-ctid` |
 | Application | VoiceChat foundation installed from the selected immutable source revision |
 | Diagnostics | Actual render-device open, Vulkan identity, model-store access, SSH/sudo configuration and service readiness |
 
 The host keeps `amdgpu` and the existing shared GPU arrangement. The script does not
-unbind the GPU, use VFIO, alter Jellyfin/Agentic, attach `/dev/kfd`, or grant all DRM
-devices. Native TTS preparation and actual inference follow through OMP after handoff.
+unbind the GPU, use VFIO, attach `/dev/kfd`, or grant all DRM devices. Automatic key
+preparation writes only its dedicated key directory in the existing OMP client; it
+preserves unrelated client keys and SSH configuration. Native TTS preparation and
+actual inference follow through OMP after handoff.
 
-## Supply the public key belonging to OMP's machine
+## Automatic OMP client key
 
-The launcher requires `--ssh-public-key FILE` on Proxmox. Supply the OpenSSH **public**
-key whose corresponding private key is already usable by the account running OMP.
-No private key is uploaded to Proxmox or the new guest. The script does not infer the
-OMP key from Proxmox's own `authorized_keys`.
+No manual key-generation or copying step is required. On `--apply`, the launcher
+uses `pct exec` to prepare a dedicated Ed25519 key as root inside the running OMP
+client, which defaults to CT580. The private key stays there:
 
-If OMP is running as root in Agentic CT580 and is using the key from the existing
-VoiceChat QEMU workflow, the public key can be copied from Proxmox with:
-
-```bash
-pct exec 580 -- test -s /root/.local/share/voicechat-test-vm/id_ed25519.pub &&
-pct exec 580 -- cat /root/.local/share/voicechat-test-vm/id_ed25519.pub \
-  > /root/voicechat-omp.pub &&
-ssh-keygen -lf /root/voicechat-omp.pub
+```text
+/root/.ssh/voicechat/ct-582/id_ed25519
 ```
 
-The checks are chained so a missing key stops the copy. That path is an example from the
-documented VM workflow, not an assertion about the current client filesystem. If OMP
-uses another key or runs elsewhere, copy that client's `.pub` file instead. The launcher
-rejects private-key material, malformed keys and authorized-key command/options syntax.
+Only the validated public half is exported onto Proxmox, by default to
+`/var/lib/voicechat-provision/582-omp-client-580.pub`. Its companion receipt at
+`/var/lib/voicechat-provision/582-omp-client.json` records the client CT, account,
+private-key **path**, public-key identity and target CT. The handoff uses this receipt
+to tell OMP exactly which identity file to use.
 
-If a new client key is needed, create it on the OMP machine under a new, unused filename
-using `ssh-keygen -t ed25519`, then transfer only its `.pub` file to Proxmox. Retain the
-private key there with its normal restrictive permissions or SSH-agent arrangement.
+The new key has an empty passphrase for unattended OMP use and is held in a private
+root-owned directory with restrictive file permissions. Repeated application verifies
+and reuses the managed pair. An owned private key can recreate a missing public half;
+an absent private half, mismatched pair or unowned existing state is reported clearly
+and preserved. Resume requires the original frozen key identity and cannot rotate it.
+
+Use `--omp-client-ctid ID` if the root account running OMP is in another existing
+LXC. The client must already be running and have Python3 and OpenSSH client tools.
+The helper does not start/stop it, install packages in it or modify its general SSH
+configuration. It never copies a client private key to Proxmox or the new guest.
+
+`--ssh-public-key FILE` remains optional for an existing external client key. An
+existing valid file is used as supplied. If the named file is absent, the launcher
+automatically prepares the dedicated key in the selected OMP client and exports the
+public half to that path. A different or invalid existing file is not overwritten.
+The old manual-copy example depended on a VM-workflow key that was absent on the
+owner's client; it has been replaced by this automatic flow.
 
 ## Download and preview on Proxmox
 
@@ -65,13 +76,16 @@ curl -fsSL \
 
 bash /root/create-voicechat-gpu-lxc.sh \
   --ctid 582 \
-  --ssh-public-key /root/voicechat-omp.pub \
+  --omp-client-ctid 580 \
   --apt-proxy http://192.168.1.106:3142
 ```
 
-Preview resolves the source and validates the plan/key. It retains a private download
-and log directory; it does not create a container. Actual host device, allocation and
-guest checks run during application. Omit `--apt-proxy` if the cache is not reachable.
+Preview resolves the source and prints the base plan plus the automatic SSH plan.
+It retains a private download/log directory, without creating a container or client
+key. If the public key is absent, its fingerprint and the complete frozen SSH plan
+are resolved during `--apply`; the base preview explicitly omits that unresolved
+section. Actual host device, allocation and guest checks run during application.
+Omit `--apt-proxy` if the cache is not reachable.
 
 For a frozen version, download the launcher from a reviewed full commit instead of
 the branch and pass `--ref` with that same commit. A branch is resolved once to an
@@ -86,14 +100,15 @@ if the exact reviewed plan must be preserved:
 ```bash
 bash /root/create-voicechat-gpu-lxc.sh \
   --ctid 582 \
-  --ssh-public-key /root/voicechat-omp.pub \
+  --omp-client-ctid 580 \
   --apt-proxy http://192.168.1.106:3142 \
   --apply
 ```
 
 Resource flags include `--cores`, `--memory` in MiB and `--disk` in GiB. The launcher
 also supports `--storage`, `--template-storage`, `--bridge`, `--models-host`, `--pci`
-and `--ssh-user`; use `--help` for their defaults.
+and `--ssh-user`; use `--help` for their defaults. The entire automatic key preparation
+and guest setup is launched by the one `--apply` command.
 
 The operation runs in the foreground. Private host output is retained at
 `/var/tmp/voicechat-gpu-lxc-<CTID>.<random>/bootstrap.log`. Provision state and stage
@@ -126,7 +141,8 @@ not the trust anchor for a new SSH connection.
 
 The report records the actual IPv4 address, account, SSH command, client-key
 fingerprints, guest host key/fingerprint, groups, model-store access, GPU results,
-source revision and remaining checks. The first authenticated connection **from the
+source revision and remaining checks. Automatic setup also records the client CT,
+root account and exact private-key path from the host-controlled receipt. The first authenticated connection **from the
 OMP client** remains pending until that client performs it. Server readiness alone
 does not prove LAN firewall reachability or possession of the corresponding private key.
 
@@ -134,11 +150,12 @@ On the OMP machine, use the appropriate private key, compare the SSH host finger
 against the Proxmox handoff, then test the actual account:
 
 ```bash
-ssh -i /path/to/the/omp-client-private-key omp@GUEST_LAN_IP \
-  'id; sudo -n true; hostname; systemctl is-system-running'
+ssh -i /root/.ssh/voicechat/ct-582/id_ed25519 omp@GUEST_LAN_IP \
+  'id && sudo -n true && hostname && systemctl is-system-running'
 ```
 
-Use the report's real account/IP. Configure normal SSH host-key verification; do not
+Run that command inside the OMP client, using the report's real account/IP and key
+path. OMP can configure normal SSH host-key verification from the report; do not
 disable it or accept a changed key without checking the new Proxmox-side fingerprint.
 No SSH tunnel is required for eventual browser access: configure LAN HTTPS on the
 application guest as documented in `INSTALL.md`.
