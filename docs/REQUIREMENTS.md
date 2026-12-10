@@ -11,7 +11,7 @@ evidence. Milestones are defined in `ROADMAP.md`.
 | --- | --- | --- | --- |
 | C01 | All inference, audio processing and conversation data stay on configured local services | F | M1: complete a session with internet access blocked after installation |
 | C02 | Windows browser UI over LAN HTTPS, including Firefox microphone permission and audio output | F | M1: actual browser secure-context and microphone/playback test |
-| C03 | Configurable local LLM URL/model, authenticated when needed; no assumption about Agentic580's API | F | M1: real endpoint probe, first-answer timing and error recovery |
+| C03 | Configurable local LLM URL/model, authenticated when needed; no assumption about Agentic580's API | F / one real API turn with VM `qwen3:4b` | M1: [measured protocol result](VALIDATION.md); production checkpoint qualification and browser acceptance remain separate |
 | C04 | Typed and explicitly recorded input with editable transcription | F | M1: record, inspect transcript, submit, hear answer |
 | C05 | Hands-free VAD, turn completion, configurable pause tolerance and push-to-talk fallback | F | M2: browser capture controls exist; real pauses, false starts and long utterances remain acceptance gates |
 | C06 | Incremental LLM answers segmented for TTS with bounded queues and coherent prosody | F/P | M2: bounded segments exist; early speech before full answer validation remains pending |

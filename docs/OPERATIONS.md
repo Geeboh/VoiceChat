@@ -26,6 +26,10 @@ The lifecycle stages code by revision, validates it before switching and retains
 previous release. Configuration and user data are preserved. Model/runtime source
 pins are not automatically upgraded when app code changes. Review the change notes,
 back up private config/state and record the current commit before a production update.
+If a candidate fails after the switch, the installer restores the old links and unit.
+For a previously running service, `recovered` in the lifecycle log means both the
+old web endpoint and managed unit passed their checks. The update still exits
+unsuccessfully. If recovery also fails, the error reports both failures.
 
 The current foundation has no production metadata migration system. When SQLite is
 added, each migration needs an explicit backup and rollback-compatibility policy.

@@ -138,6 +138,32 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse(self.layout.previous.exists())
         self.assertEqual((self.layout.units / "voicechat.service").read_text(), old_text)
 
+    def test_failed_candidate_checks_restarted_previous_release(self):
+        self.managed()
+        old = life.stage_release(self.layout, self.source, self.sha1)
+        new = life.stage_release(self.layout, self.source, self.sha2)
+        life.atomic_link(self.layout.current, old)
+        self.layout.log_dir.mkdir(parents=True)
+        for recovered in (False, True):
+            with self.subTest(recovered=recovered):
+                def health(config):
+                    if self.layout.current.resolve() == new:
+                        raise life.LifecycleError("candidate unavailable")
+                    if not recovered:
+                        raise life.LifecycleError("previous release unavailable")
+                expected = "candidate unavailable" if recovered else "Service recovery also failed: previous release unavailable"
+                with patch.object(life, "app_check"), patch.object(life, "run", return_value=subprocess.CompletedProcess([], 0)), \
+                        patch.object(life, "wait_healthy", side_effect=health), self.assertRaisesRegex(life.LifecycleError, expected):
+                    life.switch_release(self.layout, new, True)
+                self.assertEqual(self.layout.current.resolve(), old)
+                receipt = self.layout.log_dir / "lifecycle.jsonl"
+                if recovered:
+                    event = json.loads(receipt.read_text())
+                    self.assertEqual(event["stage"], "recovered")
+                    self.assertIn(self.sha1, event["message"])
+                else:
+                    self.assertFalse(receipt.exists())
+
     def test_port_collision_stops_before_switch(self):
         self.managed()
         target = life.stage_release(self.layout, self.source, self.sha1)

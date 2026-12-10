@@ -419,6 +419,12 @@ def assert_no_mounts_under(path: Path) -> None:
             raise LifecycleError(f"Mounted filesystem under managed code; refusing recursive removal: {mount}")
 
 
+def wait_managed_healthy(config: Path) -> None:
+    wait_healthy(config)
+    if run(["systemctl", "is-active", "voicechat.service"], check=False, capture=True).returncode:
+        raise LifecycleError("A health response was seen, but the managed service is not active.")
+
+
 def switch_release(layout: Layout, target: Path, start: bool) -> None:
     """Keep previous code/unit until a replacement passed self-check and web health."""
     old = release_target(layout.current, layout)
@@ -441,12 +447,10 @@ def switch_release(layout: Layout, target: Path, start: bool) -> None:
         if start:
             run(["systemctl", "enable", "voicechat.service"])
             run(["systemctl", "restart", "voicechat.service"])
-            wait_healthy(layout.config)
-            if run(["systemctl", "is-active", "voicechat.service"], check=False, capture=True).returncode:
-                raise LifecycleError("A health response was seen, but the managed service is not active.")
+            wait_managed_healthy(layout.config)
         elif active:
             run(["systemctl", "stop", "voicechat.service"])
-    except BaseException:
+    except BaseException as switch_error:
         run(["systemctl", "stop", "voicechat.service"], check=False)
         if not enabled:
             run(["systemctl", "disable", "voicechat.service"], check=False)
@@ -462,9 +466,14 @@ def switch_release(layout: Layout, target: Path, start: bool) -> None:
             atomic_text(unit, old_unit)
         elif unit.exists():
             unit.unlink()
-        run(["systemctl", "daemon-reload"], check=False)
-        if active and old:
-            run(["systemctl", "start", "voicechat.service"], check=False)
+        try:
+            run(["systemctl", "daemon-reload"])
+            if active and old:
+                run(["systemctl", "start", "voicechat.service"])
+                wait_managed_healthy(layout.config)
+                log("recovered", f"Previous release {old.name} is active and web-healthy.", layout)
+        except (LifecycleError, OSError, ValueError, subprocess.TimeoutExpired) as recovery_error:
+            raise LifecycleError(f"Switch failed: {switch_error}. Service recovery also failed: {recovery_error}") from recovery_error
         raise
 
 

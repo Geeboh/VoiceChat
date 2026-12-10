@@ -26,6 +26,9 @@ only `voicechat-tts` restored its health. Device-wide GTT fell from 2,889,908,22
 CT582 has no configured production LLM endpoint. The dedicated HTTPS proxy now
 passes CA-verified health checks from another LAN guest. Its API rejected a missing
 token and an untrusted origin. These checks do not establish browser audio playback.
+A temporary VM app subsequently completed one API turn using real CT582 CPU STT,
+the VM's local `qwen3:4b`, and CT582 Radeon TTS. It produced 8 seconds of mono PCM.
+This was not a production configuration, a browser playback test or C11 qualification.
 Uncensored model qualification, optimizer matrix, CPU/GPU contention, memory-priority
 and graphics-queue comparisons, Windows/Firefox, physical audio, and listening remain
 open. Private logs are in `/code/voicechat-test-vm/ct582-*.log`; the audition files

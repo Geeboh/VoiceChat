@@ -57,6 +57,11 @@ not use a qualified production LLM. The cold and warm timings are single
 runs and are not a controlled comparison with the historical baseline. M1 remains
 incomplete.
 
+A temporary VM application has also completed the combined API path with real CT582
+STT/TTS and the VM's Qwen3:4b. The model returned a valid reply with JSON-object
+output and `reasoning_effort: "none"`. This does not establish physical playback or
+qualify that model for production. See [the stage measurements](VALIDATION.md).
+
 Configure a real local LLM where available and exercise its structured answer protocol.
 Test TTS/STT inference on CPU when VM GPU passthrough is unavailable. Requested GPU
 tests must fail explicitly if the VM has no usable physical GPU; never count software

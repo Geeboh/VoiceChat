@@ -1,5 +1,23 @@
 # Validation record and its limits
 
+## One native API conversation turn
+
+A temporary application in the isolated Ubuntu VM sent known speech to CT582 CPU
+whisper.cpp, submitted the verified transcript to local `qwen3:4b`, and synthesized
+the resulting spoken text with the separate delivery instruction on CT582 Radeon
+CustomVoice. All three application requests returned HTTP 200.
+
+| Stage | Observation |
+| --- | --- |
+| Transcription | Expected transcript matched in 1.387 s |
+| Local chat | Valid two-field reply in 10.047 s with JSON-object output and `reasoning_effort: "none"` |
+| Synthesis | First PCM at 3,707.73 ms; transport completed in 5.442 s; 384,000 bytes, 8.0 s at 24 kHz mono s16le |
+
+With reasoning effort omitted, an earlier request returned HTTP 400 for malformed
+model output. It did not reach synthesis. This single successful API turn does not
+establish repetition, audible latency, browser playback or C11 model qualification.
+The measured test did not change the installed CT582 application's LLM configuration.
+
 ## Local integration checkout, 2026-12-10
 
 The existing Ubuntu 24.04 KVM guest passed 270 unit and fixture tests with no skips,
