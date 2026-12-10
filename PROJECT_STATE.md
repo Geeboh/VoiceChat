@@ -29,6 +29,12 @@ Proxmox's next available cluster ID; `--ctid ID` remains the noninteractive and 
 path. Explicit source upgrade is limited to an unchanged early plan before guest
 foundation installation starts. The existing working CT582 is preserved.
 
+Corrected source `c3bfb29e9ffd729933cab46050c89082e3584373` passed
+[isolated Ubuntu VM validation](https://github.com/Geeboh/VoiceChat/actions/runs/48454088154):
+235 tests with no skips, a complete 120-entry manifest, catalog/manual checks and
+source archive creation. These include 33 new regression methods; actual corrected
+Proxmox creation and native GPU/browser acceptance remain separate.
+
 This is the limited exception to the prior VM-only rule for native GPU preparation
 and inference/integration testing. General source/package and destructive lifecycle
 checks stay in the VM. The supplied handoff establishes its reported access scope;

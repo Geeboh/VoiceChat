@@ -14,11 +14,16 @@ guest were retained; the owner later reported successful recovery and `ready_for
 | --- | --- | --- |
 | Actual owner-reported CT582 handoff after compatibility recovery | Packages, account, SSH configuration/service, LAN address, model-store and physical render/Vulkan access passed | First authenticated OMP-client login, native TTS/STT, GPU performance and physical Windows/Firefox/listening |
 | Prior published source `b6ee04…` | [Isolated VM run](https://github.com/Geeboh/VoiceChat/actions/runs/48450314537): 202 tests, no skips; 119 manifest entries, catalog/manual validation and source ZIP creation passed | These older fixtures missed the two actual Proxmox output formats |
-| Corrected source | Regression coverage for actual template/config formats, guarded checkpoint/source recovery and terminal-driven next-ID selection; runs in the isolated CI VM | A fresh actual Proxmox run of the corrected source has not been claimed |
+| Corrected source `c3bfb29e9ffd729933cab46050c89082e3584373` | [Isolated Ubuntu VM run](https://github.com/Geeboh/VoiceChat/actions/runs/48454088154): 235 tests passed, zero skips; 120 manifest entries, source/link checks, catalog/manual validation and source ZIP creation passed | A fresh actual Proxmox run of the corrected source has not been claimed |
 
 The owner confirmation does not retroactively make the original launcher defect-free.
 Regression inputs retain the observed output shapes with synthetic identities; public
 source contains no live private key, host-key entry, guest address or diagnostic archive.
+The corrective run reported VM platform `microsoft`. Its 33 added regression methods
+include 14 launcher tests using actual Bash/Python helpers and pseudo-terminals with
+a simulated Proxmox API, and 19 provisioner tests for template/config formats, retained
+state, source migration and refusal cases. All execution and packaging occurred in
+the isolated VM; source authoring and manifest hashing did not execute the application.
 The corrected launcher prompts with the next free cluster VM/LXC ID, preserves explicit
 IDs for automation, and requires the original ID on resume. The working CT582 is not
 recreated or modified by this source remediation. M1 remains open.
