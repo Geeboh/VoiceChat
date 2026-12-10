@@ -4,6 +4,7 @@
 | --- | --- |
 | [Project state](../PROJECT_STATE.md) | Actual state, decisions, missing deployment inputs |
 | [Install](INSTALL.md) | Ubuntu VM installation, optional production Proxmox path, runtimes and LAN HTTPS |
+| [GPU test LXC](GPU-TEST-LXC.md) | Authorized Proxmox Radeon target, key-only OMP SSH, source-pinned launcher and handoff |
 | [VM testing](VM-TESTING.md) | QEMU setup, snapshots, GPU limits, and VM evidence boundaries |
 | [Lifecycle](LIFECYCLE.md) | Install/update/rollback/uninstall implementation and scope |
 | [Requirements](REQUIREMENTS.md) | Product requirements with milestone ownership and acceptance |
@@ -38,6 +39,7 @@
 | [Kickoff](../prompts/OMP-KICKOFF.md) | Agent implementation orchestration prompt |
 | [Continue](../prompts/CONTINUE.md) | Resume prompt |
 | [M1 VM continuation](../prompts/RECONCILE-M1-VM.md) | Reconcile the reported browser checkpoint, publish integration and finish runnable VM gates |
+| [GPU LXC OMP continuation](../prompts/GPU-LXC-OMP.md) | Verify the new SSH/GPU target and run native inference acceptance |
 | [Review](../prompts/REVIEW.md) | Evidence-driven milestone review prompt |
 | [Release](../prompts/RELEASE.md) | Release-readiness and rollback prompt |
 | [Voice-tools implementation](../prompts/VOICE-TOOLS-IMPLEMENTATION.md) | Reconcile active OMP work and implement the first actual tool slice |

@@ -1,9 +1,16 @@
 # Continue M1 from the reported browser acceptance checkpoint
 
+**2026-12-10 update:** the integration branch is now published at
+`28c91368de2458e49bcdd14bb2422bbf09008b26`. The owner also authorized a new shared-GPU
+LXC with SSH for native runtime preparation and inference/integration tests. Use
+[GPU-LXC-OMP.md](GPU-LXC-OMP.md) for that target. Inspect the actual checkout before
+repeating any historical integration step below; general package and destructive
+lifecycle checks remain in the VM.
+
 Continue implementation and acceptance in the owner's active VoiceChat checkout.
 The publication target is **https://github.com/Geeboh/VoiceChat**; pushing reviewed
 project work there is already authorized. Do not stop to ask for the target again.
-All builds, application execution and tests run inside an isolated VM. CT 581 was
+Except for the authorized GPU target above, builds, application execution and tests run inside an isolated VM. CT 581 was
 removed after preflight and is not a development or acceptance dependency.
 
 Read `AGENTS.md`, `PROJECT_STATE.md`, `docs/DEVELOPMENT-ENVIRONMENT.md`,

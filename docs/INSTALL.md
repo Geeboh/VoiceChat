@@ -1,12 +1,13 @@
 # Installation and first use
 
-**Current development policy:** CT 581 was removed after preflight. All builds, application execution and automated tests run inside an isolated Ubuntu 24.04 test VM. The optional production LXC path is separate and does not replace VM testing. See [development and testing](DEVELOPMENT-ENVIRONMENT.md).
+**Current development policy:** CT 581 was removed after preflight. Source/package checks and destructive lifecycle tests run inside an isolated Ubuntu 24.04 VM. The owner's 2026-12-10 request explicitly authorizes a new LXC with shared GPU access and SSH for native runtime preparation and inference/integration tests. Use [the GPU test LXC launcher](GPU-TEST-LXC.md). See [development and testing](DEVELOPMENT-ENVIRONMENT.md) for the scope of this exception.
 
 ## Choose the correct entry point
 
 | Situation | Action |
 | --- | --- |
 | Development or install testing | Use an isolated Ubuntu 24.04 VM. Keep the host checkout, VM checkout, and installed app under `/opt/voicechat` separate. Use a VM-owned test volume and restore a clean snapshot before each fresh-install run. |
+| Authorized Radeon test target for OMP | Run `create-voicechat-gpu-lxc.sh` on Proxmox with an explicit OMP client public key. Follow [GPU-TEST-LXC.md](GPU-TEST-LXC.md); native preparation and GPU integration tests run in that new guest. |
 | Optional production Proxmox LXC | Use the separate Proxmox provisioning path with an explicitly selected unused CTID. |
 | Source-only work | Edit the checkout, but run package checks and all application tests in the VM. Do not run the root installer on the source checkout. |
 

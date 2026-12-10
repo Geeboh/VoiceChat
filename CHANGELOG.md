@@ -2,6 +2,12 @@
 
 ## Unreleased — LLM voice tools and interactive audio scenes
 
+- Add the explicitly requested Proxmox GPU test LXC launcher: managed shared Radeon,
+  preserved GID1000 model mount, explicit client-public-key SSH, separate operator
+  account with guest sudo, private stage logs, live device/store checks and an OMP
+  handoff. Resume keeps the original identity/source and refreshes actual readiness.
+- Base GPU-target work on the published OMP/feature integration and record its limited
+  exception to VM-only testing. Source/package checks remain inside an isolated VM.
 - Add a continuation prompt for the owner-reported T6 browser checkpoint: preserve
   active OMP commits, integrate the published feature branch, and publish to the
   already authorized repository. Separate runnable CPU/lifecycle VM checks from

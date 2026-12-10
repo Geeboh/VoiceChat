@@ -1,10 +1,28 @@
 # Project state
 
-Last consolidated: 2026-12-09. Package version: `0.1.0-bootstrap`.
+Last consolidated: 2026-12-10. Package version: `0.1.0-bootstrap`.
+
+## Authorized GPU test LXC
+
+The owner explicitly requested a new unprivileged Proxmox LXC with shared Radeon
+access and SSH for OMP. The new `create-voicechat-gpu-lxc.sh` entry point reuses the
+identity-checked provisioner and adds key-only operator SSH, guest sudo, GPU/store
+checks and an explicit handoff. See [GPU target setup](docs/GPU-TEST-LXC.md).
+
+This is the limited exception to the prior VM-only rule for native GPU preparation
+and inference/integration testing. General source/package and destructive lifecycle
+checks stay in the VM. No actual new Proxmox creation, OMP client login or native
+inference is claimed until the owner runs it and the resulting evidence is inspected.
+
+The published integration branch at `28c91368de2458e49bcdd14bb2422bbf09008b26` now
+joins the earlier local work and feature branch. This GPU-target change is based on
+that integrated tree. Older observations below about unpublished source describe
+their original checkpoint; preserve the actual current history.
 
 ## Current development policy and extension
 
-CT 581 was removed after the preflight work. All builds/tests belong in an isolated
+CT 581 was removed after the preflight work. Except for the newly authorized GPU
+target above, builds/tests belong in an isolated
 test VM; earlier instructions to adopt a running CT 581 are superseded. Nesting is
 enabled, and GPU tests must be attempted using actual discovered access. See
 `docs/DEVELOPMENT-ENVIRONMENT.md`.

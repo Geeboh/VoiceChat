@@ -14,8 +14,11 @@ the product. The distinction is deliberate: hardware measurements and their limi
 are kept in the [verified baseline](docs/VERIFIED-BASELINE.md). Browser naturalness,
 full interruption, and cloning still need their own evidence.
 
-**Development update:** the former preflight CT 581 has been removed. All builds and
-testing run in an isolated VM; see [the environment policy](docs/DEVELOPMENT-ENVIRONMENT.md).
+**Development update:** the former preflight CT 581 has been removed. Source/package
+checks and destructive lifecycle tests run in an isolated VM. On 2026-12-10 the owner
+authorized a new GPU test LXC with SSH for OMP, including native runtime preparation
+and inference tests; see [the GPU target launcher](docs/GPU-TEST-LXC.md) and
+[the environment policy](docs/DEVELOPMENT-ENVIRONMENT.md).
 The new [LLM voice-tools design](docs/VOICE-TOOLS.md) and
 [interactive audio-scene design](docs/SCENE-AUDIO.md) cover reusable user clones,
 reference-bank refinement, personas, spatial sound, environments, effects and journeys.
@@ -30,7 +33,7 @@ moderation or silent sanitization; actual model qualification remains pending.
 | Area | Bootstrap scope |
 | --- | --- |
 | Installation | GitHub entry point, immutable source resolution, full manifest checks, systemd, updates, rollback, data-preserving uninstall |
-| Proxmox | New Ubuntu guest provisioning, nesting/keyctl, managed render device, GID1000 passthrough, shared model mount; existing CTs are preserved |
+| Proxmox | New Ubuntu guest provisioning, nesting/keyctl, managed render device, GID1000 passthrough, shared model mount; optional OMP SSH handoff; existing CTs are preserved |
 | TTS | Pinned Qwen3-TTS 1.7B CustomVoice Q8 with qwentts.cpp/Vulkan; startup checks and silent warm-up |
 | Speech recognition | Optional pinned whisper.cpp CPU server; explicit microphone recording/transcription in the foundation |
 | Browser foundation | Typed conversation, automatic freeform delivery directions, streamed TTS playback, arbitrary-direction auditions, audio assets and Trash |
@@ -40,6 +43,16 @@ moderation or silent sanitization; actual model qualification remains pending.
 
 Read [the current state](PROJECT_STATE.md) and [foundation scope](docs/APP-FOUNDATION.md)
 before treating any planned feature as available.
+
+## Create the authorized GPU test LXC
+
+Run [create-voicechat-gpu-lxc.sh](create-voicechat-gpu-lxc.sh) as root on Proxmox with
+the **public key belonging to the OMP client**. It previews by default and requires
+`--apply` to create the guest. Defaults are CT582, Ubuntu 24.04, 8 cores, 16 GiB RAM,
+64 GiB root disk, the shared Radeon and existing model array. It provides a separate
+`omp` account with key-only SSH and guest sudo, then prints actual IP, host-key trust
+data and access checks. Read [the complete instructions](docs/GPU-TEST-LXC.md).
+Actual Proxmox creation and native inference remain separate acceptance evidence.
 
 ## Install and test in an isolated VM
 

@@ -2,18 +2,21 @@
 """Create an unprivileged Ubuntu voice guest; preview by default.
 
 Never destroys an existing CT. --resume accepts only this tool's saved identity.
-The working preflight CT can instead receive the guest installer directly.
+An explicit public key enables the separately authorized OMP GPU-test handoff.
 """
 from __future__ import annotations
 import argparse
+from datetime import datetime, timezone
 import fcntl
 import grp
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -66,19 +69,152 @@ def validate_idmap(text):
     return bool(found)
 
 
-def state_write(path, state):
+def private_text_write(path, content):
     if path.is_symlink():
         raise RuntimeError("Provision state cannot be a symlink")
     fd, name = tempfile.mkstemp(prefix=".state-", dir=path.parent)
     try:
         with os.fdopen(fd, "w") as output:
-            json.dump(state, output, indent=2)
-            output.write("\n")
+            output.write(content)
             output.flush()
             os.fsync(output.fileno())
         os.replace(name, path)
     finally:
         Path(name).unlink(missing_ok=True)
+
+
+def state_write(path, state):
+    private_text_write(path, json.dumps(state, indent=2) + "\n")
+
+
+def load_gpu_test_helper():
+    """Read the bundled helper explicitly; callers importing this module need no sys.path change."""
+    path = Path(__file__).resolve().with_name("gpu_test_guest.py")
+    spec = importlib.util.spec_from_file_location("voicechat_gpu_test_guest", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("The bundled GPU test helper is unavailable")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def ssh_request(key_path, username):
+    """Validate explicit client key input before source or Proxmox operations."""
+    if key_path is None:
+        if username is not None:
+            raise ValueError("--ssh-user requires an explicit --ssh-public-key")
+        return None
+    helper = load_gpu_test_helper()
+    username = helper.validate_ssh_user(username or "omp")
+    keys = helper.load_public_key_file(key_path)
+    return {"user": username, "authorized_keys": keys["authorized_keys"],
+            "public_key_sha256": keys["sha256"],
+            "client_key_fingerprints": keys["fingerprints"],
+            "guest_sudo": "passwordless-root-in-guest"}
+
+
+def log_event(path, state, event, **detail):
+    record = {"utc": datetime.now(timezone.utc).isoformat(), "event": event,
+              "ctid": state["plan"]["ctid"], "identity": state["identity"], **detail}
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "a") as output:
+        info = os.fstat(output.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise RuntimeError("Provision event log must be a private regular file owned by the invoking account")
+        output.write(json.dumps(record, separators=(",", ":")) + "\n")
+        output.flush()
+        os.fsync(output.fileno())
+
+
+def run_stage(name, action, state, state_path, event_path, config_path, render, *, remember=True):
+    """Record stage results without trusting saved completion over current CT identity."""
+    if config_path.exists():
+        validate_config(config_path.read_text(), state, render)
+    elif "create" in state["completed"]:
+        raise RuntimeError("The provisioned CT disappeared; no automatic recreation")
+    if remember and name in state["completed"]:
+        log_event(event_path, state, "stage_skipped", stage=name, status="already_completed", elapsed_seconds=0.0)
+        print(f"Already completed: {name}", flush=True)
+        return
+    state["last_stage"] = name
+    state["last_status"] = "running"
+    state.pop("last_error", None)
+    state_write(state_path, state)
+    log_event(event_path, state, "stage_started", stage=name, status="running")
+    print(f"Starting stage: {name}", flush=True)
+    started = time.monotonic()
+    try:
+        action()
+    except BaseException as exc:
+        elapsed = round(time.monotonic() - started, 3)
+        state["last_status"] = "failed"
+        state["last_error"] = type(exc).__name__
+        try:
+            state_write(state_path, state)
+            log_event(event_path, state, "stage_failed", stage=name, status="failed",
+                      elapsed_seconds=elapsed, error_type=type(exc).__name__, error=str(exc)[:1000])
+        except (OSError, RuntimeError) as logging_error:
+            print(f"Could not persist failure details: {logging_error}", file=sys.stderr, flush=True)
+        raise
+    if remember:
+        state["completed"].append(name)
+    state["last_status"] = "completed"
+    state_write(state_path, state)
+    log_event(event_path, state, "stage_completed", stage=name, status="completed",
+              elapsed_seconds=round(time.monotonic() - started, 3))
+
+
+def guest_ssh_profile(state, request, render):
+    return {"schema_version": 1, "identity": state["identity"], "ctid": state["plan"]["ctid"],
+            "source_revision": state["plan"]["source_revision"], "ssh_user": request["user"],
+            "authorized_keys": request["authorized_keys"], "public_key_sha256": request["public_key_sha256"],
+            "client_key_fingerprints": request["client_key_fingerprints"],
+            "pci": state["plan"]["pci"], "render_node": str(render), "render_gid": state["render_gid"]}
+
+
+def validate_handoff(report, state):
+    if not isinstance(report, dict):
+        raise RuntimeError("Guest handoff must be a JSON object")
+    expected = {"schema_version": 1, "identity": state["identity"], "ctid": state["plan"]["ctid"],
+                "source_revision": state["plan"]["source_revision"],
+                "ssh_user": state["plan"]["ssh"]["user"],
+                "public_key_sha256": state["plan"]["ssh"]["public_key_sha256"]}
+    for name, value in expected.items():
+        if type(report.get(name)) is not type(value) or report.get(name) != value:
+            raise RuntimeError(f"Guest handoff {name} differs from this saved provisioning identity")
+    if report.get("status") not in ("ready_for_omp", "failed"):
+        raise RuntimeError("Guest handoff does not declare a recognized readiness status")
+
+
+def pull_handoff(state):
+    """Read bounded private reports from the guest without an unbounded host file transfer."""
+    ctid = state["plan"]["ctid"]
+    reader = ("import os,stat,sys\n"
+              "fd=os.open(sys.argv[1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)\n"
+              "with os.fdopen(fd,'rb') as stream:\n"
+              "    info=os.fstat(stream.fileno())\n"
+              "    if not stat.S_ISREG(info.st_mode) or info.st_uid!=0 or info.st_mode&0o077 or info.st_size>262144:\n"
+              "        raise SystemExit('Invalid private root-owned handoff file')\n"
+              "    body=stream.read(262145)\n"
+              "if len(body)>262144: raise SystemExit('Handoff too large')\n"
+              "sys.stdout.buffer.write(body)\n")
+    bodies = {}
+    for suffix in ("json", "md"):
+        # /var/lib/voicechat is service-writable. Only the canonical root-controlled
+        # /etc report can supply the SSH host-key trust anchor copied onto the host.
+        body = command(["pct", "exec", ctid, "--", "python3", "-I", "-c", reader,
+                        f"/etc/voicechat/gpu-test-handoff.{suffix}"], capture=True, timeout=30)
+        if len(body.encode("utf-8")) > 262144:
+            raise RuntimeError("Guest handoff exceeds 256 KiB")
+        bodies[suffix] = body
+    report = json.loads(bodies["json"])
+    validate_handoff(report, state)
+    json_path = STATE_DIR / f"{ctid}-handoff.json"
+    markdown_path = STATE_DIR / f"{ctid}-handoff.md"
+    state_write(json_path, report)
+    private_text_write(markdown_path, bodies["md"] + "\n")
+    return json_path, markdown_path, report
 
 
 def payload_files(source):
@@ -222,6 +358,8 @@ def main(argv=None):
     p.add_argument("--models-host", type=Path, default=Path("/chunk01/ai-workspace/models"))
     p.add_argument("--pci", default="0000:83:00.0")
     p.add_argument("--apt-proxy")
+    p.add_argument("--ssh-public-key", type=Path, help="OMP client's public-key file; enables the GPU-test SSH handoff")
+    p.add_argument("--ssh-user", help="Named guest administrator for --ssh-public-key (default: omp)")
     args = p.parse_args(argv)
     if not 100 <= args.ctid <= 999999999 or not 1 <= args.cores <= 128 or not 2048 <= args.memory <= 524288 or not 16 <= args.disk <= 4096:
         p.error("Invalid CT ID or resource allocation")
@@ -230,6 +368,10 @@ def main(argv=None):
             p.error("Invalid storage or bridge name")
     if not re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]", args.pci):
         p.error("Use a complete lowercase PCI address, for example 0000:83:00.0")
+    try:
+        ssh = ssh_request(args.ssh_public_key, args.ssh_user)
+    except (OSError, ValueError, RuntimeError) as exc:
+        p.error(str(exc))
     proxy = validate_proxy(args.apt_proxy)
     source = args.source_root.resolve(strict=True)
     revision_file = source / ".voicechat-source-revision"
@@ -241,7 +383,9 @@ def main(argv=None):
             p.error("Committed checkout has tracked changes; use the immutable bootstrap payload")
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         p.error("A verified bootstrap payload or committed checkout is required")
-    payload_files(source)
+    payload = payload_files(source)
+    if ssh is not None and "scripts/gpu_test_guest.py" not in payload:
+        p.error("The verified source payload does not contain the GPU-test SSH helper")
     if args.models_host.resolve() != args.models_host or not args.models_host.is_dir() or "," in str(args.models_host):
         p.error("The shared models source must be an existing absolute real directory without commas")
     plan = {"ctid": args.ctid, "os": "Ubuntu 24.04 amd64", "unprivileged": True,
@@ -252,6 +396,8 @@ def main(argv=None):
             "apt_proxy": proxy, "source_revision": revision,
             "source_manifest_sha256": hashlib.sha256((source / "MANIFEST.sha256").read_bytes()).hexdigest(),
             "onboot": 1, "swap_mib": 0}
+    if ssh is not None:
+        plan["ssh"] = {name: ssh[name] for name in ("user", "public_key_sha256", "guest_sudo")}
     print(json.dumps({"mode": "apply" if args.apply else "preview", "plan": plan}, indent=2), flush=True)
     if not args.apply:
         print("No changes made. Add --apply to create, or --apply --resume for a failed creation owned by this exact plan.")
@@ -296,20 +442,11 @@ def main(argv=None):
             assert_unused(args, config_path)
             state = {"schema_version": 1, "identity": uuid.uuid4().hex, "plan": plan, "completed": [], "last_stage": "template"}
             state_write(state_path, state)
-        def stage(name, action):
-            if config_path.exists():
-                validate_config(config_path.read_text(), state, render)
-            elif "create" in state["completed"]:
-                raise RuntimeError("The provisioned CT disappeared; no automatic recreation")
-            if name in state["completed"]:
-                print(f"Already completed: {name}", flush=True)
-                return
-            state["last_stage"] = name
-            state_write(state_path, state)
-            print(f"Starting stage: {name}", flush=True)
-            action()
-            state["completed"].append(name)
-            state_write(state_path, state)
+        event_path = STATE_DIR / f"{args.ctid}-events.jsonl"
+        log_event(event_path, state, "provision_started", status="running", resume=args.resume,
+                  source_revision=revision, ssh_handoff=ssh is not None)
+        def stage(name, action, *, remember=True):
+            run_stage(name, action, state, state_path, event_path, config_path, render, remember=remember)
         def template():
             command(["pveam", "update"])
             catalog = command(["pveam", "available", "--section", "system"], capture=True)
@@ -386,14 +523,20 @@ def main(argv=None):
             command(["pct", "set", args.ctid, "--mp0", expected])
         stage("shared-group-and-mount", mapping)
         def running():
+            started = time.monotonic()
+            log_event(event_path, state, "guest_readiness_started", status="waiting")
             if "running" not in command(["pct", "status", args.ctid], capture=True):
                 command(["pct", "start", args.ctid])
             deadline = time.monotonic() + 90
             while time.monotonic() < deadline:
                 r = command(["pct", "exec", args.ctid, "--", "test", "-d", "/run/systemd/system"], check=False, timeout=10)
                 if r.returncode == 0:
+                    log_event(event_path, state, "guest_readiness_completed", status="init_available",
+                              elapsed_seconds=round(time.monotonic() - started, 3))
                     return
                 time.sleep(2)
+            log_event(event_path, state, "guest_readiness_failed", status="timeout",
+                      elapsed_seconds=round(time.monotonic() - started, 3))
             raise RuntimeError("Guest init did not become available within 90 seconds")
         running()
         def device():
@@ -450,10 +593,58 @@ def main(argv=None):
                 command(argv, timeout=1800)
                 # Retain source payload for resumability/inspection. Never glob delete.
         stage("guest-foundation", install_guest)
+        if ssh is not None:
+            copied_handoff = []
+            def configure_ssh(*, verify_only=False):
+                remote = f"/var/tmp/voicechat-bootstrap-{state['identity']}"
+                remote_profile = remote + "/gpu-test-profile.json"
+                profile = guest_ssh_profile(state, ssh, render)
+                with tempfile.TemporaryDirectory(prefix=".ssh-profile-", dir=STATE_DIR) as scratch:
+                    profile_path = Path(scratch) / "profile.json"
+                    state_write(profile_path, profile)
+                    command(["pct", "push", args.ctid, profile_path, remote_profile,
+                             "--user", "root", "--group", "root", "--perms", "0600"])
+                    try:
+                        argv = ["pct", "exec", args.ctid, "--", "python3",
+                                remote + "/source/scripts/gpu_test_guest.py", "--config", remote_profile]
+                        if verify_only:
+                            argv.append("--verify-only")
+                        # The guest bounds APT update/install separately at 600/1800s.
+                        # Leave room for its checks and failure report before the
+                        # outer pct process deadline can interrupt collection.
+                        command(argv, timeout=600 if verify_only else 3600)
+                    except (OSError, subprocess.SubprocessError):
+                        try:
+                            partial_json, partial_md, partial = pull_handoff(state)
+                            log_event(event_path, state, "partial_handoff_copied", status=partial["status"],
+                                      report=str(partial_json), helper_failed=True)
+                            print(f"Partial handoff retained: {partial_md}\nMachine report: {partial_json}", flush=True)
+                        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as report_error:
+                            print(f"Guest setup failed; no matching handoff could be retrieved: {report_error}",
+                                  file=sys.stderr, flush=True)
+                        raise
+                result = pull_handoff(state)
+                if result[2]["status"] != "ready_for_omp":
+                    raise RuntimeError(f"Guest reported failed readiness; inspect {result[0]} and resume after repair")
+                copied_handoff.append(result)
+            previously_ready = "gpu-test-ssh-handoff" in state["completed"]
+            stage("gpu-test-ssh-handoff", configure_ssh)
+            if previously_ready:
+                stage("ssh-readiness-refresh", lambda: configure_ssh(verify_only=True), remember=False)
+            validate_config(config_path.read_text(), state, render)
+            json_report, markdown_report, report = copied_handoff[0] if copied_handoff else pull_handoff(state)
+            if report["status"] != "ready_for_omp":
+                raise RuntimeError(f"The retained handoff reports failed readiness; inspect {json_report}")
+            log_event(event_path, state, "handoff_copied", status="ready_for_client_check",
+                      report=str(json_report), ssh_client_login="pending", native_inference="pending")
+            print(f"OMP handoff: {markdown_report}\nMachine-readable handoff: {json_report}", flush=True)
+            print("The actual OMP client SSH login and native model inference still need to be tested.", flush=True)
         print(f"VoiceChat foundation installed in CT {args.ctid}. Guest IP:")
         command(["pct", "exec", args.ctid, "--", "hostname", "-I"])
         print("Next: configure the local LLM, prepare the TTS runtime, and configure LAN HTTPS. See docs/INSTALL.md.")
         print(f"Provision record: {state_path}. This tool does not uninstall or destroy containers.")
+        log_event(event_path, state, "provision_completed", status="completed", source_revision=revision)
+        print(f"Provision events: {event_path}", flush=True)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,21 @@
 # Development and testing environment
 
-The owner requires **all builds and testing inside an isolated test VM**. The previous
+## Authorized GPU target added 2026-12-10
+
+The owner explicitly requested a new unprivileged Proxmox LXC with shared Radeon
+access and SSH for OMP. [GPU-TEST-LXC.md](GPU-TEST-LXC.md) defines that limited target.
+Native runtime preparation, necessary compilation and GPU inference/integration
+testing may run inside this new guest. Source/unit/package validation and destructive
+lifecycle tests continue in the isolated VM. The host remains on `amdgpu`; there is
+no authorization to rebind it, replace occupied guests or delete shared model data.
+
+This explicit request supersedes older blanket prohibitions on external LXC testing
+for this named GPU target only. It does not resurrect the old CT581 endpoint. The
+launcher defaults to a checked-free CT582 and permits an explicit alternative ID.
+
+## General VM workflow
+
+Apart from the authorized target above, the owner requires **builds and testing inside an isolated test VM**. The previous
 voice-preflight LXC 581 was removed; it is not an available target or a deployment
 dependency. Preserve its recorded benchmark evidence as historical evidence.
 

@@ -1,10 +1,26 @@
 # Validation record and its limits
 
+## GPU target launcher added 2026-12-10
+
+The new host launcher and optional SSH handoff stage are based on published integration
+`28c91368de2458e49bcdd14bb2422bbf09008b26`. They add public-key validation, frozen SSH
+identity in the saved plan, owned guest account/configuration, effective authentication
+and sudo checks, real render/Vulkan and scoped store probes, private stage logging,
+bounded root-owned handoff reports and current-readiness refresh on resume.
+
+Source/fixture tests for these changes run in the isolated CI VM. Record the exact
+published commit's CI result for counts. No project program, package build or test
+is run in the source-authoring environment. Actual Proxmox creation, first authenticated
+OMP client connection and native Radeon synthesis remain pending until exercised.
+The owner's explicit GPU-LXC request changes the permitted target; it is not test evidence.
+
 This repository contains a runnable **bootstrap/application foundation**, with a documented route to the complete conversational product. Validation separates repository checks, isolated Ubuntu 24.04 VM acceptance, historical RX 5700 XT evidence, and production/physical target acceptance. None substitutes for another.
 
 ## Latest published and owner-reported checkpoints
 
-These records describe separate source histories pending integration:
+These records describe historical checkpoints before the integration branch was
+published at `28c91368de2458e49bcdd14bb2422bbf09008b26`. Keep their original evidence
+scope; the merge does not repeat their runtime checks:
 
 | Snapshot | Evidence | Scope |
 | --- | --- | --- |
@@ -19,7 +35,7 @@ M1 remains open. Actual application install/update/rollback/uninstall and CPU ST
 
 This extension adds an offline catalog/manual helper, 17 authored regression tests, 99 operation contracts, 128 preset specifications, schemas, and implementation plans. The helper reads documentation and exports schemas; it has no live tool dispatcher, audio processing, network, subprocess, or backend execution path.
 
-All new builds/tests are required to run in an isolated VM. The CI workflow checks its VM environment before source/fixture validation, validates the catalog/manual mapping, and builds the source archive there. No new application build or test was executed in the source-authoring container. CI covers automated checks only; actual tools, cloning/refinement, scenes, GPU/browser rendering, and listening acceptance remain unimplemented or pending as their work plan states.
+General source/package checks and destructive lifecycle tests run in an isolated VM. The owner's later GPU-target request permits native preparation and inference/integration testing in that new LXC. The CI workflow checks its VM environment before source/fixture validation, validates the catalog/manual mapping, and builds the source archive there. No new application build or test was executed in the source-authoring container. CI covers automated checks only; actual tools, cloning/refinement, scenes, GPU/browser rendering, and listening acceptance remain unimplemented or pending as their work plan states.
 
 The first extension CI run at commit `d521404182efc66459f59afb59bd3a85be6adc88` confirmed an Amazon VM and completed 144 tests with 9 FFmpeg-dependent skips (135 passed). The 99-contract/two-manual structural check and source ZIP build also passed: [recorded run](https://github.com/Geeboh/VoiceChat/actions/runs/48254775468). The workflow now explicitly installs FFmpeg inside the VM so those existing audio tests execute on subsequent runs. Use the exact published commit's CI result for its final counts; the earlier run does not certify a later revision.
 

@@ -1,7 +1,9 @@
 """Host provisioning guards: no real Proxmox or host mutations are performed."""
 import copy
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -77,6 +79,137 @@ class ProvisionTests(unittest.TestCase):
         changed = dict(self.plan, source_revision="c" * 40)
         with self.assertRaisesRegex(RuntimeError, "identical plan"):
             provision.check_resume(self.state, changed, self.text)
+
+    def test_changed_ssh_key_or_user_cannot_resume(self):
+        self.plan["ssh"] = {"user": "omp", "public_key_sha256": "d" * 64,
+                            "guest_sudo": "passwordless-root-in-guest"}
+        for change in ({"public_key_sha256": "e" * 64}, {"user": "another"},
+                       {"guest_sudo": "different"}):
+            changed = copy.deepcopy(self.plan)
+            changed["ssh"].update(change)
+            with self.subTest(change=change), self.assertRaisesRegex(RuntimeError, "identical plan"):
+                provision.check_resume(self.state, changed, self.text)
+
+    def test_no_ssh_opt_in_does_not_load_helper(self):
+        with patch.object(provision, "load_gpu_test_helper") as helper:
+            self.assertIsNone(provision.ssh_request(None, None))
+        helper.assert_not_called()
+
+    def test_ssh_user_requires_explicit_public_key_before_host_operations(self):
+        with patch.object(provision, "command") as command, patch.object(provision, "state_write") as write:
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                provision.main(["--ctid", "900", "--apply", "--ssh-user", "omp"])
+        self.assertEqual(error.exception.code, 2)
+        command.assert_not_called()
+        write.assert_not_called()
+
+    def test_private_key_rejected_before_source_or_proxmox_operations(self):
+        with tempfile.TemporaryDirectory() as temp:
+            key = Path(temp) / "mistaken-private-key"
+            key.write_text("-----BEGIN OPENSSH PRIVATE KEY-----\nprivate-material-must-not-be-logged\n")
+            stderr = io.StringIO()
+            with patch.object(provision, "command") as command, patch.object(provision, "state_write") as write:
+                with redirect_stderr(stderr), self.assertRaises(SystemExit) as error:
+                    provision.main(["--ctid", "900", "--apply", "--ssh-public-key", str(key)])
+            self.assertEqual(error.exception.code, 2)
+            self.assertNotIn("private-material-must-not-be-logged", stderr.getvalue())
+            command.assert_not_called()
+            write.assert_not_called()
+
+    def test_handoff_must_match_saved_identity_revision_and_client_key(self):
+        self.plan["ssh"] = {"user": "omp", "public_key_sha256": "d" * 64,
+                            "guest_sudo": "passwordless-root-in-guest"}
+        report = {"schema_version": 1, "identity": self.state["identity"], "ctid": 900,
+                  "source_revision": "a" * 40, "ssh_user": "omp", "public_key_sha256": "d" * 64,
+                  "status": "ready_for_omp"}
+        provision.validate_handoff(report, self.state)
+        provision.validate_handoff(dict(report, status="failed"), self.state)
+        for change in ({"identity": "e" * 32}, {"ctid": 901}, {"ctid": "900"},
+                       {"source_revision": "b" * 40}, {"ssh_user": "root"},
+                       {"public_key_sha256": "f" * 64}, {"status": "passed-everything"}):
+            with self.subTest(change=change), self.assertRaises(RuntimeError):
+                provision.validate_handoff(dict(report, **change), self.state)
+
+    def test_failed_stage_records_failure_and_remains_resumable(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            config = root / "ct.conf"
+            config.write_text(self.text)
+            state_file = root / "state.json"
+            event_file = root / "events.jsonl"
+            def fail():
+                raise RuntimeError("fixture startup failure")
+            with redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "startup failure"):
+                provision.run_stage("gpu-test-ssh-handoff", fail, self.state, state_file, event_file,
+                                    config, self.render)
+            saved = json.loads(state_file.read_text())
+            self.assertEqual(saved["last_status"], "failed")
+            self.assertNotIn("gpu-test-ssh-handoff", saved["completed"])
+            events = [json.loads(line) for line in event_file.read_text().splitlines()]
+            self.assertEqual([item["event"] for item in events], ["stage_started", "stage_failed"])
+            self.assertGreaterEqual(events[-1]["elapsed_seconds"], 0)
+            self.assertEqual(event_file.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(provision.check_resume(saved, self.plan, self.text), "configured")
+
+    def test_completed_stage_revalidates_config_before_skipping(self):
+        self.state["completed"].append("gpu-test-ssh-handoff")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            config = root / "ct.conf"
+            config.write_text(self.text.replace("unprivileged: 1", "unprivileged: 0"))
+            called = []
+            with self.assertRaisesRegex(RuntimeError, "unprivileged"):
+                provision.run_stage("gpu-test-ssh-handoff", lambda: called.append(True), self.state,
+                                    root / "state.json", root / "events.jsonl", config, self.render)
+            self.assertEqual(called, [])
+            self.assertFalse((root / "events.jsonl").exists())
+
+    def test_transient_readiness_refresh_executes_again_without_saved_completion(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            config = root / "ct.conf"
+            config.write_text(self.text)
+            called = []
+            for _ in range(2):
+                with redirect_stdout(io.StringIO()):
+                    provision.run_stage("ssh-readiness-refresh", lambda: called.append(True), self.state,
+                                        root / "state.json", root / "events.jsonl", config, self.render,
+                                        remember=False)
+            self.assertEqual(called, [True, True])
+            self.assertNotIn("ssh-readiness-refresh", self.state["completed"])
+            events = [json.loads(line)["event"] for line in (root / "events.jsonl").read_text().splitlines()]
+            self.assertEqual(events, ["stage_started", "stage_completed"] * 2)
+
+    def test_handoff_pull_rejects_other_guest_report_and_preserves_existing_copy(self):
+        self.plan["ssh"] = {"user": "omp", "public_key_sha256": "d" * 64,
+                            "guest_sudo": "passwordless-root-in-guest"}
+        wrong = {"schema_version": 1, "identity": "f" * 32, "ctid": 900,
+                 "source_revision": "a" * 40, "ssh_user": "omp", "public_key_sha256": "d" * 64,
+                 "status": "ready_for_omp"}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            existing = root / "900-handoff.json"
+            existing.write_text("keep previous report")
+            def fake_pull(args, **kwargs):
+                self.assertEqual(args[:3], ["pct", "exec", 900])
+                self.assertTrue(kwargs["capture"])
+                self.assertTrue(str(args[-1]).startswith("/etc/voicechat/"))
+                return json.dumps(wrong) if str(args[-1]).endswith(".json") else "Wrong guest"
+            with patch.object(provision, "STATE_DIR", root), patch.object(provision, "command", side_effect=fake_pull):
+                with self.assertRaisesRegex(RuntimeError, "identity"):
+                    provision.pull_handoff(self.state)
+            self.assertEqual(existing.read_text(), "keep previous report")
+
+    def test_event_log_does_not_follow_symlink(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            victim = root / "untouched"
+            victim.write_text("keep")
+            event = root / "events.jsonl"
+            event.symlink_to(victim)
+            with self.assertRaises(OSError):
+                provision.log_event(event, self.state, "stage_started", stage="fixture")
+            self.assertEqual(victim.read_text(), "keep")
 
     def test_duplicate_existing_subgid_grants_are_recognized(self):
         text = "root:1000:1\nroot:1000:1\nroot:100000:65536\n"
