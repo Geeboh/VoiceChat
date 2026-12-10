@@ -33,8 +33,11 @@ the active OMP history and completing available VM acceptance work.
   key directory inside the selected existing OMP client (default CT580), export the
   public half and record its private-key path. Preserve unrelated SSH state and keep
   private key material inside that client. Preview does not create keys.
-- Preserve existing user work. CT 581 was removed after feasibility checks; retain its
-  measurements as historical evidence and do not depend on or recreate it for testing.
+- Preserve existing user work. The former CT581 preflight deployment was removed;
+  retain its measurements as historical evidence and do not depend on its old runtime.
+  The GPU launcher now prompts with Proxmox's next available cluster ID. A deliberately
+  selected, currently unused number creates a fresh provisioning identity; it does not
+  restore or inherit evidence from a removed guest that once used that number.
   Except for the authorized GPU target above, run builds, native runtime compilation, installation tests, integration tests and
   destructive lifecycle tests inside an isolated Ubuntu 24.04 test VM. Keep the source
   checkout separate from the installed test application and use VM snapshots for repeatable

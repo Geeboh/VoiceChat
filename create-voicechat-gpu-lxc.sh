@@ -16,7 +16,9 @@ Run as root on Proxmox. Preview is the default; --apply creates a NEW guest.
   --ssh-public-key FILE  Optional existing PUBLIC key, or export path if missing.
                         Omit for automatic managed client-key preparation.
   --ssh-user NAME        Guest login account (default omp); guest sudo included.
-  --ctid ID              New, unused cluster ID (default 582).
+  --ctid ID              New, unused cluster ID; omit for an interactive prompt.
+                        Enter accepts Proxmox's next free VM/LXC ID.
+                        Required for noninteractive use and --resume.
   --cores N             Guest CPU cores (default 8).
   --memory MIB          Guest RAM (default 16384).
   --disk GIB            Root disk size (default 64).
@@ -31,6 +33,10 @@ Run as root on Proxmox. Preview is the default; --apply creates a NEW guest.
   --apply               Apply the printed provisioning plan.
   --resume              With --apply, resume this tool's identical saved plan.
                         If --ref is omitted, use the saved immutable revision.
+  --upgrade-provisioner  With --apply --resume --ctid ID --ref REVIEWED_REF, repair
+                        an early saved plan using the reviewed newer provisioner.
+                        Source changes stop once guest installation has begun.
+                        An already-applied upgrade can be retried unchanged.
   --help                Show this help.
 
 Creates Ubuntu 24.04 unprivileged, nesting/keyctl, swap=0, onboot=1, managed
@@ -46,7 +52,7 @@ Partial creation, private logs and models are retained for inspection.
 EOF
 }
 
-ctid=582
+ctid=
 cores=8
 memory=16384
 disk=64
@@ -64,6 +70,7 @@ source_ref=feature/gpu-test-lxc
 ref_explicit=0
 apply=0
 resume=0
+upgrade_provisioner=0
 stage=arguments
 run_dir=
 log_file=
@@ -75,11 +82,75 @@ fail() {
 need_value() {
     (($# >= 2)) && [[ -n "$2" ]] || fail "$1 requires a value"
 }
+
+valid_ctid() {
+    [[ "$1" =~ ^[1-9][0-9]{2,8}$ ]]
+}
+
+select_target_ctid() {
+    # This is a suggestion, not a reservation. The provisioner still checks the
+    # complete cluster/storage/configuration state immediately before creation.
+    local requested=$1 is_resume=$2 suggested reply tty_fd
+    if [[ -n "$requested" ]]; then
+        valid_ctid "$requested" || fail 'CTID must be an integer from 100 to 999999999'
+        printf '%s\n' "$requested"
+        return
+    fi
+    (( !is_resume )) || fail '--resume requires --ctid ID for the existing saved plan; no new ID will be selected'
+    if ! { exec {tty_fd}<>/dev/tty; } 2>/dev/null; then
+        fail 'No interactive terminal is available. Supply --ctid ID explicitly; no guest was selected'
+    fi
+    printf 'Looking up the next available Proxmox guest ID...\n' >&"$tty_fd"
+    if ! suggested=$(python3 - <<'PY'
+import json
+import re
+import subprocess
+import sys
+
+try:
+    result = subprocess.run(["pvesh", "get", "/cluster/nextid", "--output-format", "json"],
+                            capture_output=True, text=True, timeout=30, check=True)
+except subprocess.TimeoutExpired:
+    sys.exit("Next-ID lookup timed out after 30 seconds; inspect Proxmox or supply --ctid ID")
+except (OSError, subprocess.CalledProcessError):
+    sys.exit("Next-ID lookup failed; inspect 'pvesh get /cluster/nextid --output-format json' or supply --ctid ID")
+try:
+    if len(result.stdout) > 1024:
+        raise ValueError("oversized response")
+    value = json.loads(result.stdout)
+    # Older pvesh versions encode the integer as a decimal JSON string.
+    if type(value) not in (int, str) or not re.fullmatch(r"[1-9][0-9]{2,8}", str(value)):
+        raise ValueError("invalid ID")
+except (TypeError, ValueError):
+    sys.exit("Proxmox returned an invalid next guest ID; supply --ctid ID after inspecting the cluster")
+print(value)
+PY
+); then
+        exec {tty_fd}>&-
+        fail 'Could not discover a valid default container number; no guest was selected'
+    fi
+    while :; do
+        printf 'New LXC container number [%s]: ' "$suggested" >&"$tty_fd"
+        if ! read -r -u "$tty_fd" reply; then
+            exec {tty_fd}>&-
+            fail 'Container selection cancelled; no guest was selected'
+        fi
+        reply=${reply:-$suggested}
+        if valid_ctid "$reply"; then
+            exec {tty_fd}>&-
+            printf '%s\n' "$reply"
+            return
+        fi
+        printf 'Enter an integer from 100 to 999999999, or press Enter for %s.\n' "$suggested" >&"$tty_fd"
+    done
+}
+
 while (($#)); do
     case "$1" in
         --help|-h) usage; exit 0 ;;
         --apply) apply=1; shift ;;
         --resume) resume=1; shift ;;
+        --upgrade-provisioner) upgrade_provisioner=1; shift ;;
         --ctid) need_value "$@"; ctid=$2; shift 2 ;;
         --cores) need_value "$@"; cores=$2; shift 2 ;;
         --memory) need_value "$@"; memory=$2; shift 2 ;;
@@ -98,18 +169,21 @@ while (($#)); do
     esac
 done
 
-[[ "$ctid" =~ ^[1-9][0-9]{2,8}$ ]] || fail 'CTID must be an integer from 100 to 999999999'
 [[ "$omp_client_ctid" =~ ^[1-9][0-9]{2,8}$ ]] || fail 'OMP client CTID must be an integer from 100 to 999999999'
+(( !resume || apply )) || fail '--resume requires --apply'
+if ((upgrade_provisioner)); then
+    ((apply && resume && ref_explicit)) && [[ -n "$ctid" ]] || fail '--upgrade-provisioner requires --apply --resume --ctid ID --ref REVIEWED_REF'
+fi
+[[ $EUID -eq 0 && -d /etc/pve/lxc ]] || fail 'Run this launcher as root on the Proxmox host'
+for executable in python3 curl tee mktemp date ssh-keygen pct pveam pvesm pvesh; do
+    command -v "$executable" >/dev/null || fail "Required command is missing: $executable"
+done
+ctid=$(select_target_ctid "$ctid" "$resume")
 [[ "$omp_client_ctid" != "$ctid" ]] || fail 'The existing OMP client CT and the new target CT must be different'
 if [[ -z "$ssh_public_key" ]]; then
     ssh_public_key="/var/lib/voicechat-provision/${ctid}-omp-client-${omp_client_ctid}.pub"
 fi
 [[ "$ssh_public_key" == /* ]] || fail 'The public-key/export path must be absolute'
-[[ $EUID -eq 0 && -d /etc/pve/lxc ]] || fail 'Run this launcher as root on the Proxmox host'
-(( !resume || apply )) || fail '--resume requires --apply'
-for executable in python3 curl tee mktemp date ssh-keygen pct pveam pvesm pvesh; do
-    command -v "$executable" >/dev/null || fail "Required command is missing: $executable"
-done
 
 run_dir=$(mktemp -d "/var/tmp/voicechat-gpu-lxc-${ctid}.XXXXXXXX")
 log_file="$run_dir/bootstrap.log"
@@ -126,7 +200,7 @@ on_error() {
     printf 'Log: %s\nProvision record, if created: /var/lib/voicechat-provision/%s.json\n' "$log_file" "$ctid" >&2
     printf 'Partial state is retained. Do not destroy or broadly clean the guest to retry.\n' >&2
     if [[ -f "/var/lib/voicechat-provision/${ctid}.json" && ! -L "/var/lib/voicechat-provision/${ctid}.json" ]]; then
-        printf 'Inspect the saved provision record. For this owned plan, retry the same arguments with --apply --resume.\n' >&2
+        printf 'Inspect the saved provision record. For this owned plan, retry the same arguments with --ctid %s --apply --resume.\n' "$ctid" >&2
     else
         printf 'No provision record exists. Fix the recorded failure and rerun the original arguments without --resume.\n' >&2
     fi
@@ -274,6 +348,7 @@ fi
 [[ -z "$apt_proxy" ]] || args+=(--apt-proxy "$apt_proxy")
 (( !apply )) || args+=(--apply)
 (( !resume )) || args+=(--resume)
+(( !upgrade_provisioner )) || args+=(--upgrade-provisioner)
 
 stage=provision
 log 'Running the manifest-verified provisioner in the foreground; stage output follows.'
@@ -292,6 +367,6 @@ if ((apply)); then
     cat "$handoff" | tee -a "$log_file"
 else
     log 'Preview finished. No container was created; this private download/log directory is retained.'
-    log 'Use the same options plus --apply to create the guest. Pin --ref to the printed revision for an identical plan.'
+    log "Use the same options plus --ctid $ctid --ref $revision --apply to create this reviewed guest."
 fi
 log "Finished. Complete log: $log_file"

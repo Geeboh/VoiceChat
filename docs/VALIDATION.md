@@ -1,5 +1,28 @@
 # Validation record and its limits
 
+## Proxmox compatibility remediation, 2026-12-10
+
+The owner supplied actual Proxmox output showing two compatibility failures in
+`b6ee04a4cf2e4b84de67b45abeab62e5c178a38d`: `pveam available` included an architecture
+column after the template filename, and the raw container description was stored as
+`#VoiceChat bootstrap <identity>` while `pct config` returned an encoded trailing newline.
+The first failure occurred before creation. The second occurred after extraction but
+before the create-completion checkpoint. Private state, identity, storage and the
+guest were retained; the owner later reported successful recovery and `ready_for_omp`.
+
+| Evidence | Recorded result | What remains separate |
+| --- | --- | --- |
+| Actual owner-reported CT582 handoff after compatibility recovery | Packages, account, SSH configuration/service, LAN address, model-store and physical render/Vulkan access passed | First authenticated OMP-client login, native TTS/STT, GPU performance and physical Windows/Firefox/listening |
+| Prior published source `b6ee04…` | [Isolated VM run](https://github.com/Geeboh/VoiceChat/actions/runs/48450314537): 202 tests, no skips; 119 manifest entries, catalog/manual validation and source ZIP creation passed | These older fixtures missed the two actual Proxmox output formats |
+| Corrected source | Regression coverage for actual template/config formats, guarded checkpoint/source recovery and terminal-driven next-ID selection; runs in the isolated CI VM | A fresh actual Proxmox run of the corrected source has not been claimed |
+
+The owner confirmation does not retroactively make the original launcher defect-free.
+Regression inputs retain the observed output shapes with synthetic identities; public
+source contains no live private key, host-key entry, guest address or diagnostic archive.
+The corrected launcher prompts with the next free cluster VM/LXC ID, preserves explicit
+IDs for automation, and requires the original ID on resume. The working CT582 is not
+recreated or modified by this source remediation. M1 remains open.
+
 ## GPU target launcher added 2026-12-10
 
 The automatic-key follow-up addresses the owner's failed manual-copy step: the
@@ -7,7 +30,8 @@ launcher now creates/reuses a dedicated key inside the selected running OMP clie
 exports the public half, and carries verified client identity metadata into the
 handoff. Preview remains free of client-key mutation. Keypair generation/derivation,
 recovery, mismatch refusal, export preservation and resume identity are covered by
-isolated-VM regression checks; they do not establish an actual CT580 execution.
+isolated-VM regression checks. The later owner handoff above records actual client-key
+preparation separately; authenticated client login remains pending.
 
 The new host launcher and optional SSH handoff stage are based on published integration
 `28c91368de2458e49bcdd14bb2422bbf09008b26`. They add public-key validation, frozen SSH
@@ -17,9 +41,10 @@ bounded root-owned handoff reports and current-readiness refresh on resume.
 
 Source/fixture tests for these changes run in the isolated CI VM. Record the exact
 published commit's CI result for counts. No project program, package build or test
-is run in the source-authoring environment. Actual Proxmox creation, first authenticated
-OMP client connection and native Radeon synthesis remain pending until exercised.
-The owner's explicit GPU-LXC request changes the permitted target; it is not test evidence.
+is run in the source-authoring environment. The later owner handoff records actual
+Proxmox creation/access after compatibility recovery. First authenticated OMP client
+connection and native Radeon synthesis remain pending. The owner's explicit GPU-LXC
+request changes the permitted target; authorization alone is not test evidence.
 
 This repository contains a runnable **bootstrap/application foundation**, with a documented route to the complete conversational product. Validation separates repository checks, isolated Ubuntu 24.04 VM acceptance, historical RX 5700 XT evidence, and production/physical target acceptance. None substitutes for another.
 
@@ -83,7 +108,8 @@ publish a signed binary release.
 | --- | --- | --- |
 | Application | API/authentication, direction parsing, assets, and backend fixtures in `tests/test_app.py` | Fixture responses do not establish an actual LLM/TTS's behavior |
 | Lifecycle | Complete manifest, archive path traversal/links, existing-group reuse, private umask, candidate isolation, failed-health rollback, occupied-port refusal, owned-service cleanup, data retention | APT/account/systemd mutations use mocks and temporary paths |
-| Proxmox | Saved identity/plan checks, config drift, mount/device/GID expectations, duplicate subordinate grants, early resume, ambiguous partial-create refusal, scoped child umask, manifest-only payload | No host, storage volume, or CT was created by these tests |
+| Proxmox | Template columns/cache validation, raw-comment/encoded descriptions, saved identity/plan checks, config drift, mount/device/GID expectations, subordinate grants, durable create receipt/reconciliation, early source-upgrade refusal boundaries, scoped child umask, manifest-only payload | No host, storage volume, or CT was created by these tests |
+| GPU launcher | Actual Bash/Python selection helpers through a pseudo-terminal: Enter/default, custom/invalid input, EOF, JSON int/string, API failures, explicit headless ID, resume/upgrade guards and target-specific paths | `pvesh` is a fixture; this is not cluster reservation or actual Proxmox creation |
 | HTTPS | Candidate-before-active validation, exact origins/token preservation, certificate/key/unit/config restoration, resumability, unowned/symlink refusal | Caddy and systemd are mocked; Windows trust and actual microphone use remain separate |
 | Native runtime setup | Pinned sources/model metadata and preparation/launcher guards, where covered by runtime/STT fixture suites | Native builds and physical GPU inference are not run in this environment |
 | Source packaging | Excluded recordings/weights/secrets/caches, complete hashes, changed/new-file detection, unsafe path/version rejection, ZIP readback, deterministic archive bytes for unchanged input under one runtime, link/schema-reference checks | Exclusion rules do not replace reviewing source for accidentally pasted secrets |

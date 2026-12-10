@@ -50,11 +50,29 @@ Run [create-voicechat-gpu-lxc.sh](create-voicechat-gpu-lxc.sh) as root on Proxmo
 On `--apply` it automatically creates or verifies a dedicated SSH key inside the
 running OMP client CT580 and exports only its public half. No manual key copy is
 needed; use `--omp-client-ctid` for another client or `--ssh-public-key` for an existing
-external key. It previews by default. Defaults are CT582, Ubuntu 24.04, 8 cores, 16 GiB RAM,
-64 GiB root disk, the shared Radeon and existing model array. It provides a separate
+external key. It previews by default. If `--ctid` is omitted, it prompts for a container
+number with Proxmox's next available cluster ID as the default; press Enter to accept
+or enter another unused ID. Use `--ctid ID` for unattended operation and all resumes.
+Defaults are Ubuntu 24.04, 8 cores, 16 GiB RAM, 64 GiB root disk, the shared Radeon
+and existing model array. It provides a separate
 `omp` account with key-only SSH and guest sudo, then prints actual IP, host-key trust
 data and access checks. Read [the complete instructions](docs/GPU-TEST-LXC.md).
-Actual Proxmox creation and native inference remain separate acceptance evidence.
+The owner has reported a successful CT582 handoff after compatibility recovery.
+Authenticated client login and native inference remain separate acceptance evidence.
+
+```bash
+curl -fsSL \
+  https://raw.githubusercontent.com/Geeboh/VoiceChat/feature/gpu-test-lxc/create-voicechat-gpu-lxc.sh \
+  -o /root/create-voicechat-gpu-lxc.sh &&
+bash /root/create-voicechat-gpu-lxc.sh \
+  --omp-client-ctid 580 \
+  --apt-proxy http://192.168.1.106:3142 \
+  --apply
+```
+
+This command creates a new guest. An already working CT582 does not need to be
+recreated to use the repository fixes. Omit `--apply` for a preview. For reproducible
+installation, use the same reviewed full commit in the download URL and `--ref`.
 
 ## Install and test in an isolated VM
 
@@ -110,9 +128,10 @@ bash /tmp/voicechat-bootstrap.sh proxmox --apply --ctid "$VOICECHAT_CTID" \
 The provisioner configures the managed render device, GID1000 model mount, and
 unprivileged Ubuntu guest. Preserve existing service accounts and data. The documented
 resource defaults use 4 cores, 16 GiB RAM, 48 GiB `local-zfs`, `vmbr0`, the existing
-`/chunk01/ai-workspace/models` array directory, and PCI `0000:83:00.0`. The script
-retains a historical CTID default of 581, so pass an inspected, unused ID. Never use
-CT581 for development testing. Provisioner acceptance belongs in an isolated
+`/chunk01/ai-workspace/models` array directory, and PCI `0000:83:00.0`. This lower-level
+entry point requires `--ctid`; the interactive next-ID prompt belongs to the GPU
+launcher above. The removed preflight deployment is not a test dependency.
+Provisioner acceptance belongs in an isolated
 nested-Proxmox environment. See the [installation guide](docs/INSTALL.md).
 
 ### Enable actual voice services

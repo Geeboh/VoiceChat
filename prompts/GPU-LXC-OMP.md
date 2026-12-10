@@ -7,6 +7,13 @@ It is a limited update to the earlier VM-only rule. Source/unit/package validati
 and destructive lifecycle tests continue in the isolated VM. The old CT581 remains
 historical; use the actual new CTID in the handoff, not an assumed old endpoint.
 
+The owner has reported CT582 `ready_for_omp` after recovering Proxmox template-column
+and description-format failures. Preserve that working guest. The corrected launcher
+prompts with the next available cluster ID for future creation; this does not change
+the existing handoff's target. Do not recreate a healthy guest to pick up provisioner
+fixes. An early `--upgrade-provisioner` operation is for incomplete host provisioning,
+not for updating an installed application.
+
 Read `AGENTS.md`, `docs/GPU-TEST-LXC.md`, the supplied host handoff, and actual Git
 status/history. Preserve current local changes, the test VM and existing evidence.
 The published integration branch at `28c91368de2458e49bcdd14bb2422bbf09008b26`

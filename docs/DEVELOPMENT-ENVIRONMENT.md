@@ -10,8 +10,10 @@ lifecycle tests continue in the isolated VM. The host remains on `amdgpu`; there
 no authorization to rebind it, replace occupied guests or delete shared model data.
 
 This explicit request supersedes older blanket prohibitions on external LXC testing
-for this named GPU target only. It does not resurrect the old CT581 endpoint. The
-launcher defaults to a checked-free CT582 and permits an explicit alternative ID.
+for this named GPU target only. It does not resurrect the old preflight endpoint. The
+launcher prompts with Proxmox's next available cluster VM/LXC ID; Enter accepts the
+suggestion and `--ctid ID` bypasses the prompt. The owner-reported ready CT582 is an
+existing target, not a fixed default to recreate. Resume requires the original ID.
 
 ## General VM workflow
 
@@ -36,8 +38,10 @@ physical GPU is exposed to a nested VM. Reject silent software-Vulkan fallback w
 the test asks for the Radeon. Report the observed limitation and diagnostics before
 declaring a GPU gate blocked; continue independent CPU, protocol and lifecycle work.
 
-Do not detach or rebind the shared parent GPU, change production host configuration,
-recreate CT 581, or weaken isolation to make a test pass. Production LXC provisioning
+Do not detach or rebind the shared parent GPU, change unrelated production host
+configuration, recreate the historical preflight deployment, or weaken isolation
+to make a test pass. A deliberately selected fresh guest may reuse a currently free
+number without inheriting the former deployment's identity or evidence. Production LXC provisioning
 remains a supported installation path and should be tested in an isolated nested
 Proxmox environment when available; simulated provisioning fixtures remain labeled.
 

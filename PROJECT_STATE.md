@@ -13,13 +13,27 @@ The owner's first attempt found no key at the old VM-workflow path. The launcher
 now prepares a dedicated client key automatically on application inside root@CT580
 (configurable), exports only the public half, and records the identity path for OMP.
 Preview does not create keys. Existing managed pairs are verified and reused; the
-frozen resume identity cannot be replaced silently. Actual client execution remains
-an owner-machine check, separate from isolated-VM regression evidence.
+frozen resume identity cannot be replaced silently.
+
+The owner then supplied an actual `ready_for_omp` handoff for CT582 at source
+`b6ee04a4cf2e4b84de67b45abeab62e5c178a38d`, after temporary compatibility recovery.
+Its package/account/SSH-service, model-store and physical render/Vulkan access checks
+passed. This is owner-reported target evidence. The first authenticated OMP-client
+connection, native GPU inference and Windows/Firefox physical audio/listening remain
+pending. No live keys, private handoff, guest address or host logs are published here.
+
+Permanent remediation handles Proxmox's architecture column in `pveam available`,
+raw-comment/encoded description serialization and guarded reconciliation after a
+successful but incompletely checkpointed create. The GPU launcher now prompts with
+Proxmox's next available cluster ID; `--ctid ID` remains the noninteractive and resume
+path. Explicit source upgrade is limited to an unchanged early plan before guest
+foundation installation starts. The existing working CT582 is preserved.
 
 This is the limited exception to the prior VM-only rule for native GPU preparation
 and inference/integration testing. General source/package and destructive lifecycle
-checks stay in the VM. No actual new Proxmox creation, OMP client login or native
-inference is claimed until the owner runs it and the resulting evidence is inspected.
+checks stay in the VM. The supplied handoff establishes its reported access scope;
+it does not prove a fresh run of the corrected provisioner, authenticated client login,
+native inference or complete M1 acceptance.
 
 The published integration branch at `28c91368de2458e49bcdd14bb2422bbf09008b26` now
 joins the earlier local work and feature branch. This GPU-target change is based on
@@ -79,8 +93,9 @@ more than a small isolated kernel-speed gain.
 
 ## Established facts
 
-- CT 581 is removed from active deployment and must not be recreated or treated as a
-  development prerequisite. Its results remain historical evidence.
+- The former CT581 preflight deployment is removed and is not a development
+  prerequisite. Its results remain historical evidence. A future fresh allocation of
+  the same unused number has a new identity and does not inherit those results.
 - The former unprivileged CT 581 ran Ubuntu 24.04. The `voice` account opened the shared
   AMD render device. RADV identified an RX 5700 XT with about 8 GiB of dedicated VRAM.
   GID1000 access and `/opt/models` array access passed real write tests.

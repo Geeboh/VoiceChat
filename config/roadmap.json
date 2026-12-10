@@ -2,7 +2,7 @@
   "schema_version": 1,
   "reviewed_date": "2026-12-09",
   "project": "VoiceChat",
-  "next_action": "Preserve the published integration and current VM. Use create-voicechat-gpu-lxc.sh --apply for the authorized GPU test LXC; it automatically prepares a dedicated OMP client key inside root@CT580 and exports its public half. Follow prompts/GPU-LXC-OMP.md for shared Radeon/native inference acceptance. Continue general VM lifecycle/source checks and keep physical, LAN and listening evidence separate.",
+  "next_action": "Preserve the published integration, current VM and owner-reported ready CT582. Follow prompts/GPU-LXC-OMP.md to verify authenticated client SSH and native Radeon inference. Future new GPU guests use create-voicechat-gpu-lxc.sh --apply with an interactive next-free-cluster-ID default and automatic dedicated key preparation inside root@CT580; explicit --ctid supports automation and is required for resume. Continue general VM lifecycle/source checks and keep physical, LAN and listening evidence separate.",
   "milestones": [
     {
       "id": "M0",
@@ -120,8 +120,9 @@
   "authorized_gpu_target": {
     "authorized_date": "2026-12-10",
     "environment": "new_unprivileged_proxmox_lxc",
-    "default_ctid": 582,
-    "status": "provisioner_implemented_target_run_pending",
+    "ctid_selection": "interactive_proxmox_next_free_cluster_vmid_default_or_explicit_ctid",
+    "owner_reported_ctid": 582,
+    "status": "owner_reported_ready_for_omp_after_compatibility_recovery_client_login_and_inference_pending",
     "scope": "native preparation, necessary compilation, GPU inference and integration",
     "instructions": "docs/GPU-TEST-LXC.md"
   },

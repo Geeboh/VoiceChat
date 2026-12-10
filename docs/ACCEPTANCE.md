@@ -52,8 +52,18 @@ scaffolds. A nested fixture device or VM volume does not establish production Ra
 access, array backup, or exact parent-host mapping. Keep those claims pending until
 evidence exists.
 
+Exercise the GPU launcher's Enter/default and custom-ID paths, explicit noninteractive
+ID, failed next-ID discovery and resume requiring the original ID. Test both known
+template-list formats, exact raw-comment/encoded identity normalization, cached-image
+verification, valid create-receipt recovery and refusal of ambiguous partial creates.
+Source upgrade must keep all resources/key identities frozen and refuse any run where
+guest foundation installation has started.
+
 Fixture tests and simulated nested-Proxmox results do not satisfy actual Proxmox
-acceptance. CT 581 is not an active or required deployment.
+acceptance. The owner-reported CT582 handoff after compatibility recovery covers its
+reported access checks; it does not establish fresh corrected-launcher creation,
+client authentication or native inference. The former preflight deployment is not
+active or required, even if a future fresh guest is assigned the same unused number.
 
 ## B. Inference and GPU matrix
 

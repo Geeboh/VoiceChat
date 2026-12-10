@@ -7,7 +7,7 @@
 | Situation | Action |
 | --- | --- |
 | Development or install testing | Use an isolated Ubuntu 24.04 VM. Keep the host checkout, VM checkout, and installed app under `/opt/voicechat` separate. Use a VM-owned test volume and restore a clean snapshot before each fresh-install run. |
-| Authorized Radeon test target for OMP | Run `create-voicechat-gpu-lxc.sh` on Proxmox with an explicit OMP client public key. Follow [GPU-TEST-LXC.md](GPU-TEST-LXC.md); native preparation and GPU integration tests run in that new guest. |
+| Authorized Radeon test target for OMP | Run `create-voicechat-gpu-lxc.sh` on Proxmox. It prompts with the next available cluster ID and prepares a dedicated client key inside the running OMP client. Explicit `--ctid` and external public-key options remain available. Follow [GPU-TEST-LXC.md](GPU-TEST-LXC.md); native preparation and GPU integration tests run in that new guest. |
 | Optional production Proxmox LXC | Use the separate Proxmox provisioning path with an explicitly selected unused CTID. |
 | Source-only work | Edit the checkout, but run package checks and all application tests in the VM. Do not run the root installer on the source checkout. |
 
@@ -65,8 +65,10 @@ the existing `voice` service account and adds required supplementary access with
 renumbering groups or recursively changing shared model data. Use the managed
 systemd units for service supervision and the dedicated HTTPS proxy for LAN access.
 
-The official Ubuntu 24.04 amd64 template is resolved from the Proxmox catalogue and
-downloaded by `pveam`. The exact template is recorded. Default resource allocation is
+The official Ubuntu 24.04 amd64 template is resolved from the Proxmox catalogue;
+both older two-column and current filename-plus-architecture formats are supported.
+`pveam download` verifies and reuses a matching cached archive or downloads it.
+The exact template is recorded. Default resource allocation is
 4 cores, 16,384 MiB RAM, a 48 GiB root disk, no swap, DHCP on `vmbr0`, and startup at
 host boot. These are implementation defaults, not evidence of a completed production
 provisioning run.
@@ -91,8 +93,12 @@ containers' mappings.
 
 On failure, preserve the printed error and
 `/var/lib/voicechat-provision/<CTID>.json`. Retry the same pinned source revision and
-plan with `--apply --resume` only when the record supports it. Inspect ambiguous
-partial storage or configuration instead of cleaning it up automatically.
+plan with `--apply --resume --ctid ID` only when the record supports it. A successful
+create can be reconciled from its durable receipt only after the saved identity,
+stopped guest, cluster registration and root storage agree. The GPU launcher also
+supports an explicitly reviewed provisioner upgrade for early failures before any
+foundation installation; see [recovery instructions](GPU-TEST-LXC.md#early-recovery-with-a-corrected-provisioner).
+Inspect ambiguous partial storage or configuration instead of cleaning it up automatically.
 
 ### Install into an existing production LXC
 
