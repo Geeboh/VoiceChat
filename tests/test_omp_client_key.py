@@ -20,6 +20,7 @@ from unittest.mock import Mock, patch
 
 SPEC = importlib.util.spec_from_file_location("prepare_omp_client_key", Path(__file__).parents[1] / "scripts/prepare_omp_client_key.py")
 key = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = key
 SPEC.loader.exec_module(key)
 GUEST_SPEC = importlib.util.spec_from_file_location("gpu_test_guest_keys", Path(__file__).parents[1] / "scripts/gpu_test_guest.py")
 guest = importlib.util.module_from_spec(GUEST_SPEC)
