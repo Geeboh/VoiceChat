@@ -687,6 +687,27 @@ class AssetTests(unittest.TestCase):
             with self.subTest(identifier=identifier), self.assertRaises(AssetError):
                 self.assets.read(identifier)
 
+    def test_multibyte_annotations_survive_restart_and_pack_export(self):
+        import zipfile
+        identifier = self.create()["id"]
+        notes = {"transcript": "\U0001d11e" * 8000, "delivery": "\U0001d11e" * 1000}
+        self.assets.annotate(identifier, notes)
+        reopened = Assets(self.assets.root)
+        self.assertEqual(reopened.read(identifier)["annotations"], notes)
+        with tempfile.TemporaryDirectory() as work:
+            with zipfile.ZipFile(reopened.export(identifier, "pack", work)) as archive:
+                self.assertEqual(json.loads(archive.read("manifest.json"))["annotations"], notes)
+
+    def test_oversized_metadata_preserves_last_valid_manifest(self):
+        data = self.create()
+        directory = self.assets.directory(data["id"])
+        with self.assertRaises(AssetError):
+            self.assets.write_metadata(directory, {**data, "title": "x" * 65536})
+        self.assertEqual(self.assets.read(data["id"]), data)
+        with (directory / "manifest.json").open("ab") as file:
+            file.write(b" " * 65536)
+        self.assertEqual(self.assets.inventory()["unknown_entries"], 1)
+
     def test_audio_pack_contains_transcript_direction_and_checksums(self):
         import zipfile
         data = self.create()

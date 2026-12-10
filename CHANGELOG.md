@@ -2,6 +2,9 @@
 
 ## Unreleased — LLM voice tools and interactive audio scenes
 
+- Preserve full-length Unicode transcripts and delivery notes across library
+  restarts and audio-pack exports. Reject oversized manifests without replacing
+  the last valid copy.
 - Keep the playback indicator on the current turn until its last segment finishes.
 - Report unavailable Vulkan enumeration and unknown backend configuration in
   diagnostic ZIP analysis instead of treating missing observations as evidence.

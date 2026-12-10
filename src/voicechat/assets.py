@@ -21,6 +21,7 @@ class AssetError(ValueError):
 
 
 ID = re.compile(r"^[0-9a-f]{32}$")
+MAX_METADATA_BYTES = 64 * 1024
 CONTAINERS = {".wav": "wav", ".flac": "flac", ".ogg": "ogg", ".opus": "ogg",
               ".mp3": "mp3", ".m4a": "m4a", ".aac": "aac", ".webm": "webm"}
 # Permit self-contained audio containers only. file/pipe protocols alone still
@@ -174,7 +175,10 @@ class Assets:
         path = self.directory(identifier, trash)
         try:
             with open_regular(path / "manifest.json") as stream:
-                data = json.loads(stream.read(32769))
+                raw = stream.read(MAX_METADATA_BYTES + 1)
+                if len(raw) > MAX_METADATA_BYTES:
+                    raise ValueError("Metadata exceeds the supported size")
+                data = json.loads(raw)
         except (OSError, ValueError) as exc:
             raise AssetError("Asset metadata is unreadable; retain it for inspection") from exc
         if not isinstance(data, dict):
@@ -211,6 +215,8 @@ class Assets:
                 json.dump(data, stream, ensure_ascii=False, indent=2, allow_nan=False)
                 stream.write("\n")
                 stream.flush()
+                if os.fstat(stream.fileno()).st_size > MAX_METADATA_BYTES:
+                    raise AssetError("Asset metadata is too large; the previous version was retained")
                 os.fsync(stream.fileno())
             os.chmod(name, 0o660)
             os.replace(name, target)
