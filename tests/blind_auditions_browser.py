@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import wave
+import sys
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -28,7 +29,7 @@ def fixture_wav(frequency: int) -> bytes:
         stream.setsampwidth(2)
         stream.setframerate(24000)
         frames = [int(math.sin(index * 2 * math.pi * frequency / 24000) * 5000)
-                  for index in range(7200)]
+                  for index in range(24000)]
         stream.writeframes(b"".join(sample.to_bytes(2, "little", signed=True) for sample in frames))
     return output.getvalue()
 
@@ -43,7 +44,7 @@ def entry(item_id: str, name: str, audio: bytes) -> dict:
         "revision": hashlib.sha256(audio).hexdigest(),
         "checksum": hashlib.sha256(audio).hexdigest(),
         "dry": True,
-        "duration_seconds": 0.3,
+        "duration_seconds": 1.0,
     }
 
 
@@ -54,7 +55,10 @@ def run(diagnostics_dir: Path) -> dict:
     report = {
         "browser": "firefox",
         "started_at": datetime.now(timezone.utc).isoformat(),
-        "command": "python3 tests/blind_auditions_browser.py --diagnostics-dir <private-dir>",
+        "command": " ".join([sys.executable, *sys.argv]),
+        "module_sha256": hashlib.sha256(SCRIPT.read_bytes()).hexdigest(),
+        "test_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "deadline_seconds": {"overall": 90, "firefox_launch": 45, "navigation": 8},
         "cwd": str(Path.cwd()),
         "checks": {},
         "page_errors": [],
@@ -75,39 +79,36 @@ def run(diagnostics_dir: Path) -> dict:
         unverified,
     ]
 
+    fixture_script = """\
+window.holdFetch = false;
+window.abortObserved = false;
+window.blindFixtureCatalog = __CATALOG__;
+window.blindAuditions = window.BlindAuditions.mount({
+  root: document.querySelector('#auditions'),
+  catalog: window.blindFixtureCatalog,
+  fetchAudio: async (id, {signal}) => {
+    if (window.holdFetch) return new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => {
+        window.abortObserved = signal.aborted;
+        reject(new DOMException('aborted', 'AbortError'));
+      }, {once: true});
+    });
+    const response = await fetch('/audio/' + encodeURIComponent(id), {signal});
+    if (!response.ok) throw new Error('fixture audio unavailable');
+    return response.blob();
+  },
+});
+""".replace("__CATALOG__", json.dumps(catalog))
+    module_source = SCRIPT.read_text(encoding="utf-8")
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             path = urlparse(self.path).path
             report["requests"].append(path)
             if path == "/":
-                body = b'<!doctype html><html><body><main id="auditions"></main><script src="/blind-auditions.js"></script><script src="/fixture.js"></script></body></html>'
+                body = ("<!doctype html><html><body><main id=\"auditions\"></main><script>" +
+                        module_source + "</script><script>" + fixture_script + "</script></body></html>").encode()
                 content_type = "text/html; charset=utf-8"
-            elif path == "/blind-auditions.js":
-                body = SCRIPT.read_bytes()
-                content_type = "text/javascript; charset=utf-8"
-            elif path == "/fixture.js":
-                entries_json = json.dumps(catalog)
-                body = f"""\
-window.holdFetch = false;
-window.abortObserved = false;
-window.blindFixtureCatalog = {entries_json};
-window.blindAuditions = window.BlindAuditions.mount({{
-  root: document.querySelector('#auditions'),
-  catalog: window.blindFixtureCatalog,
-  fetchAudio: async (id, {{signal}}) => {{
-    if (window.holdFetch) return new Promise((resolve, reject) => {{
-      signal.addEventListener('abort', () => {{
-        window.abortObserved = signal.aborted;
-        reject(new DOMException('aborted', 'AbortError'));
-      }}, {{once: true}});
-    }});
-    const response = await fetch('/audio/' + encodeURIComponent(id), {{signal}});
-    if (!response.ok) throw new Error('fixture audio unavailable');
-    return response.blob();
-  }},
-}});
-""".encode()
-                content_type = "text/javascript; charset=utf-8"
             elif path.startswith("/audio/"):
                 item_id = path.rsplit("/", 1)[-1]
                 body = audio.get(item_id, b"")
@@ -140,7 +141,7 @@ window.blindAuditions = window.BlindAuditions.mount({{
     browser = None
     try:
         with sync_playwright() as playwright:
-            browser = playwright.firefox.launch(headless=True)
+            browser = playwright.firefox.launch(headless=True, timeout=45_000)
             page = browser.new_page(accept_downloads=True)
             page.on("pageerror", lambda error: report["page_errors"].append(str(error)))
             page.goto(f"http://127.0.0.1:{server.server_port}/", wait_until="domcontentloaded", timeout=8000)
@@ -178,16 +179,16 @@ window.blindAuditions = window.BlindAuditions.mount({{
                     f"page_errors={report['page_errors']}"
                 ) from error
             assert page.locator("audio").nth(1).is_visible(), page.get_by_role("status").inner_text()
-            for index in (0, 1):
-                player = page.locator("audio").nth(index)
-                player.evaluate("audio => audio.play()")
+            for index, label in enumerate(("A", "B")):
+                page.get_by_role("button", name=f"Play clip {label}").click()
                 page.wait_for_function(f"() => document.querySelectorAll('audio')[{index}].ended",
                                        timeout=5000)
             page.get_by_text("Both clips played.", exact=False).wait_for()
             report["checks"]["both_clips_played"] = True
 
-            page.get_by_label("Human-supplied provenance").fill("Fixture listener, pinned local generation run")
+            page.get_by_label("Human-supplied provenance").fill("Synthetic browser fixture; ratings are test data, not a human assessment")
             page.get_by_label("I listened to both clips and entered any ratings myself.").check()
+            page.get_by_label("Optional notes").fill("Blind fixture note")
             page.get_by_role("button", name="Submit reviewed comparison").click()
             assert page.locator("select[required]:invalid").count() == 10
             assert page.locator("[aria-label='Revealed clip identities']").is_hidden()
@@ -225,7 +226,9 @@ window.blindAuditions = window.BlindAuditions.mount({{
             assert exported["version"] == 1
             assert len(exported["comparisons"]) == 1
             comparison = exported["comparisons"][0]
-            assert comparison["provenance"] == "Fixture listener, pinned local generation run"
+            assert comparison["human_attested"] is True
+            assert comparison["provenance"] == "Synthetic browser fixture; ratings are test data, not a human assessment"
+            assert comparison["notes"] == "Blind fixture note"
             assert comparison["ratings"]["A"]["naturalness"] == 4
             assert comparison["ratings"]["B"]["conversation_suitability"] == 3
             for asset in comparison["assignment"].values():
@@ -241,12 +244,12 @@ window.blindAuditions = window.BlindAuditions.mount({{
                 "() => [...document.querySelectorAll('audio')].every(audio => !audio.hidden)",
                 timeout=8000,
             )
-            for index in (0, 1):
-                page.locator("audio").nth(index).evaluate("audio => audio.play()")
+            for index, label in enumerate(("A", "B")):
+                page.get_by_role("button", name=f"Play clip {label}").click()
                 page.wait_for_function(f"() => document.querySelectorAll('audio')[{index}].ended",
                                        timeout=5000)
             page.get_by_text("Both clips played.", exact=False).wait_for()
-            page.get_by_label("Human-supplied provenance").fill("Fixture listener; ratings intentionally omitted")
+            page.get_by_label("Human-supplied provenance").fill("Synthetic browser fixture; no ratings or human assessment")
             page.get_by_label("I listened to both clips and entered any ratings myself.").check()
             page.get_by_label("Include participant ratings").uncheck()
             page.get_by_label("Optional notes").fill("No participant scores recorded.")
@@ -255,8 +258,14 @@ window.blindAuditions = window.BlindAuditions.mount({{
                 page.get_by_role("button", name="Export reviewed comparisons").click()
             exported = json.loads(Path(pending_download.value.path()).read_text(encoding="utf-8"))
             assert len(exported["comparisons"]) == 2
+            assert exported["comparisons"][1]["human_attested"] is True
             assert exported["comparisons"][1]["ratings"] is None
             report["checks"]["optional_ratings_exported_as_null"] = True
+            page.get_by_role("button", name="Play clip A").click()
+            assert not page.locator("audio").nth(0).evaluate("audio => audio.paused")
+            page.get_by_role("button", name="Stop auditions").click()
+            assert page.locator("audio").count() == 0
+            report["checks"]["emergency_stop_releases_playback"] = True
 
             slow_catalog = [entry("voice-c", "Private name C", audio["voice-c"]),
                             entry("voice-d", "Private name D", audio["voice-d"])]

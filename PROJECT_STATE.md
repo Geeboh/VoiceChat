@@ -253,9 +253,9 @@ qualified production model configuration.
 ## Next implementation step
 
 Keep the existing QEMU VM and CT582. A pristine Ubuntu 24.04.5 VM installed
-`85a2377` from GitHub with an empty guest-local model store; doctor verified
-source and application health. Earlier runs exercised interrupted installation,
-repeat install, failed update recovery, rollback, preservation uninstall and reinstall.
+`85a2377` directly from GitHub with an empty guest-local model store. The same
+guest repeated the install, updated to `cb077a4`, recovered from a failed candidate,
+rolled back and reinstalled. Config, state and model sentinels survived uninstall.
 A headed Firefox run on `2440b76` completed a known-speech
 turn using real STT, the VM's local protocol-test LLM, Radeon TTS and virtual output.
 Generation through playback took 27.098 s. See [measured stages](docs/VALIDATION.md).

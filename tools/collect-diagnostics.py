@@ -169,6 +169,8 @@ def local_app(config):
     try:
         connection.request("GET", "/health", headers={"Connection": "close"})
         response = connection.getresponse()
+        if response.status != 200:
+            return {"status": "unavailable"}
         body = response.read(16385)
         if len(body) > 16384:
             return {"status": "oversized_response"}
@@ -185,9 +187,19 @@ def local_app(config):
             connection = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
             connection.request("GET", "/api/status", headers={"Authorization": "Bearer " + token, "Connection": "close"})
             response = connection.getresponse()
-            status = json.loads(response.read(16385))
-            capabilities = status.get("capabilities", {}) if isinstance(status, dict) else {}
+            body = response.read(MAX_TEXT + 1)
+            if response.status != 200 or len(body) > MAX_TEXT:
+                result["collection_error"] = "authenticated_status_unavailable"
+                return result
+            status = json.loads(body)
+            if not isinstance(status, dict) or not isinstance(status.get("capabilities"), dict):
+                raise ValueError("Invalid capability inventory")
+            capabilities = status["capabilities"]
             result["declared_capabilities"] = {k: capabilities[k] for k in CAPABILITIES if type(capabilities.get(k)) is bool}
+            llm = status.get("llm")
+            judgment = llm.get("qualification") if isinstance(llm, dict) else None
+            if judgment in ("qualified", "not qualified", "inconclusive", "not assessed"):
+                result["declared_model_qualification"] = judgment
     except (OSError, ValueError, http.client.HTTPException):
         result["collection_error"] = "connection_or_response_unavailable"
     finally:
@@ -302,6 +314,8 @@ def collect(config_path, include_logs=False, include_vulkan=False):
         result["logs"] = {unit: bounded_command(["journalctl", "-u", unit, "--no-pager", "--output=cat", "-n", "200"],
                                                timeout=15, limit=64 * 1024, secrets=secrets) for unit in UNITS}
     missing = ["fresh_model_hash_validation", "tts_benchmark", "browser_microphone_and_playback", "end_to_end_audible_latency", "human_listening_ratings"]
+    if result["application"].get("declared_model_qualification") != "qualified":
+        missing.append("production_model_qualification")
     if not vulkan_captured(result["vulkan"]):
         missing.append("vulkan_enumeration")
     if result["application"].get("status") != "ok":
@@ -408,7 +422,7 @@ def analyze_bundle(path):
         missing = [*missing, "vulkan_enumeration"]
     known_gaps = {"fresh_model_hash_validation", "tts_benchmark", "browser_microphone_and_playback",
                   "end_to_end_audible_latency", "human_listening_ratings", "vulkan_enumeration",
-                  "application_liveness", "configuration_readability"}
+                  "application_liveness", "configuration_readability", "production_model_qualification"}
     return {"schema_version": 1, "tool_version": "0.1.0", "report_version": report["tool_version"],
             "health": health, "missing_backends": missing_backends,
             "capture_evidence": captured,

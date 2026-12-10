@@ -67,6 +67,8 @@ class CollectorTests(unittest.TestCase):
 
     def test_application_capability_projection_includes_voice_tool_and_turn_flags(self):
         class Response:
+            status = 200
+
             def __init__(self, payload):
                 self.payload = json.dumps(payload).encode()
 
@@ -87,13 +89,18 @@ class CollectorTests(unittest.TestCase):
                 pass
 
         connections = iter((Connection({"application": "voicechat", "status": "ok", "version": "1.0"}),
-                            Connection({"capabilities": {"read_only_voice_tools": True,
+                            Connection({"llm": {"qualification": "not assessed", "limitations": ["private corpus note"],
+                                                "configured_model": "private-model"},
+                                        "capabilities": {"read_only_voice_tools": True,
                                                           "automatic_turn_detection": True,
                                                           "unrecognized_private_flag": True}})))
         with patch.object(collector.http.client, "HTTPConnection", side_effect=lambda *_args, **_kwargs: next(connections)):
             result = collector.local_app({"listen_port": 8765, "access_token": "x" * 32})
         self.assertEqual(result["declared_capabilities"], {
             "read_only_voice_tools": True, "automatic_turn_detection": True})
+        self.assertEqual(result["declared_model_qualification"], "not assessed")
+        self.assertNotIn("private corpus note", json.dumps(result))
+        self.assertNotIn("private-model", json.dumps(result))
 
 
     def test_diagnostic_bundle_analysis_returns_redacted_findings(self):
@@ -183,6 +190,7 @@ class CollectorTests(unittest.TestCase):
                 report = collector.collect(config_path)
             self.assertEqual(report["completeness"]["acceptance_status"], "NOT_EVALUATED")
             self.assertIn("human_listening_ratings", report["completeness"]["missing_evidence"])
+            self.assertIn("production_model_qualification", report["completeness"]["missing_evidence"])
             result = collector.write_bundle(report, Path(work) / "output")
             self.assertEqual(stat.S_IMODE(Path(result["archive"]).stat().st_mode), 0o600)
             with zipfile.ZipFile(result["archive"]) as archive:

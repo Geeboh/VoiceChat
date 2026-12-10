@@ -146,14 +146,14 @@ voicechatctl doctor
 
 ## Install the pinned TTS worker
 
-Run this inside the isolated Ubuntu VM only after the physical RX5700XT/RADV Navi10
-device is actually exposed and accessible there. Nesting alone does not prove access.
+Run this in the isolated Ubuntu VM when the physical RX 5700 XT is available there,
+or in the dedicated CT582 GPU test guest. Verify device access as the service account.
 This preparer qualifies the pinned Radeon/Vulkan path; it rejects llvmpipe and does
 not provide a CPU qualification mode. If the device is unavailable, record the observed
 limitation and continue CPU STT, lifecycle, protocol and independent implementation
 work. Do not detach or rebind the parent GPU to make the test pass.
 
-With the model store mounted and device access verified, run as root inside the VM:
+With the model store mounted and device access verified, run as root in that guest:
 
 ```bash
 bash /opt/voicechat/current/scripts/prepare-runtime.sh --jobs 4 --install-service
@@ -164,9 +164,9 @@ pinned qwentts.cpp source/GGML revision and verifies both pinned GGUF sizes/SHA2
 It reuses already correct shared model files. It installs an owned systemd service
 with an accessible working directory and performs silent representative warm-up.
 
-The new build explicitly links GGML statically to make binary deployment complete.
-That is a recorded build-profile change from the original preflight, and needs a
-target-machine smoke/latency comparison. It is not represented as already benchmarked.
+The build links GGML statically. CT582 exercised this profile with the pinned
+model and codec. See [measured timings and limits](VALIDATION.md); the historical
+preflight used a different build and is not an interchangeable latency baseline.
 
 An occupied port8080 belongs to a process, not to an environment-variable experiment.
 Inspect it before replacing the old worker:

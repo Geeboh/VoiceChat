@@ -25,11 +25,11 @@ merging this track; do not replace its task history with an older published snap
 
 ## M0 — Reproducible foundation and lifecycle
 
-**Current state:** repeat install, forward update, explicit rollback, preservation-checked
-uninstall and reinstall passed in a disposable Ubuntu VM. A verified candidate failed
-its injected systemd pre-start check; the prior revision served healthy HTTP again.
-The recovered GitHub installation does not satisfy the pristine install gate.
-See [the revision and failure boundary](VALIDATION.md).
+**Current state:** the pristine Ubuntu VM installed `85a2377` directly from GitHub
+and updated to `cb077a4`. A candidate-only service failure restored the previous
+healthy release. Explicit rollback, uninstall and reinstall preserved config,
+state and model sentinels. This did not exercise GPU teardown or a production
+array. See the [exact revisions and failure boundary](VALIDATION.md).
 
 Deliverables: GitHub bootstrap, immutable source/manifest, application/systemd install,
 production Proxmox LXC provisioning without a fixed ID, account/GID/mount guards,

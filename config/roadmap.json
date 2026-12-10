@@ -2,7 +2,7 @@
   "schema_version": 1,
   "reviewed_date": "2026-12-10",
   "project": "VoiceChat",
-  "next_action": "Verify a pristine pinned GitHub install in a disposable Ubuntu VM and exercise the browser capture-to-playback path against native backends. CT582 SSH, native Radeon synthesis, CPU STT and LAN HTTPS are already verified. Preserve the guest, shared GPU binding and private evidence. Qualify the production LLM and obtain physical Windows/Firefox listening evidence separately.",
+  "next_action": "Repeat the native Firefox conversation and interruption gates on the integrated candidate. Preserve CT582 and the shared Radeon binding. Keep exact-revision pristine installation and lifecycle evidence separate from production model qualification and physical Windows/Firefox listening.",
   "milestones": [
     {
       "id": "M0",
@@ -71,7 +71,7 @@
     {
       "id": "M5",
       "name": "Generation, durable assets and operations",
-      "status": "portable_audio_pack_restore_implemented_generation_pending",
+      "status": "resumable_generation_and_audio_pack_restore_implemented_acceptance_pending",
       "depends_on": [
         "M3",
         "M4"
@@ -92,7 +92,7 @@
     {
       "id": "M6",
       "name": "Laboratory and additional engines",
-      "status": "planned",
+      "status": "bounded_native_radeon_matrix_measured_additional_engines_pending",
 "depends_on": ["M3", "M5"],
       "requirements": ["V10", "B03", "B04", "B05", "D08", "C11"],
       "gate": "Run a bounded, reproducible CPU/GPU matrix across cold, warm, idle, voice-change, concurrency, cancellation, and mixed workloads. Require verified physical GPU acceleration for GPU results, with no CPU or software-Vulkan fallback. Preserve quality gates, known-good restoration, sharing tests, license-aware model selection, and C11 qualification for every model role."

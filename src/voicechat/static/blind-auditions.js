@@ -127,7 +127,7 @@
         entry.dry === true &&
         typeof entry.item_id === "string" && ID.test(entry.item_id) &&
         typeof entry.name === "string" && entry.name.length > 0 && entry.name.length <= 120 &&
-        typeof entry.revision === "string" && entry.revision.length > 0 &&
+        typeof entry.revision === "string" && SHA256.test(entry.revision) &&
         typeof entry.checksum === "string" && SHA256.test(entry.checksum) &&
         Number.isFinite(entry.duration_seconds) && entry.duration_seconds > 0 &&
         entry.duration_seconds <= MAX_CLIP_SECONDS;
@@ -143,6 +143,7 @@
         slot.audio.load();
         if (slot.url) URL.revokeObjectURL(slot.url);
         slot.url = null;
+        slot.play.disabled = true;
         slot.audio.hidden = true;
       }
     }
@@ -182,11 +183,22 @@
       const article = document.createElement("article");
       const title = document.createElement("h3");
       title.textContent = `Clip ${label}`;
+      const play = document.createElement("button");
+      play.type = "button";
+      play.textContent = `Play clip ${label}`;
+      play.disabled = true;
       const audio = document.createElement("audio");
       audio.controls = true;
       audio.preload = "metadata";
       audio.hidden = true;
-      const slot = { label, entry, article, audio, url: null, completed: false };
+      const slot = { entry, audio, play, url: null, completed: false };
+      play.addEventListener("click", () => {
+        if (!current || !current.prepared || current.failed || !slot.url) return;
+        const playback = audio.play();
+        if (playback && typeof playback.catch === "function") playback.catch(() => {
+          if (current && slot.url) status.textContent = `Clip ${label} playback was blocked. Use its audio controls to retry.`;
+        });
+      });
       audio.addEventListener("play", () => {
         if (!current || !current.prepared || current.failed) return;
         for (const other of Object.values(current.slots)) {
@@ -218,12 +230,11 @@
         if (!current || !slot.url) return;
         if (!Number.isFinite(audio.duration) || audio.duration <= 0 || audio.duration > MAX_CLIP_SECONDS) {
           current.failed = true;
-          releaseMedia();
           submit.disabled = true;
           status.textContent = `Clip ${label} exceeds the ${MAX_CLIP_SECONDS}-second playback limit or has invalid audio.`;
         }
       });
-      article.append(title, audio);
+      article.append(title, play, audio);
       players.append(article);
       return slot;
     }
@@ -257,7 +268,7 @@
       entries.splice(firstIndex, 1);
       const second = entries[Math.floor(Math.random() * entries.length)];
       const pair = Math.random() < 0.5 ? [first, second] : [second, first];
-      current = { slots: { A: null, B: null }, pair, prepared: false, failed: false };
+      current = { slots: { A: null, B: null }, prepared: false, failed: false };
       current.slots.A = makeAudioSlot("A", pair[0]);
       current.slots.B = makeAudioSlot("B", pair[1]);
       prepare.disabled = false;
@@ -313,6 +324,7 @@
         }
         if (destroyed || preparationEpoch !== epoch || controller.signal.aborted || !current || current.failed) return;
         current.prepared = true;
+        for (const slot of Object.values(current.slots)) slot.play.disabled = false;
         status.textContent = "Clips ready. Play both clips to submit a review.";
       } catch (error) {
         if (!controller.signal.aborted && preparationEpoch === epoch && current) {
@@ -387,6 +399,7 @@
         comparison_id: `review-${++reviewNumber}`,
         reviewed_at: new Date().toISOString(),
         provenance: provenance.value.trim(),
+        human_attested: true,
         ratings: score,
         notes: notes.value.trim(),
         assignment,
@@ -415,6 +428,7 @@
           comparison_id: review.comparison_id,
           reviewed_at: review.reviewed_at,
           provenance: review.provenance,
+          human_attested: review.human_attested,
           ratings: review.ratings,
           notes: review.notes,
           assignment: review.assignment,

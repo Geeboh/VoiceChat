@@ -428,6 +428,20 @@ enabled; the configured loopback `/health` returned `ok`; `dpkg --audit` was
 clean. This checks installation, not inference. A different run without the
 model-store directory failed explicitly before starting the service.
 
+The pristine guest then repeated the install and updated to
+`cb077a4deb5759e733eddf00e41371a73b061c0e`. An injected candidate-only
+service startup failure occurred after source and static verification. The
+updater restored the previous healthy service. Explicit rollback returned to
+`85a2377`. Uninstall and reinstall preserved the config and guest-local state
+and model sentinel hashes. The first reinstall refused a root-owned test
+directory; correcting that directory for the service account allowed the retry.
+No production mount, model inference, or GPU participated in this lifecycle test.
+
+Firefox in the Ubuntu VM played two checksum-verified blind audition fixtures
+and kept the clip mapping hidden until review submission. It rejected a checksum
+mismatch and invalid ratings, exported the review locally, and stopped an in-flight
+audio fetch. Automated form input tested the workflow; it is not a listener rating.
+
 ## Acceptance still required
 
 Use the [acceptance gates](ACCEPTANCE.md) and record separate evidence for each:
