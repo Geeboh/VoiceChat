@@ -84,7 +84,10 @@ window.mountContinuousTurn = function (options) {
     if (blob.size > maxTurnBytes) { setState("listening", "turn-too-large"); return; }
     const controller = new AbortController(), turn = {controller, id: ++run}; active = turn;
     setState("processing", {bytes: blob.size, type: blob.type}); resetIdle();
-    Promise.resolve().then(() => onTurn(blob, controller.signal)).then(
+    Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      return onTurn(blob, controller.signal);
+    }).then(
       () => { if (active === turn && !controller.signal.aborted) { active = null; setState("listening"); } },
       error => { if (active === turn && !controller.signal.aborted) { active = null; setState("listening", error); } }
     );
