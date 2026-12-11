@@ -358,7 +358,7 @@ class Assets:
                             isinstance(data["created_at"], bool) or not math.isfinite(data["created_at"])):
                         raise AssetError("Audio pack manifest is incomplete or invalid")
                     annotations = data.get("annotations", {})
-                    annotation_limits = {"transcript": 8000, "delivery": 1000, "voice": 120}
+                    annotation_limits = {"transcript": 8000, "delivery": 32031, "voice": 120}
                     if (not isinstance(annotations, dict) or set(annotations) - set(annotation_limits) or
                             any(not isinstance(value, str) or len(value) > annotation_limits[key]
                                 for key, value in annotations.items())):
