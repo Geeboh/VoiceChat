@@ -41,7 +41,10 @@ window.turns = []; window.interrupts = 0; window.stops = [];
 window.capture = mountContinuousTurn({
   root: document.querySelector('#root'),
   getConstraints: () => ({audio: true}),
-  onState: state => { window.lastState = state; },
+  onState: state => {
+    window.lastState = state;
+    if (state === 'processing' && window.handoffAbort) window.capture.stop('handoff-boundary');
+  },
   onInterrupt: () => { window.interrupts++; },
   onStop: reason => { window.stops.push(reason); },
   onTurn: (blob, signal) => {
@@ -103,6 +106,31 @@ class ContinuousTurnBrowserTests(unittest.TestCase):
                     browser.close()
                 except Exception:
                     pass
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_abort_at_callback_handoff_does_not_dispatch_old_turn(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.firefox.launch(headless=True)
+                try:
+                    page = browser.new_page()
+                    page.goto(f"http://127.0.0.1:{server.server_port}/")
+                    page.locator("input[type=checkbox]").check()
+                    page.locator("button", has_text="Start hands-free").click()
+                    page.wait_for_function("window.lastState === 'listening'", timeout=5000)
+                    page.evaluate("sourceContext.resume()")
+                    page.evaluate("window.handoffAbort = true; window.emitTone(550)")
+                    page.wait_for_function("window.lastState === 'stopped'", timeout=5000)
+                    self.assertEqual(page.evaluate("window.turns.length"), 0,
+                                     "aborted turn crossed the onTurn callback boundary")
+                finally:
+                    browser.close()
+        finally:
             server.shutdown()
             server.server_close()
             thread.join(timeout=2)
