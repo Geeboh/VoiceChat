@@ -75,6 +75,15 @@ class AudioPackTests(unittest.TestCase):
         self.assertEqual((target.directory(self.identifier) / data["file"]).read_bytes(),
                          (self.root / "source" / "active" / self.identifier / data["file"]).read_bytes())
 
+    def test_long_delivery_annotation_round_trips_in_audio_pack(self):
+        source = Assets(self.root / "source")
+        source.annotate(self.identifier, {"delivery": "x" * 1001})
+        export = self.root / "long-export"
+        export.mkdir()
+        pack = source.export(self.identifier, "pack", export)
+        imported = self.target().import_pack(pack.read_bytes(), 1024 * 1024)
+        self.assertEqual(imported["annotations"]["delivery"], "x" * 1001)
+
     def test_local_capabilities_are_recomputed_and_annotations_validated(self):
         target = self.target()
         forged = dict(self.files)
