@@ -12,10 +12,7 @@ import time
 from urllib.parse import urlsplit
 
 
-DIRECTOR_PROMPT = """You are a conversational assistant and a restrained vocal performance director.
-Reply with ONE valid JSON object containing exactly two string fields:
-{"spoken_text":"Words the assistant will actually say.","delivery":"A short natural-language performance direction."}
-Choose delivery from the user's words, the conversation, and their explicit preferences. There is no fixed style list.
+DIRECTOR_GUIDANCE = """Choose delivery from the user's words, the conversation, and their explicit preferences. There is no fixed style list.
 Describe useful cadence, emotional intensity, pace, pauses and emphasis in ordinary language, using only what this turn needs.
 Keep the voice recognizably the same. Prefer natural, restrained conversation to theatrical emotion unless requested.
 Explicit requests for warm, brash, serious, sad, amused, intimate, authoritative or focused delivery are examples, not an exhaustive vocabulary.
@@ -23,12 +20,37 @@ Do not claim to know the user's emotion from text alone. Do not add laughter, si
 Do not put JSON, stage directions, bracketed emotions, SSML or instructions inside spoken_text.
 Use punctuation and normal spoken wording; make technical numbers and abbreviations readable when meaning is unambiguous.
 Do not alter an exact quotation or numeric value to make it sound nicer. Keep the reply concise enough for a conversation.
-The delivery field controls manner, never content or additional words. No Markdown fences or prose outside the JSON object.
+
 """
+DIRECTOR_OUTPUT_ENDING = "The delivery field controls manner, never content or additional words.\n"
+DIRECTOR_PROMPT = (
+    """You are a conversational assistant and a restrained vocal performance director.
+Reply with ONE valid JSON object containing exactly two string fields:
+{"spoken_text":"Words the assistant will actually say.","delivery":"A short natural-language performance direction."}
+"""
+    + DIRECTOR_GUIDANCE
+    + DIRECTOR_OUTPUT_ENDING
+    + "No Markdown fences or prose outside the JSON object.\n"
+)
+STREAMING_DIRECTOR_PROMPT = (
+    """You are a conversational assistant and a restrained vocal performance director.
+Reply with one complete JSON object per line, each containing exactly two string fields:
+{"spoken_text":"One complete spoken phrase or sentence.","delivery":"A short natural-language performance direction."}
+Each line is one speech segment. Do not split words or include prose, Markdown, or a final JSON wrapper.
+Keep the total spoken_text to at most 4,000 characters and use no more than 32 lines.
+"""
+    + DIRECTOR_GUIDANCE
+    + DIRECTOR_OUTPUT_ENDING
+    + "No Markdown fences or prose outside the JSONL records.\n"
+)
 
 
 class BackendError(RuntimeError):
     pass
+
+
+class StreamingUnsupported(BackendError):
+    """The backend ignored streaming and requires the explicit-turn chat path."""
 
 
 class Cancelled(BackendError):
@@ -238,6 +260,8 @@ def chat(config, message, history, token):
     messages.extend(history[-20:])
     messages.append({"role": "user", "content": message})
     payload = {"model": block["model"], "messages": messages, "stream": False, "max_tokens": block["max_tokens"]}
+    if block["reasoning_effort"]:
+        payload["reasoning_effort"] = block["reasoning_effort"]
     if block["json_response_format"]:
         payload["response_format"] = {"type": "json_object"}
     headers = {}
@@ -255,6 +279,124 @@ def chat(config, message, history, token):
     except (ValueError, KeyError, TypeError, IndexError) as exc:
         raise BackendError("Backend did not return an OpenAI-compatible chat response") from exc
     return parse_performance(content)
+
+
+def chat_segments(config, message, history, token):
+    block = config["llm"]
+    if not block["base_url"] or not block["model"]:
+        raise BackendError("Set the local LLM base URL and exact model ID in the administrator configuration")
+    messages = [{"role": "system", "content": STREAMING_DIRECTOR_PROMPT}]
+    messages.extend(history[-20:])
+    messages.append({"role": "user", "content": message})
+    payload = {"model": block["model"], "messages": messages, "stream": True, "max_tokens": block["max_tokens"]}
+    if block["reasoning_effort"]:
+        payload["reasoning_effort"] = block["reasoning_effort"]
+    headers = {}
+    if block["api_key_env"]:
+        key = os.environ.get(block["api_key_env"])
+        if not key:
+            raise BackendError("The configured LLM API-key environment variable is unset")
+        headers["Authorization"] = "Bearer " + key
+    response = Response(block["base_url"], "/chat/completions", json.dumps(payload).encode(), token,
+                        block["timeout_seconds"], headers=headers)
+    try:
+        content_type = response.response.getheader("Content-Type", "")
+        if content_type.split(";", 1)[0].strip().lower() != "text/event-stream":
+            raise StreamingUnsupported("Backend returned a non-streaming response; use chat() for this turn")
+
+        sse_buffer = bytearray()
+        data_lines = []
+        pending_record = ""
+        spoken_total = 0
+        segment_count = 0
+        finished = False
+
+        def dispatch(data):
+            nonlocal pending_record, spoken_total, segment_count, finished
+            if data == "[DONE]":
+                finished = True
+                return ()
+            try:
+                event = json.loads(data)
+                content = event["choices"][0]["delta"].get("content", "")
+            except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+                raise BackendError("Backend did not return an OpenAI-compatible streaming chat response") from exc
+            if not isinstance(content, str):
+                raise BackendError("Backend returned invalid streaming content")
+            pending_record += content
+            records = []
+            while "\n" in pending_record:
+                line, pending_record = pending_record.split("\n", 1)
+                if line.endswith("\r"):
+                    line = line[:-1]
+                try:
+                    line_size = len(line.encode("utf-8"))
+                except UnicodeEncodeError as exc:
+                    raise BackendError("LLM returned invalid UTF-8 performance JSON") from exc
+                if line_size > 8 * 1024:
+                    raise BackendError("LLM performance record exceeds the 8 KiB limit")
+                if not line.strip():
+                    continue
+                performance = parse_performance(line)
+                spoken_total += len(performance["spoken_text"])
+                segment_count += 1
+                if spoken_total > 4000:
+                    raise BackendError("LLM response exceeds the 4,000-character spoken-text limit")
+                if segment_count > 32:
+                    raise BackendError("LLM response exceeds the 32-segment limit")
+                records.append(performance)
+            try:
+                pending_size = len(pending_record.encode("utf-8"))
+            except UnicodeEncodeError as exc:
+                raise BackendError("LLM returned invalid UTF-8 performance JSON") from exc
+            if pending_size > 8 * 1024:
+                raise BackendError("LLM performance record exceeds the 8 KiB limit")
+            return records
+
+        def line_received(raw):
+            if raw.endswith(b"\r"):
+                raw = raw[:-1]
+            try:
+                line = raw.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise BackendError("Backend returned invalid UTF-8 SSE data") from exc
+            if not line:
+                if not data_lines:
+                    return ()
+                data = "\n".join(data_lines)
+                data_lines.clear()
+                return dispatch(data)
+            if line.startswith(":"):
+                return ()
+            field, separator, value = line.partition(":")
+            if field == "data":
+                data_lines.append(value[1:] if value.startswith(" ") else value)
+            return ()
+
+        for chunk in response.chunks(1024 * 1024):
+            sse_buffer.extend(chunk)
+            while True:
+                try:
+                    newline = sse_buffer.index(10)
+                except ValueError:
+                    break
+                records = line_received(bytes(sse_buffer[:newline]))
+                del sse_buffer[:newline + 1]
+                yield from records
+                if finished:
+                    break
+            if finished:
+                break
+        if sse_buffer and not finished:
+            yield from line_received(bytes(sse_buffer))
+        if data_lines and not finished:
+            yield from dispatch("\n".join(data_lines))
+        if pending_record.strip():
+            raise BackendError("LLM ended with an incomplete performance record")
+        if not finished:
+            raise BackendError("LLM stream ended without the [DONE] marker")
+    finally:
+        response.close()
 
 
 def speech_payload(config, text, delivery, voice=None):

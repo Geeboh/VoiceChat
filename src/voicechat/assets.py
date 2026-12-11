@@ -272,7 +272,7 @@ class Assets:
             return data
 
     def annotate(self, identifier, annotations):
-        limits = {"transcript": 8000, "delivery": 1000, "voice": 120}
+        limits = {"transcript": 8000, "delivery": 32031, "voice": 120}
         if set(annotations) - set(limits) or any(not isinstance(value, str) or len(value) > limits[key] for key, value in annotations.items()):
             raise AssetError("Invalid audio annotations")
         with self.lock:

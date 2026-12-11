@@ -35,15 +35,17 @@ bash /tmp/voicechat-bootstrap.sh install
 
 For a controlled test, fetch the script from a reviewed full commit and add
 `--ref <the-same-full-commit>`. `main` is a convenience channel, not a signed
-release. The resolved commit is recorded in installed release metadata. The
-commands describe the implemented installer; no successful app installation is claimed.
+release. The resolved commit is recorded in installed release metadata. A local
+source-archive install succeeded in the VM; the fresh GitHub install gate remains open.
 
 ### Provision a production Proxmox LXC
 
 Run the preview and apply commands on the Proxmox host. Set `CTID` to an unused
-numeric ID before running either command:
+numeric ID before running either command. Download the bootstrap script first:
 
 ```bash
+curl -fsSL https://raw.githubusercontent.com/Geeboh/VoiceChat/main/bootstrap.sh \
+  -o /tmp/voicechat-bootstrap.sh
 read -r -p 'Unused CTID: ' CTID
 bash /tmp/voicechat-bootstrap.sh proxmox --ctid "$CTID"
 bash /tmp/voicechat-bootstrap.sh proxmox --ctid "$CTID" --apply
@@ -106,14 +108,17 @@ your actual local LLM deployment. The foundation uses an OpenAI-compatible endpo
   "api_key_env": "",
   "timeout_seconds": 120,
   "json_response_format": false,
-  "max_tokens": 1024
+  "max_tokens": 1024,
+  "reasoning_effort": ""
 }
 ```
 
 Those uppercase values are placeholders, not a working default. Ollama can be used
 through its supported OpenAI-compatible route; a native Ollama adapter is planned.
 Enable `json_response_format` only after confirming the endpoint/model supports that
-request field. The application still validates the returned object when it is false.
+request field. `reasoning_effort` is omitted when empty. Set it only to a value
+supported by the selected backend (`none`, `low`, `medium`, or `high`). The application
+still validates the returned object when structured response format is false.
 
 If authentication is required, name an environment variable in `api_key_env` and
 supply it through a root-controlled systemd environment file/drop-in. Do not place a

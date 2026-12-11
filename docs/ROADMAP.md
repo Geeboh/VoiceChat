@@ -24,19 +24,23 @@ Actual Proxmox device, mount, GID, and guest acceptance remains a separate targe
 ## M1 — Real microphone-to-answer vertical slice
 
 **Current state:** the current source checkout passed a one-turn Qwen3:4b CPU
-integration and a Playwright Chromium browser smoke test over trusted test HTTPS.
-The browser showed the model's spoken text and separate delivery note. Simulated
-MediaRecorder WebM reached a fixture STT endpoint. Fixture TTS PCM played in the
-browser. The browser also saved generated audio, exported WAV, moved it to Trash,
-and restored it. These checks do not verify real STT/TTS inference, physical
-microphone use, audio quality, or the installed release. M1 remains incomplete.
+integration and Playwright Chromium smoke over trusted test HTTPS. The browser showed
+spoken text and a separate delivery note. Simulated MediaRecorder WebM reached fixture
+STT; fixture TTS PCM played, and browser save/export/Trash/restore passed. CT582
+completed real RX 5700 XT synthesis and CPU whisper.cpp transcription of generated
+speech. Its recorded native matrix covered warm requests, three delivery directions,
+a long utterance, client disconnect, and worker restart. CPU STT and GPU TTS also
+completed concurrently in one probe. The STT transcript differed in several words.
+CT582 has no configured local LLM. M1 remains incomplete; the full real pipeline,
+physical audio, and remaining acceptance gates are not verified.
 
-Configure a real local LLM where available and exercise its structured answer protocol.
+Configure a real uncensored local LLM and exercise its structured answer protocol.
 Test TTS/STT inference on CPU when VM GPU passthrough is unavailable. Requested GPU
 tests must fail explicitly if the VM has no usable physical GPU; never count software
 Vulkan or CPU fallback as GPU success. Use an automated browser with simulated
 microphone input for repeatable VM coverage. Cover HTTPS, audio-library save/export/
 Trash/restore, and diagnostic self-analysis, including incomplete-evidence reporting.
+
 
 VM gate: add ten ordinary turns, a technical/numerical turn, a long answer, Stop,
 backend failure and recovery, diagnostic self-analysis, and explicit missing-evidence
@@ -48,12 +52,16 @@ the remaining M1 gates before adding TTS engines.
 
 ## M2 — Continuous conversation and complete cancellation
 
-**Current state:** unimplemented; planned beyond the foundation's explicit turns.
+**Current state:** partial. The source has a bounded incremental LLM-to-TTS path with
+generation-wide cancellation across active requests. The VM passed 43 focused app
+tests, all 9 Firefox browser tests, a targeted astral Unicode regression, and 2
+separate continuous-turn Firefox tests for interruption, stop cleanup, restart, and
+callback handoff. The full VAD state machine, echo handling, reconnection, and
+long-session latency gates remain open.
 
-Implement VAD/turn completion, push-to-talk fallback, incremental answer parsing,
-coherent segment planning, bounded LLM/TTS/audio queues, generation-wide cancellation
-and browser playback acknowledgements. Select ASGI/WebSocket/local WebRTC/AudioWorklet
-based on actual transport tests. Add speaker echo/double-talk and reconnect behavior.
+Continue with VAD/turn completion, push-to-talk fallback, coherent segment planning,
+browser playback acknowledgements, and speaker echo/double-talk behavior. The current
+transport uses POST fetch with NDJSON. Change transport only if measured tests require it.
 
 Gate: pauses do not prematurely steal the turn; speaking/Stop cancels old audio and
 upstream work; no stale events after reconnect; no accumulating latency over a longer
@@ -105,6 +113,7 @@ software Vulkan. Test GPU sharing deliberately.
 Bare-metal PCIe/SR-IOV passthrough and Venus paravirtualized Vulkan are separate
 profiles; Venus does not satisfy PCIe passthrough acceptance.
 Optional acoustic affect is a separately evaluated extension, not inferred certainty.
+
 
 Gate: reproducible evidence, no false automatic quality winner, safe cancellation,
 known-good profile restoration and license-aware model selection. Changes to CPU/GPU

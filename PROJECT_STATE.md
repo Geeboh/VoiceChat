@@ -1,6 +1,6 @@
 # Project state
 
-Last consolidated: 2026-12-09. Package version: `0.1.0-bootstrap`.
+Last consolidated: 2026-12-11. Package version: `0.1.0-bootstrap`.
 
 ## Intent and priority
 
@@ -49,9 +49,9 @@ GPU inference, and complete M1 acceptance remain open.
 
 An executable application foundation, lifecycle tools, optional host and native runtime
 provisioning, local HTTPS setup, selected legacy diagnostic helpers, and the complete
-design/build handoff. The foundation provides explicit turn submission and browser
-TTS streaming. It is not the continuous conversational state machine specified for
-M2. See `docs/APP-FOUNDATION.md` for endpoint-level scope.
+design/build handoff. The foundation supports explicit complete turns and bounded
+incremental LLM segments with serial browser TTS. See `docs/APP-FOUNDATION.md` for
+endpoint-level scope and remaining continuous-conversation work.
 
 `docs/VALIDATION.md` records checks actually performed and separates them from VM
 acceptance and production target gates. Unit/fixture checks do not certify a fresh VM,
@@ -83,35 +83,41 @@ the isolated Ubuntu 24.04 VM. Fresh GitHub install, update/rollback, restore, un
 and repeatable lifecycle acceptance remain pending. Production Proxmox acceptance is
 separate.
 
-M1 remains open. Playwright Chromium exercised the current source checkout over a
-trusted test HTTPS endpoint with local Qwen3:4b CPU inference and loopback STT/TTS
-fixtures. The browser displayed a real model reply, played fixture PCM, and completed
-save/export/Trash/restore. Real STT/TTS, physical audio quality, installed-release
-integration, diagnostics, and remaining M1 acceptance are still pending. CPU inference
-and hardware-independent tests remain valid if VM GPU passthrough is unavailable.
+M1 remains open. Playwright Chromium exercised the current source checkout over
+trusted test HTTPS with local Qwen3:4b CPU inference and loopback STT/TTS fixtures.
+CT582 completed real RX 5700 XT synthesis and CPU whisper.cpp transcription of
+generated speech. The transcript differed in several words. A native GPU matrix
+covered repeated warm requests, three delivery instructions, a long utterance,
+client disconnect, and worker restart. CPU STT and GPU TTS also overlapped in one
+measured probe. This did not verify server-side cancellation, cold start, or the full
+pipeline. CT582 has no configured local LLM endpoint or model, so the uncensored
+local-LLM gate remains blocked. Physical audio, installed-release integration,
+diagnostic self-analysis, and other M1 gates remain pending.
 
-M2 remains unimplemented until source supports its continuous conversation state
-machine, incremental segmentation, bounded queues, and generation-wide cancellation.
-The GPU test matrix remains a separate requirement for GPU optimization claims.
+M2 is in progress. The source parses complete JSONL performance records from local
+LLM SSE and sends bounded NDJSON segments to the browser. The browser speaks segments
+in order, and one generation ID owns all active LLM and TTS request tokens. VM fixture
+coverage includes 43 focused app tests, all 9 Firefox browser tests (291.507 seconds),
+and 2 separate continuous-turn tests. Firefox verifies ordered segment playback,
+aggregate audio, Clone Studio status, Stop/cancellation, and astral Unicode limits.
+The full VAD state machine, echo handling, reconnect behavior, and long-session
+acceptance remain open. Native GPU evidence is recorded separately from fixtures.
 
 ## Unresolved inputs
 
-- The production local LLM base URL, exact model ID, authentication method,
-  structured-output ability, and response speed have not been supplied. The VM's
-  Qwen3:4b smoke test is not production configuration. Do not embed an invented
-  endpoint in the package.
-- Physical Windows/Firefox trust, microphone and playback, audio quality, and actual
-  Proxmox behavior remain unverified target gates.
-- Physical Radeon GPU performance and GPU passthrough into an isolated VM remain
-  unverified. If requested GPU access is unavailable, GPU tests must fail explicitly;
-  CPU inference and hardware-independent tests can continue.
+- The production local LLM base URL, exact uncensored model ID, authentication method,
+  structured-output ability, and response speed have not been supplied. CT582 has no
+  configured local LLM endpoint or model. Do not embed an invented endpoint in the
+  package.
+- Physical Windows/Firefox trust, microphone and playback, audio quality, and complete
+  Proxmox acceptance remain unverified target gates.
+- The native GPU sample proves one inference on the RX 5700 XT, not the full GPU
+  lifecycle, cancellation, memory cleanup, contention, or benchmark matrix.
 - Human voice/style ratings and preferred assistant/reference voice are not recorded.
 - Cloning quality, CPU STT quality/latency, sustained browser playback, long idle tests,
-  double-talk behavior and complete cancellation remain to be measured.
+  double-talk behavior, and complete cancellation remain to be measured.
 
-## Next implementation step
-
-Use the [isolated VM workflow](docs/VM-TESTING.md), then complete feasible M0 and
-M1 gates with real local services, CPU inference, and browser automation. Do not
-claim Radeon performance, physical Windows/Firefox/audio acceptance, or actual
-Proxmox behavior from VM evidence. Continue M2 implementation independently.
+Continue M2 with the continuous VAD and turn-completion state machine. Preserve
+push-to-talk as the explicit fallback. Then test pauses, interruptions, echo,
+reconnection and long-session behavior. Keep real model, hardware and listening gates
+separate from fixture evidence.

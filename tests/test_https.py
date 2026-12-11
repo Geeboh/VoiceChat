@@ -55,6 +55,7 @@ class HttpsTests(unittest.TestCase):
         (https.DIRECTORY / "server.key").write_text("old-private-key")
         https.UNIT.write_text(https.MARKER + "\n# old unit\n")
 
+
     def test_host_validation_rejects_injection_and_bad_labels(self):
         for value in ("https://voice", "voice:8443", "voice\nadmin", "-bad.home", "bad..home", "a" * 64 + ".home", "999.999.999.999", "voice_home"):
             with self.subTest(value=value), self.assertRaises(ValueError):

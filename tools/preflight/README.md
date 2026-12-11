@@ -14,9 +14,9 @@ not the new guest installer and do not install a finished browser application.
 | `package-results.py` | Legacy preflight result collection; review its content before sharing |
 
 Run each tool's `--help` before use. Historical defaults refer to
-`/var/lib/voice-preflight` and `/etc/voice-preflight`; this is deliberate for an
-existing CT581 with those reports. Do not run a legacy audio helper against the
-new application's `voicechat-assets` registry.
+`/var/lib/voice-preflight` and `/etc/voice-preflight`, the paths used by the original
+guest's archived reports. Do not treat those paths as current deployment state. Do not
+run a legacy audio helper against the new application's `voicechat-assets` registry.
 
 Example TTS smoke test using a distinct new result directory inside the guest:
 

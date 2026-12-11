@@ -31,6 +31,8 @@ acceptance. CT 581 is not an active or required deployment.
   acceleration. Software Vulkan or CPU fallback is not GPU success.
 - For a GPU profile, prove the selected physical Radeon device, not llvmpipe or another
   software device. Record runtime/model identity, output validity, and failures.
+- Record PCIe/VFIO or SR-IOV passthrough separately from Venus paravirtualized Vulkan.
+  A Venus workload is not bare-metal passthrough evidence.
 - Test CPU and GPU profiles across cold, warm, idle, voice change, concurrency,
   cancellation, and mixed workloads before drawing optimizer conclusions.
 - Warm-up emits valid PCM silently; failure prevents a false ready state.
@@ -60,6 +62,13 @@ whether headphones or speakers are used.
    produce recovery without automatically resuming an old microphone.
 8. For hands-free acceptance, pauses, interrupted speech, double-talk and speaker echo
    do not trigger unbounded false conversations.
+
+For streamed turns, `POST /api/chat/segments` must emit only complete validated
+`spoken_text` and `delivery` records. Firefox must request the first `/api/speak`
+while the LLM response remains open, then consume later records in order. Stop must
+cancel the stream and active segment speech without dispatching later segments. Test
+the non-streaming-backend fallback through the explicit-turn adapter. Fixture passes
+do not establish local-model quality or audible cancellation.
 
 Simulated microphone coverage does not establish physical Windows/Firefox permission,
 capture, playback, or listening quality. Record end-of-turn-to-first-audible timing,

@@ -14,7 +14,7 @@ evidence. Milestones are defined in `ROADMAP.md`.
 | C03 | Configurable local LLM URL/model, authenticated when needed; no assumption about Agentic580's API | F | M1: real endpoint probe, first-answer timing and error recovery |
 | C04 | Typed and explicitly recorded input with editable transcription | F | M1: record, inspect transcript, submit, hear answer |
 | C05 | Hands-free VAD, turn completion, configurable pause tolerance and push-to-talk fallback | P | M2: false starts, thinking pauses, silence and long utterances |
-| C06 | Incremental LLM answers segmented for TTS with bounded queues and coherent prosody | P | M2: speech starts before full answer completion without chopped words |
+| C06 | Incremental LLM answers segmented for TTS with bounded queues and coherent prosody | F/P | M2: prove early browser playback, validated records, explicit fallback and bounded cancellation; model quality and longer sessions remain pending |
 | C07 | Stop/interrupt flushes browser playback and propagates to every upstream stage | F/P | M2: no stale audio/events from an older generation; compute-stop timing measured |
 | C08 | Echo cancellation and speaker/headset handling; self-audio must not become a new user turn | P | M2: headset and speakers, double-talk, device change and reconnect |
 | C09 | Conversation persistence, titles, search, export, deletion and context limits | P | M3: restart/reconnect preserve intentional state and explain truncation |

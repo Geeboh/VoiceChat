@@ -26,11 +26,11 @@ GPU results. Physical Radeon performance and Windows/Firefox microphone, speaker
 listening acceptance remain separate target gates.
 
 The current workspace is itself an LXC. QEMU 8.2.2, `qemu-img`, `cloud-localds`,
-`/dev/kvm`, and `/dev/dri/renderD128` are present. An Ubuntu 24.04 VM booted with 8
-vCPUs and 16 GiB RAM. The guest has no `/dev/dri` device. A clean cloud-init snapshot
-exists. No local inference service or installed app is established. Historical RX
-5700 XT performance evidence is retained in `VERIFIED-BASELINE.md`; those measurements
-are not current VM results.
+`/dev/kvm`, and `/dev/dri/renderD128` are present. The Ubuntu 24.04 VM booted with 8
+vCPUs and 16 GiB RAM, but has no `/dev/dri` device. Ollama 0.40.21 with Qwen3:4b
+returned a direct CPU inference response; VoiceChat has not been installed or
+configured there. Host `vulkaninfo` is unavailable. Historical RX 5700 XT results
+remain in `VERIFIED-BASELINE.md` and are not current VM results.
 
 ```mermaid
 flowchart TD
@@ -47,11 +47,10 @@ flowchart TD
     A --> E[Diagnostics and experiment records]
 ```
 
-The initial application uses Python's standard-library HTTP server and static browser
-assets to provide a small installable path without a dependency resolver. That is a
-foundation choice, not a permanent restriction. M2 should evaluate an ASGI/WebSocket
-or local WebRTC transport against real cancellation and backpressure requirements.
-Do not rewrite the UI or model contracts merely to change transport.
+The application uses Python's standard-library HTTP server and static browser assets
+without a dependency resolver. The current M2 segment path uses POST fetch with bounded
+NDJSON records. Keep this transport unless measurements show that backpressure or
+full-duplex requirements need a change.
 
 ## Processes and ownership
 
@@ -73,6 +72,13 @@ render node for Vulkan. This path does not require `/dev/kfd`, privileged LXC, r
 device-major rules, or a ROCm installation. Another future backend may have different
 requirements, which must be separately justified and probed. This production path does
 not establish GPU passthrough to the isolated test VM.
+
+Bare-metal PCIe or SR-IOV passthrough to the test VM is separate from render-node
+sharing and Venus paravirtualized Vulkan. It requires host `vfio-pci` binding and
+explicit VFIO device access through the outer LXC. The observed Navi 10 remains bound
+to `amdgpu`; no VFIO path is established here. Do not change host binding or LXC device
+access without explicit approval. Venus results must be labeled paravirtualized and
+cannot satisfy bare-metal passthrough acceptance.
 
 ## Model adapter contract
 
@@ -101,8 +107,9 @@ define the next version's segment and capability contracts; migration is explici
 
 ## Planned M2 conversation state machine
 
-The foundation currently uses UUID generation guards and explicit recording/Send/Stop.
-The state machine and monotonic generation sequencing below are the M2 design target.
+The source now supports validated incremental LLM segments over HTTP and shares
+generation-wide cancellation across active LLM and TTS requests. The complete session
+state machine and monotonic generation sequencing below remain M2 targets.
 
 ```mermaid
 stateDiagram-v2
@@ -139,11 +146,14 @@ computing. Server logs/acknowledgement and resource observations are separate ev
 
 ## Streaming and backpressure
 
-For the first continuous version, start with one active TTS synthesis and at most two
-pending coherent segments. Prefer sentence/clause boundaries and a small first segment,
-while allowing sufficient context for cadence. Bound both queued characters and queued
-audio duration. If the browser falls behind, stop expanding work; do not generate
-minutes of audio that will later be discarded.
+The browser requests `POST /api/chat/segments` and reads validated NDJSON with a
+bounded byte buffer. The server emits at most 32 segments and 4,000 spoken characters.
+The generation registry cancels every active backend request that shares the UUID.
+The browser waits for each segment's TTS playback before reading the next record, so
+it does not queue later TTS work. If prefetch is added, cap it at two coherent
+segments and bound their text and audio duration. Stop generating TTS when playback
+falls behind.
+
 
 PCM format negotiation is mandatory. The verified qwentts `/v1/audio/speech` PCM is
 signed 16-bit little-endian, 24 kHz, mono. A different endpoint may return float PCM

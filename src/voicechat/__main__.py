@@ -18,13 +18,14 @@ def main(argv=None):
     try:
         if args.self_check:
             load(args.config, require_token=bool(args.config))
-            for name in ("index.html", "app.js", "style.css"):
+            for name in ("index.html", "app.js", "style.css", "continuous-turn.js", "clone-studio.js"):
                 if not (STATIC / name).is_file():
                     raise ValueError(f"Missing static asset: {name}")
             print(json.dumps({"application": "voicechat", "status": "ok", "version": __version__, "scope": "static self-check; no backend or hardware validation"}))
             return 0
         config = load(args.config or "/etc/voicechat/config.json")
         app = Application(config)
+        app.clone_studio.start()
         server = Server((config["listen_host"], config["listen_port"]), app)
     except (OSError, ValueError) as exc:
         print(f"VoiceChat startup failed: {exc}", file=sys.stderr)
@@ -37,8 +38,9 @@ def main(argv=None):
         pass
     finally:
         with app.lock:
-            for token in app.active.values():
-                token.cancel()
+            for tokens in app.active.values():
+                for token in tokens:
+                    token.cancel()
         server.server_close()
     return 0
 

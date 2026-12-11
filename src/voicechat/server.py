@@ -14,12 +14,14 @@ import sys
 import tempfile
 import threading
 import time
+from collections import OrderedDict
 from urllib.parse import parse_qs, unquote, urlsplit
 import uuid
 
 from . import __version__
 from .assets import Assets, AssetError
-from .backends import BackendError, Cancelled, RequestToken, chat, speech, transcribe
+from .backends import BackendError, Cancelled, RequestToken, StreamingUnsupported, chat, chat_segments, speech, transcribe
+from .clone_studio import CloneStudio, CloneStudioRouteMixin
 
 
 STATIC = Path(__file__).parent / "static"
@@ -50,39 +52,67 @@ class Application:
     def __init__(self, config):
         self.config = config
         self.assets = Assets(config["audio_dir"], config["max_audio_seconds"])
+        self.clone_studio = CloneStudio(self.assets, config)
         self.active = {}
+        self.cancelled = OrderedDict()
         self.lock = threading.RLock()
         self.tts_gate = threading.BoundedSemaphore(1)
         self.media_gate = threading.BoundedSemaphore(2)
         self.llm_gate = threading.BoundedSemaphore(2)
 
     @contextlib.contextmanager
-    def request(self, identifier, gate=None):
+    def request(self, identifier, gate=None, *, allow_parallel=False):
         if gate and not gate.acquire(blocking=False):
             raise APIError("The local backend is busy; wait for the active request or stop it", 409)
         token = RequestToken()
         try:
             with self.lock:
-                if identifier in self.active:
+                now = time.monotonic()
+                while self.cancelled:
+                    oldest, expires = next(iter(self.cancelled.items()))
+                    if expires > now:
+                        break
+                    del self.cancelled[oldest]
+                if identifier in self.cancelled:
+                    raise Cancelled()
+                if identifier in self.active and not allow_parallel:
                     raise APIError("A request with this generation ID is already active", 409)
-                self.active[identifier] = token
+                self.active.setdefault(identifier, set()).add(token)
             try:
                 yield token
             finally:
                 token.cancel()
                 with self.lock:
-                    if self.active.get(identifier) is token:
-                        del self.active[identifier]
+                    tokens = self.active.get(identifier)
+                    if tokens:
+                        tokens.discard(token)
+                        if not tokens:
+                            del self.active[identifier]
         finally:
             if gate:
                 gate.release()
 
     def cancel(self, identifier):
         with self.lock:
-            token = self.active.get(identifier)
-            if token:
+            now = time.monotonic()
+            while self.cancelled:
+                oldest, expires = next(iter(self.cancelled.items()))
+                if expires > now:
+                    break
+                del self.cancelled[oldest]
+            self.cancelled[identifier] = now + 600
+            self.cancelled.move_to_end(identifier)
+            while len(self.cancelled) > 512:
+                for oldest in self.cancelled:
+                    if oldest not in self.active:
+                        del self.cancelled[oldest]
+                        break
+                else:
+                    break
+            tokens = self.active.get(identifier, set())
+            for token in tokens:
                 token.cancel()
-        return {"generation_id": identifier, "active_request_found": token is not None}
+        return {"generation_id": identifier, "active_request_found": bool(tokens)}
 
 
 class Server(ThreadingHTTPServer):
@@ -113,7 +143,7 @@ class Server(ThreadingHTTPServer):
             self.capacity.release()
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(CloneStudioRouteMixin, BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "VoiceChat"
     sys_version = ""
@@ -251,17 +281,24 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             return self.json_response({"application": "voicechat", "status": "ok", "version": __version__,
                                        "readiness": {"application": True, "backends": "not_probed"}})
-        if path in {"/", "/static/app.js", "/static/style.css"}:
-            return self.send_file(STATIC / {"/": "index.html", "/static/app.js": "app.js", "/static/style.css": "style.css"}[path])
+        if path in {"/", "/static/app.js", "/static/style.css", "/static/continuous-turn.js",
+                    "/static/clone-studio.js"}:
+            return self.send_file(STATIC / {"/": "index.html", "/static/app.js": "app.js",
+                "/static/style.css": "style.css", "/static/continuous-turn.js": "continuous-turn.js",
+                "/static/clone-studio.js": "clone-studio.js"}[path])
         self.authenticate()
+        clone_status = self.clone_studio_get(path)
+        if clone_status is not None:
+            return self.json_response(clone_status)
         if path == "/api/status":
             c = self.app.config
             return self.json_response({"version": __version__, "stage": "application foundation",
                 "capabilities": {"chat_configured": bool(c["llm"]["base_url"] and c["llm"]["model"]),
                                  "tts_configured": bool(c["tts"]["base_url"]),
                                  "stt_configured": bool(c["stt"]["base_url"]),
-                                 "voice_cloning": False, "streaming_pcm_playback": True,
-                                 "streaming_llm_segments": False, "full_duplex": False,
+                                 "voice_cloning": self.app.clone_studio.status()["ready"],
+                                 "streaming_pcm_playback": True,
+                                 "streaming_llm_segments": True, "full_duplex": False,
                                  "automatic_cleanup": False, "audio_tools": bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))},
                 "voice": c["tts"]["voice"], "sample_rate": c["tts"]["sample_rate"],
                 "max_upload_bytes": c["max_upload_bytes"], "max_audio_seconds": c["max_audio_seconds"]})
@@ -296,8 +333,70 @@ class Handler(BaseHTTPRequestHandler):
                     token.check()
                     return self.json_response({"text": transcribe(self.app.config, wav, token), "generation_id": identifier})
         data = self.json_body()
+        clone_result = self.clone_studio_post(path, data)
+        if clone_result is not None:
+            result, status = clone_result
+            return self.json_response(result, status)
         if path == "/api/cancel":
             return self.json_response(self.app.cancel(generation_id(data)))
+        if path == "/api/chat/segments":
+            identifier = generation_id(data)
+            self.generation = identifier
+            message = string(data, "message", 4000)
+            history = data.get("history", [])
+            if not isinstance(history, list) or len(history) > 20:
+                raise APIError("history must contain at most 20 messages")
+            clean = []
+            for item in history:
+                if not isinstance(item, dict) or item.get("role") not in {"user", "assistant"}:
+                    raise APIError("Invalid conversation history")
+                clean.append({"role": item["role"], "content": string(item, "content", 4000)})
+            with self.app.request(identifier, self.app.llm_gate) as token:
+                segments = chat_segments(self.app.config, message, clean, token)
+                try:
+                    try:
+                        first = next(segments)
+                    except StreamingUnsupported:
+                        first = chat(self.app.config, message, clean, token)
+                    self.send_response(200)
+                    self.headers_common()
+                    self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                    self.send_header("Transfer-Encoding", "chunked")
+                    self.end_headers()
+                    self.response_started = True
+
+                    def send_record(record):
+                        body = json.dumps(record, ensure_ascii=False, allow_nan=False).encode() + b"\n"
+                        self.wfile.write(f"{len(body):x}\r\n".encode() + body + b"\r\n")
+                        self.wfile.flush()
+
+                    if not first:
+                        raise BackendError("LLM stream returned no speech segments")
+                    for segment in self.prepend(first, segments):
+                        token.check()
+                        send_record({"type": "segment", **segment})
+                    token.check()
+                    send_record({"type": "done"})
+                    self.wfile.write(b"0\r\n\r\n")
+                    self.wfile.flush()
+                except Cancelled:
+                    raise
+                except (BrokenPipeError, ConnectionResetError):
+                    raise
+                except Exception as exc:
+                    if not self.response_started:
+                        raise
+                    print(json.dumps({"event": "chat_stream_failure", "generation_id": identifier,
+                                      "error_type": type(exc).__name__}), file=sys.stderr, flush=True)
+                    try:
+                        send_record({"type": "error", "message": "The local reply stream ended unexpectedly"})
+                        self.wfile.write(b"0\r\n\r\n")
+                        self.wfile.flush()
+                    except OSError:
+                        pass
+                finally:
+                    segments.close()
+            return
         if path == "/api/chat":
             identifier = generation_id(data)
             self.generation = identifier
@@ -314,51 +413,19 @@ class Handler(BaseHTTPRequestHandler):
                 result = chat(self.app.config, message, clean, token)
                 result["generation_id"] = identifier
                 return self.json_response(result)
-        if path == "/api/speak":
+        if path in {"/api/speak", "/api/clone-studio/speak"}:
             identifier = generation_id(data)
             self.generation = identifier
-            text = string(data, "spoken_text", 4000)
-            delivery = string(data, "delivery", 1000, default="")
-            voice = string(data, "voice", 120, default=self.app.config["tts"]["voice"])
             started = time.monotonic()
-            with self.app.request(identifier, self.app.tts_gate) as token:
-                response = speech(self.app.config, text, delivery, token, voice)
-                chunks = response.chunks(self.app.config["max_audio_seconds"] * 24000 * 2)
-                try:
-                    first = next(chunks, None)
-                    if not first:
-                        raise BackendError("TTS returned no PCM audio")
-                    first_pcm_ms = (time.monotonic() - started) * 1000
-                    self.send_response(200)
-                    self.headers_common()
-                    self.send_header("Content-Type", "audio/pcm")
-                    self.send_header("X-Sample-Rate", "24000")
-                    self.send_header("X-Channels", "1")
-                    self.send_header("X-Sample-Format", "s16le")
-                    self.send_header("X-First-PCM-Ms", str(round(first_pcm_ms, 2)))
-                    self.send_header("Transfer-Encoding", "chunked")
-                    self.end_headers()
-                    self.response_started = True
-                    total = 0
-                    for part in self.prepend(first, chunks):
-                        token.check()
-                        self.wfile.write(f"{len(part):x}\r\n".encode() + part + b"\r\n")
-                        self.wfile.flush()
-                        total += len(part)
-                    if total % 2:
-                        raise BackendError("TTS ended with an incomplete PCM sample")
-                    self.wfile.write(b"0\r\n\r\n")
-                    self.wfile.flush()
-                    elapsed = time.monotonic() - started
-                    seconds = total / 48000
-                    print(json.dumps({"event": "tts_transport_complete", "generation_id": identifier,
-                                      "first_pcm_ms": round(first_pcm_ms, 3), "transport_seconds": round(elapsed, 3),
-                                      "audio_seconds": seconds, "transport_rtf": round(elapsed / seconds, 4),
-                                      "scope": "server transport, not audible end-to-end latency"}), file=sys.stderr, flush=True)
-                    return
-                finally:
-                    chunks.close()
-                    response.close()
+            with self.app.request(identifier, self.app.tts_gate, allow_parallel=True) as token:
+                if path == "/api/speak":
+                    text = string(data, "spoken_text", 4000)
+                    delivery = string(data, "delivery", 1000, default="")
+                    voice = string(data, "voice", 120, default=self.app.config["tts"]["voice"])
+                    response = speech(self.app.config, text, delivery, token, voice)
+                else:
+                    response = self.clone_studio_speak(data, token)
+                return self.stream_pcm(identifier, response, token, started, path)
         if path == "/api/archive/preview":
             return self.json_response(self.app.assets.preview_purge(data.get("ids")))
         if path == "/api/archive/purge":
@@ -377,6 +444,46 @@ class Handler(BaseHTTPRequestHandler):
             if action == "restore":
                 return self.json_response(self.app.assets.restore(identifier))
         raise APIError("Endpoint not found", 404)
+
+    def stream_pcm(self, identifier, response, token, started, path):
+        chunks = None
+        try:
+            chunks = response.chunks(self.app.config["max_audio_seconds"] * 24000 * 2)
+            first = next(chunks, None)
+            if not first:
+                raise BackendError("TTS returned no PCM audio")
+            first_pcm_ms = (time.monotonic() - started) * 1000
+            self.send_response(200)
+            self.headers_common()
+            self.send_header("Content-Type", "audio/pcm")
+            self.send_header("X-Sample-Rate", "24000")
+            self.send_header("X-Channels", "1")
+            self.send_header("X-Sample-Format", "s16le")
+            self.send_header("X-First-PCM-Ms", str(round(first_pcm_ms, 2)))
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self.response_started = True
+            total = 0
+            for part in self.prepend(first, chunks):
+                token.check()
+                self.wfile.write(f"{len(part):x}\r\n".encode() + part + b"\r\n")
+                self.wfile.flush()
+                total += len(part)
+            if total % 2:
+                raise BackendError("TTS ended with an incomplete PCM sample")
+            self.wfile.write(b"0\r\n\r\n")
+            self.wfile.flush()
+            elapsed = time.monotonic() - started
+            seconds = total / 48000
+            print(json.dumps({"event": "tts_transport_complete", "generation_id": identifier,
+                              "backend": "clone_base" if path == "/api/clone-studio/speak" else "custom_voice",
+                              "first_pcm_ms": round(first_pcm_ms, 3), "transport_seconds": round(elapsed, 3),
+                              "audio_seconds": seconds, "transport_rtf": round(elapsed / seconds, 4),
+                              "scope": "server transport, not audible end-to-end latency"}), file=sys.stderr, flush=True)
+        finally:
+            if chunks is not None:
+                chunks.close()
+            response.close()
 
     @staticmethod
     def prepend(first, rest):

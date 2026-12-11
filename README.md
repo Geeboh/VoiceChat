@@ -24,7 +24,7 @@ full interruption, and cloning still need their own evidence.
 | Browser foundation | Typed conversation, automatic freeform delivery directions, streamed TTS playback, arbitrary-direction auditions, audio assets and Trash |
 | LAN access | Dedicated local HTTPS proxy setup; Windows/Firefox trust instructions |
 | Build specification | Requirements, architecture, schemas, decisions, test gates, roadmap, review prompts and implementation kickoff |
-| Still to build/validate | Continuous VAD/turn taking, streaming LLM segmentation, complete barge-in, persistent conversation/profile UX, cloning workflow, optimizer UI and mature archive policy |
+| Still to build/validate | Continuous VAD and turn taking, complete barge-in, persistent conversation/profile UX, cloning workflow, optimizer UI and mature archive policy |
 
 Read [the current state](PROJECT_STATE.md) and [foundation scope](docs/APP-FOUNDATION.md)
 before treating any planned feature as available.
@@ -66,9 +66,8 @@ See [lifecycle behavior and its trust boundary](docs/LIFECYCLE.md).
 ### Production Proxmox LXC
 
 Use this route only for production provisioning on the Proxmox host. The creator
-previews by default. Supply an unused CTID explicitly for both preview and apply:
-Set `CTID` to an unused numeric ID before running either command:
-
+previews by default. The installer script is downloaded in the earlier install
+section. Supply an unused numeric CTID explicitly for both preview and apply:
 ```bash
 read -r -p 'Unused CTID: ' CTID
 bash /tmp/voicechat-bootstrap.sh proxmox --ctid "$CTID"

@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>VoiceChat</title>
   <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/continuous-turn.js" defer></script>
+  <script src="/static/clone-studio.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -29,6 +31,7 @@
       <nav class="tabs" aria-label="Workspaces">
         <button class="tab selected" data-panel="conversation" type="button">Conversation</button>
         <button class="tab" data-panel="laboratory" type="button">Voice Laboratory</button>
+        <button class="tab" data-panel="cloning" type="button">Voice Cloning</button>
         <button class="tab" data-panel="library" type="button">Audio Library</button>
         <button class="tab" data-panel="system" type="button">System</button>
       </nav>
@@ -36,11 +39,17 @@
         <div class="section-heading"><div><p class="eyebrow">WORDS &amp; DELIVERY</p><h1>Let's talk.</h1></div><button id="new-chat" class="quiet" type="button">New conversation</button></div>
         <p class="intro">The conversation model chooses a short delivery direction for each reply. You can ask for a different manner in your message.</p>
         <div id="transcript" class="transcript" role="log" aria-live="polite"><p class="empty">Start a conversation below. Replies and their delivery notes will appear here.</p></div>
+        <section id="hands-free" class="card" aria-labelledby="hands-free-heading" hidden>
+          <h2 id="hands-free-heading">Hands-free conversation</h2>
+          <p id="hands-free-reason" class="hint" role="status" hidden></p>
+          <div id="continuous-turn"></div>
+          <p id="continuous-status" class="hint" role="status" aria-live="polite">Off</p>
+        </section>
         <form id="chat-form" class="card composer">
           <label for="message">Your message</label>
           <textarea id="message" rows="3" maxlength="4000" placeholder="What's on your mind?" required></textarea>
           <div class="toolbar"><button type="submit" id="send" class="primary">Send &amp; listen</button><button id="record" type="button" class="quiet" aria-pressed="false">Record a message</button><span id="record-status" class="hint"></span></div>
-          <p class="hint">Recording stops when you press the button again. Review the transcript before sending. Automatic turn detection is a later milestone.</p>
+          <p class="hint">Recording stops when you press the button again. Review the transcript before sending. Or enable consent-gated hands-free turn detection below.</p>
         </form>
       </section>
       <section id="laboratory" class="panel" hidden>
@@ -53,6 +62,11 @@
           <div class="toolbar"><button type="submit" class="primary">Audition</button><button id="save-audio" type="button" class="quiet" disabled>Save completed audio</button></div>
           <p class="hint">The current CustomVoice profile uses preset voices. Cloning is a separate model and validation milestone.</p>
         </form>
+      </section>
+      <section id="cloning" class="panel" hidden>
+        <div class="section-heading"><div><p class="eyebrow">YOUR CONSENTED VOICE</p><h1>Voice cloning.</h1></div></div>
+        <p class="intro">Use only your own voice. Upload and consent to a reference recording in Audio Library, then register it here. The Base model does not accept delivery instructions.</p>
+        <div id="clone-studio"></div>
       </section>
       <section id="library" class="panel" hidden>
         <div class="section-heading"><div><p class="eyebrow">KEEP WHAT MATTERS</p><h1>Your audio.</h1></div><button id="refresh-assets" class="quiet" type="button">Refresh</button></div>
@@ -72,7 +86,7 @@
       <section id="system" class="panel" hidden>
         <p class="eyebrow">CLEAR ABOUT WHAT'S READY</p><h1>System status.</h1>
         <div class="card"><div id="capabilities"></div><p class="hint">Configured means an endpoint is present in the configuration. A successful audition or conversation verifies the actual connection.</p></div>
-        <div class="card"><h2>This build</h2><p>Application foundation: authenticated local UI, turn-based text planning, streamed PCM playback, push-to-record transcription when configured, audio uploads, exports, Trash and reviewed cleanup.</p><p>Continuous listening, automatic turn completion, true full duplex, incremental LLM-to-speech segments, cloning and multi-engine comparisons remain development milestones.</p><p>Administrator settings live in <code>/etc/voicechat/config.json</code>. Backends connect only to local or private network addresses.</p></div>
+        <div class="card"><h2>This build</h2><p>Application foundation: authenticated local UI, turn-based text planning, streamed PCM playback, incremental LLM-to-speech segments, push-to-record transcription with transcript review, consent-gated continuous turns, audio uploads, exports, Trash and reviewed cleanup.</p><p>Voice cloning uses a separate, administrator-enabled Base model profile. The pinned Base path rejects delivery instructions, and its exact artifacts and hardware acceptance remain pending.</p><p>Administrator settings live in <code>/etc/voicechat/config.json</code>. Backends connect only to local or private network addresses.</p></div>
       </section>
       <aside class="playback-bar" aria-label="Audio status"><div><span class="status-dot" aria-hidden="true"></span><strong id="playback-state">Ready to listen</strong></div><span id="timing" class="hint">First audio timing appears after an audition.</span></aside>
     </div>

@@ -26,6 +26,7 @@ class RestartTests(unittest.TestCase):
             config = copy.deepcopy(DEFAULTS)
             config["access_token"] = "x" * 32
             config["audio_dir"] = str(Path(temporary) / "assets")
+            config["state_dir"] = str(Path(temporary) / "state")
             app = Application(config)
             port = 0
             for iteration in range(2):

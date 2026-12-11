@@ -13,6 +13,7 @@
     "api_key_env": "",
     "timeout_seconds": 120,
     "json_response_format": false,
+    "reasoning_effort": "",
     "max_tokens": 1024
   },
   "tts": {
@@ -28,5 +29,12 @@
     "base_url": "",
     "language": "en",
     "timeout_seconds": 120
+  },
+  "clone_studio": {
+    "enabled": false,
+    "base_url": "",
+    "model_id": "",
+    "timeout_seconds": 30,
+    "max_reference_seconds": 30
   }
 }
