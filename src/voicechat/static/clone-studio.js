@@ -10,6 +10,7 @@ window.mountCloneStudio = function (root, {api, notify, speak, uploadReference})
   };
   const title = node("h2", "Voice cloning");
   const status = node("p", "Checking the local Base backend…", "hint");
+  const connect = node("button", "Connect Base backend"); connect.type = "button"; connect.hidden = true;
   const notice = node("p", "Use only your own voice. This studio does not accept someone else’s voice or performance instructions.", "hint");
   const upload = node("form");
   const file = node("input"); file.type = "file"; file.accept = "audio/*"; file.setAttribute("aria-label", "Your voice reference audio");
@@ -41,12 +42,15 @@ window.mountCloneStudio = function (root, {api, notify, speak, uploadReference})
   const speakButton = node("button", "Speak with clone"); speakButton.type = "submit";
   audition.append(voiceLabel, textLabel, languageLabel, speakButton);
   const list = node("ul"); list.setAttribute("aria-label", "Registered cloned voices");
-  root.replaceChildren(title, status, notice, upload, form, audition, list);
+  root.replaceChildren(title, status, connect, notice, upload, form, audition, list);
 
   async function refresh() {
-    const [backend, inventory, registry] = await Promise.all([
-      api("/api/clone-studio/status"), api("/api/assets"), api("/api/clone-studio/voices")
-    ]);
+    const backend = await api("/api/clone-studio/status");
+    connect.hidden = !backend.enabled;
+    connect.textContent = backend.ready ? "Reconnect Base backend" : "Connect Base backend";
+    const [inventory, registry] = backend.ready ? await Promise.all([
+      api("/api/assets"), api("/api/clone-studio/voices")
+    ]) : [{active: []}, {voices: []}];
     status.textContent = backend.ready ? `Local Base model ready. Reference limit: ${backend.max_reference_seconds} seconds. Performance instructions are unsupported.` :
       backend.enabled ? `Local Base model unavailable: ${backend.reason}` : "Voice cloning is disabled by the administrator.";
     const eligible = inventory.active.filter(asset => asset.kind === "reference" && asset.consent_declared === true);
@@ -75,7 +79,7 @@ window.mountCloneStudio = function (root, {api, notify, speak, uploadReference})
       item.append(remove); list.append(item);
     }
     if (!registry.voices.length) {
-      const empty = node("li", "No clone voices registered."); list.append(empty);
+      const empty = node("li", backend.ready ? "No clone voices registered." : "Voice inventory not loaded."); list.append(empty);
     }
     const unavailable = !backend.ready;
     for (const control of [register, assets, transcript, registerConsent, speakButton, voices, text, language]) control.disabled = unavailable;
@@ -85,12 +89,22 @@ window.mountCloneStudio = function (root, {api, notify, speak, uploadReference})
     else uploadButton.disabled = unavailable;
   }
 
+  connect.addEventListener("click", async () => {
+    connect.disabled = true;
+    try {
+      await api("/api/clone-studio/connect", {});
+      await refresh();
+    } catch (error) { notify?.(error.message, true); }
+    finally { connect.disabled = false; }
+  });
+
   upload.addEventListener("submit", async event => {
     event.preventDefault();
     if (!file.files[0] || !ownVoice.checked) { notify?.("Select audio and confirm it is your own voice.", true); return; }
     try {
       await uploadReference(file.files[0], true);
       file.value = "";
+      ownVoice.checked = false;
       await refresh();
       notify?.("Consent-marked reference audio added.");
     } catch (error) { notify?.(error.message, true); }
@@ -110,7 +124,7 @@ window.mountCloneStudio = function (root, {api, notify, speak, uploadReference})
     event.preventDefault();
     if (!voices.value || !text.value.trim()) return;
     try { await speak(text.value.trim(), voices.value, language.value.trim()); }
-    catch (error) { if (error.name !== "AbortError") notify?.(error.message, true); }
+    catch (error) { notify?.(error.message, true); }
   });
   refresh().catch(error => {status.textContent = "Clone Studio status could not be loaded."; notify?.(error.message, true);});
   return {refresh};

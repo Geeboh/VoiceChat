@@ -25,6 +25,8 @@ MAX_VOICES = 16
 MAX_TRANSCRIPT_CHARS = 8000
 MAX_REFERENCE_SECONDS = 30
 MAX_REFERENCE_BYTES = 4 * 1024 * 1024
+REFERENCE_NAME = re.compile(r"^[0-9a-f]{32}\.wav$")
+MAX_REFERENCE_CLEANUP = MAX_VOICES * 4
 MAX_JSON_BYTES = 1024 * 1024
 
 
@@ -34,32 +36,94 @@ class CloneStudioError(BackendError):
     status = 400
 
 
+class FutureRegistryError(CloneStudioError):
+    """Registry belongs to a schema this version cannot safely rewrite."""
+
+def _endpoint_identity(url):
+    try:
+        parsed = urlsplit(url)
+        if (parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password
+                or parsed.query or parsed.fragment):
+            return None
+        host = parsed.hostname
+        try:
+            host = str(ipaddress.ip_address(host))
+        except ValueError:
+            host = host.rstrip(".").casefold()
+        port = parsed.port
+        if port == 0:
+            return None
+        port = port or (443 if parsed.scheme == "https" else 80)
+        return parsed.scheme, host, port
+    except (TypeError, ValueError):
+        return None
+
+
+def validate_clone_config(config):
+    """Validate clone backend settings without filesystem or network access."""
+    block = config.get("clone_studio", {})
+    if not isinstance(block, dict):
+        raise ValueError("clone_studio must be a mapping")
+    enabled = block.get("enabled", False)
+    timeout = block.get("timeout_seconds", 30)
+    max_seconds = block.get("max_reference_seconds", MAX_REFERENCE_SECONDS)
+    if type(enabled) is not bool:
+        raise ValueError("clone_studio.enabled must be boolean")
+    if type(timeout) is not int or not 5 <= timeout <= 600:
+        raise ValueError("clone_studio.timeout_seconds must be in 5..600")
+    if type(max_seconds) is not int or not 1 <= max_seconds <= MAX_REFERENCE_SECONDS:
+        raise ValueError("clone_studio.max_reference_seconds must be in 1..30")
+    if not enabled:
+        return
+    model_id = block.get("model_id", "")
+    if (not isinstance(model_id, str) or len(model_id) > 200
+            or not re.search(r"qwen", model_id, re.IGNORECASE)
+            or not re.search(r"base", model_id, re.IGNORECASE)):
+        raise ValueError("clone_studio.model_id must be the exact pinned Qwen Base model ID")
+    base_url = block.get("base_url", "")
+    identity = _endpoint_identity(base_url)
+    try:
+        parsed = urlsplit(base_url)
+        literal = ipaddress.ip_address(parsed.hostname)
+        if (identity is None or not literal.is_loopback or parsed.path or parsed.query or parsed.fragment
+                or any(char in base_url for char in "\r\n\x00")):
+            raise ValueError
+    except (TypeError, ValueError) as exc:
+        raise ValueError("clone_studio.base_url must use a loopback IP literal and no URL path") from exc
+    for backend in ("tts", "stt"):
+        endpoint = config.get(backend, {})
+        if not isinstance(endpoint, dict):
+            continue
+        url = endpoint.get("base_url", "")
+        other = _endpoint_identity(url) if url else None
+        if (other is not None and identity[0] == other[0] and identity[2] == other[2]
+                and (identity[1] == other[1] or other[1] == "localhost")):
+            raise ValueError("clone_studio.base_url must use a separate Base backend")
+
+
+
+
 class CloneStudio:
     """Own local clone references and rebuild qwentts' process-local registry."""
 
     def __init__(self, assets, config):
+        validate_clone_config(config)
         self.assets = assets
+        self.config = config
         block = config.get("clone_studio", {})
         self.enabled = block.get("enabled", False)
         self.base_url = block.get("base_url", "")
         self.model_id = block.get("model_id", "")
         self.timeout = block.get("timeout_seconds", 30)
         self.max_seconds = block.get("max_reference_seconds", MAX_REFERENCE_SECONDS)
-        if type(self.enabled) is not bool:
-            raise ValueError("clone_studio.enabled must be boolean")
-        if type(self.timeout) is not int or not 5 <= self.timeout <= 600:
-            raise ValueError("clone_studio.timeout_seconds must be in 5..600")
-        if type(self.max_seconds) is not int or not 1 <= self.max_seconds <= MAX_REFERENCE_SECONDS:
-            raise ValueError("clone_studio.max_reference_seconds must be in 1..30")
-        if self.enabled:
-            if (not isinstance(self.model_id, str) or len(self.model_id) > 200
-                    or not re.search(r"qwen", self.model_id, re.IGNORECASE)
-                    or not re.search(r"base", self.model_id, re.IGNORECASE)):
-                raise ValueError("clone_studio.model_id must be the exact pinned Qwen Base model ID")
-            self._check_loopback_url(self.base_url)
-            tts_url = config.get("tts", {}).get("base_url", "")
-            if tts_url and self._endpoint_identity(tts_url) == self._endpoint_identity(self.base_url):
-                raise ValueError("clone_studio.base_url must use a separate Base backend")
+        self.lock = threading.RLock()
+        self.entries = []
+        self.ready = False
+        self.reason = "disabled" if not self.enabled else "not_started"
+        self.model_verified = False
+        if not self.enabled:
+            self.root = self.reference_dir = self.state_path = self.backup_path = None
+            return
         state_dir = Path(config["state_dir"])
         if not state_dir.is_absolute() or state_dir == Path("/"):
             raise ValueError("state_dir must be a dedicated absolute directory")
@@ -77,28 +141,9 @@ class CloneStudio:
         os.chmod(self.reference_dir, 0o700)
         self.state_path = self.root / "registry.json"
         self.backup_path = self.root / "registry.json.bak"
-        self.lock = threading.RLock()
         self.entries = self._load_state()
-        self.ready = False
-        self.reason = "disabled" if not self.enabled else "not_started"
-        self.model_verified = False
 
-    @staticmethod
-    def _endpoint_identity(url):
-        parsed = urlsplit(url)
-        return (parsed.scheme, parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
 
-    @staticmethod
-    def _check_loopback_url(url):
-        try:
-            parsed = urlsplit(url)
-            literal = ipaddress.ip_address(parsed.hostname)
-            _, _, addresses = resolved_local_endpoint(url, "/health")
-            if (not literal.is_loopback or parsed.path
-                    or any(not ipaddress.ip_address(item[4][0]).is_loopback for item in addresses)):
-                raise ValueError
-        except (BackendError, OSError, ValueError, TypeError) as exc:
-            raise ValueError("clone_studio.base_url must use a loopback IP literal and no URL path") from exc
 
     def _read_state(self, path):
         try:
@@ -107,6 +152,9 @@ class CloneStudio:
             if len(raw) > 256 * 1024:
                 raise ValueError("oversized")
             state = json.loads(raw)
+            if isinstance(state, dict) and type(state.get("schema_version")) is int:
+                if state["schema_version"] > STATE_SCHEMA:
+                    raise FutureRegistryError("Clone registry uses a newer schema; retain it for inspection")
             if (not isinstance(state, dict) or set(state) != {"schema_version", "voices"}
                     or state["schema_version"] != STATE_SCHEMA or not isinstance(state["voices"], list)
                     or len(state["voices"]) > MAX_VOICES):
@@ -118,7 +166,7 @@ class CloneStudio:
                         or not isinstance(entry["name"], str) or not VOICE_NAME.fullmatch(entry["name"])
                         or not isinstance(entry["asset_id"], str) or not re.fullmatch(r"[0-9a-f]{32}", entry["asset_id"])
                         or entry["name"] != "vc-" + entry["asset_id"]
-                        or not isinstance(entry["reference"], str) or not re.fullmatch(r"[0-9a-f]{32}\.wav", entry["reference"])
+                        or not isinstance(entry["reference"], str) or not REFERENCE_NAME.fullmatch(entry["reference"])
                         or not isinstance(entry["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"])
                         or not isinstance(entry["asset_sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", entry["asset_sha256"])
                         or not isinstance(entry["ref_text"], str) or not entry["ref_text"].strip()
@@ -128,12 +176,16 @@ class CloneStudio:
             return state["voices"]
         except FileNotFoundError:
             raise
+        except FutureRegistryError:
+            raise
         except (OSError, ValueError, TypeError, KeyError) as exc:
             raise CloneStudioError("Clone registry is invalid; retain it and its backup for inspection") from exc
 
     def _load_state(self):
         try:
             return self._read_state(self.state_path)
+        except FutureRegistryError:
+            raise
         except (FileNotFoundError, CloneStudioError) as main_error:
             try:
                 entries = self._read_state(self.backup_path)
@@ -147,9 +199,10 @@ class CloneStudio:
                 if isinstance(main_error, FileNotFoundError):
                     return []
                 raise CloneStudioError("Clone registry is invalid and no backup is available") from backup_error
+            except FutureRegistryError:
+                raise
             except CloneStudioError as backup_error:
                 raise CloneStudioError("Clone registry and backup are invalid; retain both for inspection") from backup_error
-
     def _state_bytes(self, entries):
         return (json.dumps({"schema_version": STATE_SCHEMA, "voices": entries}, ensure_ascii=False,
                            indent=2, allow_nan=False) + "\n").encode("utf-8")
@@ -221,14 +274,17 @@ class CloneStudio:
     def _remove_unreferenced(self):
         retained = self._referenced_files()
         removed = False
-        for path in self.reference_dir.iterdir():
-            if path.name not in retained and not path.is_symlink() and path.is_file():
+        for index, path in enumerate(self.reference_dir.iterdir()):
+            if index >= MAX_REFERENCE_CLEANUP:
+                break
+            if (REFERENCE_NAME.fullmatch(path.name) and path.name not in retained
+                    and not path.is_symlink() and path.is_file()):
                 path.unlink()
                 removed = True
         if removed:
             self._fsync_directory(self.reference_dir)
 
-    def _backend_json(self, method, path, payload=None):
+    def _backend_json(self, method, path, payload=None, allow_not_found=False):
         if not self.enabled:
             raise CloneStudioError("Voice cloning is disabled")
         parsed, target, addresses = resolved_local_endpoint(self.base_url, path)
@@ -246,6 +302,8 @@ class CloneStudio:
             connection.request(method, target, body=body, headers=headers)
             response = connection.getresponse()
             token.bind(connection.sock)
+            if allow_not_found and response.status == 404:
+                return {}
             if response.status < 200 or response.status >= 300:
                 raise CloneStudioError(f"Base backend returned HTTP {response.status}")
             raw = response.read(MAX_JSON_BYTES + 1)
@@ -285,15 +343,14 @@ class CloneStudio:
             if not self.enabled:
                 self.ready, self.reason = False, "disabled"
                 return self.status()
+            self.model_verified = False
             try:
                 remote = self._qualify()
+                owned = {entry["name"].casefold() for entry in self.entries}
+                if any(VOICE_NAME.fullmatch(name) and name not in owned for name in remote):
+                    raise CloneStudioError("Base backend has unowned clone voice names; refusing ambiguous ownership")
                 for entry in self.entries:
                     self._register_reference(entry)
-                    remote.add(entry["name"].casefold())
-                # Remove only names in the service's reserved namespace.
-                for name in remote:
-                    if VOICE_NAME.fullmatch(name) and all(entry["name"] != name for entry in self.entries):
-                        self._backend_json("DELETE", "/v1/audio/voices/" + quote(name, safe=""))
                 self.ready, self.reason = True, "ready"
             except (BackendError, AssetError, OSError, ValueError) as exc:
                 self.ready, self.reason = False, str(exc)
@@ -371,19 +428,24 @@ class CloneStudio:
             raise CloneStudioError("Select a managed reference asset")
         if not self.enabled:
             raise CloneStudioError("Voice cloning is disabled")
+        name = "vc-" + asset_id
         with self.lock:
             if not self.ready:
                 self.start()
             if not self.ready:
+                if name.casefold() in self._qualify():
+                    raise CloneStudioError("The selected voice name is already owned by the Base backend")
                 raise CloneStudioError("The pinned Base backend is not ready")
             if len(self.entries) >= MAX_VOICES:
                 raise CloneStudioError("The clone voice limit has been reached")
             if any(entry["asset_id"] == asset_id for entry in self.entries):
                 raise CloneStudioError("This reference asset is already registered")
+            if name.casefold() in self._qualify():
+                raise CloneStudioError("The selected voice name is already owned by the Base backend")
             wav, asset_sha256 = self._make_reference(asset_id)
             reference = uuid.uuid4().hex + ".wav"
             self._write_reference(reference, wav)
-            entry = {"name": "vc-" + asset_id, "asset_id": asset_id, "reference": reference,
+            entry = {"name": name, "asset_id": asset_id, "reference": reference,
                      "sha256": hashlib.sha256(wav).hexdigest(), "asset_sha256": asset_sha256,
                      "ref_text": ref_text.strip()}
             previous = self.entries
@@ -395,12 +457,8 @@ class CloneStudio:
                 self._atomic_write(self.state_path, self._state_bytes(previous))
                 self.entries = previous
                 self._remove_unreferenced()
-                try:
-                    self._backend_json("DELETE", "/v1/audio/voices/" + quote(entry["name"], safe=""))
-                except BackendError:
-                    pass
                 raise
-            return {"name": entry["name"], "asset_id": asset_id}
+            return {"name": name, "asset_id": asset_id}
 
     def delete(self, name, confirmation):
         if confirmation != "DELETE":
@@ -413,7 +471,9 @@ class CloneStudio:
                 raise CloneStudioError("Clone voice does not exist")
             previous = self.entries
             updated = [item for item in previous if item["name"] != name]
-            self._backend_json("DELETE", "/v1/audio/voices/" + quote(name, safe=""))
+            self._qualify()
+            self._backend_json("DELETE", "/v1/audio/voices/" + quote(name, safe=""),
+                               allow_not_found=True)
             try:
                 self._save(updated)
                 self._atomic_write(self.backup_path, self._state_bytes(updated))
@@ -426,6 +486,33 @@ class CloneStudio:
             self._remove_unreferenced()
             return {"name": name, "deleted": True}
 
+    def protected_source_ids(self):
+        state_dir = Path(self.config["state_dir"]) if "state_dir" in self.config else None
+        root = state_dir / "clone-studio" if state_dir is not None else None
+        protected = {entry["asset_id"] for entry in self.entries}
+        if root is None:
+            return protected
+        if root.is_symlink() or root.resolve() != root:
+            raise CloneStudioError("Clone registry cannot be checked safely")
+        if not root.exists():
+            return protected
+        for path in (root / "registry.json", root / "registry.json.bak"):
+            try:
+                protected.update(entry["asset_id"] for entry in self._read_state(path))
+            except FileNotFoundError:
+                continue
+        return protected
+
+    def trash_source(self, asset_id):
+        with self.lock:
+            try:
+                protected = self.protected_source_ids()
+            except (CloneStudioError, AssetError) as exc:
+                raise CloneStudioError("Clone registry cannot be checked; source cannot be trashed") from exc
+            if asset_id in protected:
+                raise CloneStudioError("A clone-owned source asset cannot be trashed before its clone is deleted")
+            return self.assets.trash(asset_id)
+
     def speak(self, text, voice, language, token=None):
         if not isinstance(text, str) or not text.strip() or len(text) > 4000:
             raise CloneStudioError("Speech text must contain 1..4000 characters")
@@ -434,8 +521,14 @@ class CloneStudio:
         if not isinstance(language, str) or not language.strip() or len(language) > 64:
             raise CloneStudioError("Language must contain 1..64 characters")
         with self.lock:
-            if not self.ready or all(entry["name"] != voice for entry in self.entries):
+            entry = next((item for item in self.entries if item["name"] == voice), None)
+            if not self.ready or entry is None:
                 raise CloneStudioError("The selected clone voice is not ready")
+            remote = self._qualify()
+            if voice.casefold() not in remote:
+                raise CloneStudioError("The selected clone voice is not registered on the Base backend")
+            self._verify_source_asset(entry)
+            self._read_reference(entry)
         token = token or RequestToken()
         response = Response(self.base_url, "/v1/audio/speech",
                             json.dumps({"input": text.strip(), "voice": voice, "language": language.strip(),
@@ -446,6 +539,7 @@ class CloneStudio:
             response.close()
             raise CloneStudioError("Base backend returned an unexpected audio format")
         return response
+
 
 
 class CloneStudioRouteMixin:

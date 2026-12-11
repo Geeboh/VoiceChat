@@ -1,9 +1,152 @@
 # Validation record and its limits
 
-This repository contains a runnable **bootstrap/application foundation**, with a
-documented route to the complete conversational product. Validation separates
-repository checks, isolated Ubuntu 24.04 VM acceptance, historical RX 5700 XT evidence,
-and production/physical target acceptance. None substitutes for another.
+## Published update recovery and data preservation
+
+The disposable Ubuntu 24.04 VM resumed an interrupted install from GitHub. Both the
+bootstrap URL and `--ref` selected `fb7fb472b38b934ca54f6e9dce7ab46661737abb`.
+Repeat install succeeded. Updating from `ff563b5c7b2712a78194989da933fc016789681c`
+to `fb7fb47` preserved the test data.
+
+A separate update verified the `ff563b5` source and passed its application self-check.
+A candidate-specific systemd pre-start failure then forced the update to return
+nonzero. The installer restored `fb7fb47`. Doctor reported verified source, an
+active service and healthy HTTP. Explicit rollback subsequently selected `ff563b5`.
+Hashes of config, state, audio, the test certificate and its private key matched
+across uninstall. Reinstall of the same `fb7fb47` GitHub revision exited zero.
+These are service lifecycle results, not a pristine install, HTTP readiness timeout
+test, physical GPU cleanup measurement or listening result.
+
+## One native API conversation turn
+
+A temporary application in the isolated Ubuntu VM sent known speech to CT582 CPU
+whisper.cpp, submitted the verified transcript to local `qwen3:4b`, and synthesized
+the resulting spoken text with the separate delivery instruction on CT582 Radeon
+CustomVoice. All three application requests returned HTTP 200.
+
+| Stage | Observation |
+| --- | --- |
+| Transcription | Expected transcript matched in 1.387 s |
+| Local chat | Valid two-field reply in 10.047 s with JSON-object output and `reasoning_effort: "none"` |
+| Synthesis | First PCM at 3,707.73 ms; transport completed in 5.442 s; 384,000 bytes, 8.0 s at 24 kHz mono s16le |
+
+With reasoning effort omitted, an earlier request returned HTTP 400 for malformed
+model output. It did not reach synthesis. This single successful API turn does not
+establish repetition, audible latency, browser playback or C11 model qualification.
+The measured test did not change the installed CT582 application's LLM configuration.
+
+## Firefox segmented-turn fixture run
+
+Firefox 159.0 in the Ubuntu VM rendered delayed segments to a simulated PulseAudio
+sink. Stop marked playback incomplete; the next request played. The explicit-turn
+fallback rendered and a backend 502 did not expose the fixture's private error text.
+This used fixture backends, loopback HTTP and the browser's normal policy. Nobody
+heard the output. Chromium with its sandbox explicitly enabled refused to launch
+on this VM; a run without that protection is not acceptance evidence.
+
+## Native diagnostic archive
+
+The collector ran against the installed CT582 application without optional logs
+or Vulkan enumeration. The private ZIP had mode `0600`. Offline analysis reported
+healthy application liveness, no configured LLM, and `NOT_EVALUATED` acceptance.
+The initial analyzer also counted the `not_requested` Vulkan section as captured.
+That section is not device evidence. A successful enumeration still does not prove
+hardware inference.
+
+## Local integration checkout, 2026-12-10
+
+The existing Ubuntu 24.04 KVM guest passed 270 unit and fixture tests with no skips,
+including cases for generation cancellation, native tool-call correlation, HTTPS and
+diagnostic archive analysis. The offline catalog validator checked 99 contracts and
+21 manual topics. These tests did not exercise a physical microphone or qualify an LLM.
+
+The first run failed one key-ownership fixture with the guest user's `0002` umask.
+The fixture now creates each private parent with mode `0700`, so the original assertion
+reaches the unmanaged target. Production permission checks did not change.
+
+On the earlier `28c91368de2458e49bcdd14bb2422bbf09008b26` release, VM records show
+repeat install, update from `8a9dc35095d0a2eac4f5163d2edf0f8acc124dee`, explicit
+rollback, preservation-checked uninstall, reinstall, and restoration of the
+pre-uninstall snapshot. The retained-configuration reinstall was not a pristine
+install. A nonexistent candidate returned 404 before switching releases; that was
+not restoration after candidate health failure.
+
+## Proxmox compatibility remediation, 2026-12-10
+
+The owner supplied actual Proxmox output showing two compatibility failures in
+`b6ee04a4cf2e4b84de67b45abeab62e5c178a38d`: `pveam available` included an architecture
+column after the template filename, and the raw container description was stored as
+`#VoiceChat bootstrap <identity>` while `pct config` returned an encoded trailing newline.
+The first failure occurred before creation. The second occurred after extraction but
+before the create-completion checkpoint. Private state, identity, storage and the
+guest were retained; the owner later reported successful recovery and `ready_for_omp`.
+
+| Evidence | Recorded result | What remains separate |
+| --- | --- | --- |
+| Actual owner-reported CT582 handoff after compatibility recovery | Packages, account, SSH configuration/service, LAN address, model-store and physical render/Vulkan access passed | First authenticated OMP-client login, native TTS/STT, GPU performance and physical Windows/Firefox/listening |
+| Prior published source `b6ee04…` | [Isolated VM run](https://github.com/Geeboh/VoiceChat/actions/runs/48450314537): 202 tests, no skips; 119 manifest entries, catalog/manual validation and source ZIP creation passed | These older fixtures missed the two actual Proxmox output formats |
+| Corrected source `c3bfb29e9ffd729933cab46050c89082e3584373` | [Isolated Ubuntu VM run](https://github.com/Geeboh/VoiceChat/actions/runs/48454088154): 235 tests passed, zero skips; 120 manifest entries, source/link checks, catalog/manual validation and source ZIP creation passed | A fresh actual Proxmox run of the corrected source has not been claimed |
+
+The owner confirmation does not retroactively make the original launcher defect-free.
+Regression inputs retain the observed output shapes with synthetic identities; public
+source contains no live private key, host-key entry, guest address or diagnostic archive.
+The corrective run reported VM platform `microsoft`. Its 33 added regression methods
+include 14 launcher tests using actual Bash/Python helpers and pseudo-terminals with
+a simulated Proxmox API, and 19 provisioner tests for template/config formats, retained
+state, source migration and refusal cases. All execution and packaging occurred in
+the isolated VM; source authoring and manifest hashing did not execute the application.
+The corrected launcher prompts with the next free cluster VM/LXC ID, preserves explicit
+IDs for automation, and requires the original ID on resume. The working CT582 is not
+recreated or modified by this source remediation. M1 remains open.
+
+## GPU target launcher added 2026-12-10
+
+The automatic-key follow-up addresses the owner's failed manual-copy step: the
+launcher now creates/reuses a dedicated key inside the selected running OMP client,
+exports the public half, and carries verified client identity metadata into the
+handoff. Preview remains free of client-key mutation. Keypair generation/derivation,
+recovery, mismatch refusal, export preservation and resume identity are covered by
+isolated-VM regression checks. The later owner handoff above records actual client-key
+preparation separately; authenticated client login remains pending.
+
+The new host launcher and optional SSH handoff stage are based on published integration
+`28c91368de2458e49bcdd14bb2422bbf09008b26`. They add public-key validation, frozen SSH
+identity in the saved plan, owned guest account/configuration, effective authentication
+and sudo checks, real render/Vulkan and scoped store probes, private stage logging,
+bounded root-owned handoff reports and current-readiness refresh on resume.
+
+Source/fixture tests for these changes run in the isolated CI VM. Record the exact
+published commit's CI result for counts. No project program, package build or test
+is run in the source-authoring environment. The later owner handoff records actual
+Proxmox creation/access after compatibility recovery. First authenticated OMP client
+connection and native Radeon synthesis remain pending. The owner's explicit GPU-LXC
+request changes the permitted target; authorization alone is not test evidence.
+
+This repository contains a runnable **bootstrap/application foundation**, with a documented route to the complete conversational product. Validation separates repository checks, isolated Ubuntu 24.04 VM acceptance, historical RX 5700 XT evidence, and production/physical target acceptance. None substitutes for another.
+
+## Latest published and owner-reported checkpoints
+
+These records describe historical checkpoints before the integration branch was
+published at `28c91368de2458e49bcdd14bb2422bbf09008b26`. Keep their original evidence
+scope; the merge does not repeat their runtime checks:
+
+| Snapshot | Evidence | Scope |
+| --- | --- | --- |
+| Published feature `13ccba2d60a4ca4568f247e55fb1c7d7c31ec4ec` | [GitHub VM run](https://github.com/Geeboh/VoiceChat/actions/runs/48260519427): 144 tests passed, zero skips; catalog/manual check, complete 108-entry manifest and source archive passed | Source/fixture validation in an isolated Ubuntu VM; no native speech/GPU or physical browser claim |
+| Owner-reported OMP `90484be`, `7d84de9`, `aca8127` | 2026-12-09 report: 133 tests passed, 92-file manifest, trusted-HTTPS Chromium with synthetic microphone, actual local Qwen3:4b chat, fixture STT/TTS and audio save/export/Trash/restore | Reported T6 browser checkpoint; commits and underlying evidence not independently reviewed in this published tree |
+
+GitHub did not resolve `aca8127` in Geeboh/VoiceChat at the handoff check. Do not add these counts, overwrite the active OMP work, or treat a fixture-backed browser pass as native speech/listening acceptance. The reported QEMU VM was deliberately left running; inspect its actual state before reusing it. See [the continuation prompt](../prompts/RECONCILE-M1-VM.md).
+
+M1 remains open. Actual application install/update/rollback/uninstall and CPU STT can proceed in the isolated VM without the Radeon. Physical GPU exposure must be observed; Windows/Firefox LAN, physical audio, and listening remain separate gates. The reported Qwen3:4b endpoint is not automatically qualified under C11.
+
+## Voice-tools and scene extension
+
+This extension adds an offline catalog/manual helper, 17 authored regression tests, 99 operation contracts, 128 preset specifications, schemas, and implementation plans. The helper reads documentation and exports schemas; it has no live tool dispatcher, audio processing, network, subprocess, or backend execution path.
+
+General source/package checks and destructive lifecycle tests run in an isolated VM. The owner's later GPU-target request permits native preparation and inference/integration testing in that new LXC. The CI workflow checks its VM environment before source/fixture validation, validates the catalog/manual mapping, and builds the source archive there. No new application build or test was executed in the source-authoring container. CI covers automated checks only; actual tools, cloning/refinement, scenes, GPU/browser rendering, and listening acceptance remain unimplemented or pending as their work plan states.
+
+The first extension CI run at commit `d521404182efc66459f59afb59bd3a85be6adc88` confirmed an Amazon VM and completed 144 tests with 9 FFmpeg-dependent skips (135 passed). The 99-contract/two-manual structural check and source ZIP build also passed: [recorded run](https://github.com/Geeboh/VoiceChat/actions/runs/48254775468). The workflow now explicitly installs FFmpeg inside the VM so those existing audio tests execute on subsequent runs. Use the exact published commit's CI result for its final counts; the earlier run does not certify a later revision.
+
+The earlier 127-test record belongs to the original bootstrap. Do not count its historical authoring environment as satisfying the newer VM-only policy retroactively.
 
 ## Checks included in the repository
 
@@ -40,7 +183,8 @@ publish a signed binary release.
 | --- | --- | --- |
 | Application | API/authentication, direction parsing, assets, and backend fixtures in `tests/test_app.py` | Fixture responses do not establish an actual LLM/TTS's behavior |
 | Lifecycle | Complete manifest, archive path traversal/links, existing-group reuse, private umask, candidate isolation, failed-health rollback, occupied-port refusal, owned-service cleanup, data retention | APT/account/systemd mutations use mocks and temporary paths |
-| Proxmox | Saved identity/plan checks, config drift, mount/device/GID expectations, duplicate subordinate grants, early resume, ambiguous partial-create refusal, scoped child umask, manifest-only payload | No host, storage volume, or CT was created by these tests |
+| Proxmox | Template columns/cache validation, raw-comment/encoded descriptions, saved identity/plan checks, config drift, mount/device/GID expectations, subordinate grants, durable create receipt/reconciliation, early source-upgrade refusal boundaries, scoped child umask, manifest-only payload | No host, storage volume, or CT was created by these tests |
+| GPU launcher | Actual Bash/Python selection helpers through a pseudo-terminal: Enter/default, custom/invalid input, EOF, JSON int/string, API failures, explicit headless ID, resume/upgrade guards and target-specific paths | `pvesh` is a fixture; this is not cluster reservation or actual Proxmox creation |
 | HTTPS | Candidate-before-active validation, exact origins/token preservation, certificate/key/unit/config restoration, resumability, unowned/symlink refusal | Caddy and systemd are mocked; Windows trust and actual microphone use remain separate |
 | Native runtime setup | Pinned sources/model metadata and preparation/launcher guards, where covered by runtime/STT fixture suites | Native builds and physical GPU inference are not run in this environment |
 | Source packaging | Excluded recordings/weights/secrets/caches, complete hashes, changed/new-file detection, unsafe path/version rejection, ZIP readback, deterministic archive bytes for unchanged input under one runtime, link/schema-reference checks | Exclusion rules do not replace reviewing source for accidentally pasted secrets |
@@ -95,176 +239,268 @@ is recorded as a marker, not an independent attestation. The archive never embed
 an invented commit SHA or a self-referential checksum. A source package is not a
 signed release and contains no pretrained models.
 
-## Current workspace and evidence status
+## Earlier workspace evidence (2026-12-09)
 
-On 2026-12-09, package validation in the isolated Ubuntu 24.04 VM verified 92 source
-files and passed all 133 tests. It checked 34 Python files, 3 Bash scripts, 1 JavaScript
-file, 8 JSON files, and 34 Markdown link sets. This package-validator command did not
-run browser acceptance, GPU tests, or native deployment; separate browser evidence follows.
+On 2026-12-09, package validation in the isolated Ubuntu 24.04 VM verified 92 source files and passed all 133 tests. It checked 34 Python files, 3 Bash scripts, 1 JavaScript file, 8 JSON files, and 34 Markdown link sets. This package-validator command did not run browser acceptance, GPU tests, or native deployment; separate browser evidence follows.
 
-The workspace runs inside an LXC with QEMU 8.2.2, `qemu-img`, `cloud-localds`,
-`/dev/kvm`, and `/dev/dri/renderD128`. It has 16 effective CPUs and no observed
-cgroup memory/PID cap. The Navi 10 GPU is bound to `amdgpu` and accessible to root.
-The Ubuntu 24.04 cloud image SHA-256 matched `04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94`.
-The VM booted with 8 vCPUs and 16 GiB RAM. Cloud-init completed and the VM shut down
-cleanly. The `pristine-cloudinit` qcow2 snapshot exists. The guest has no `/dev/dri`.
+The development workspace runs inside an LXC with QEMU 8.2.2, `qemu-img`, `cloud-localds`, `/dev/kvm`, and `/dev/dri/renderD128`. It has 16 effective CPUs and no observed cgroup memory/PID cap. The Navi 10 GPU is bound to `amdgpu` and accessible to root. The Ubuntu 24.04 cloud image SHA-256 matched `04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94`. The VM booted with 8 vCPUs and 16 GiB RAM. Cloud-init completed and the VM shut down cleanly. The `pristine-cloudinit` qcow2 snapshot exists. The guest has no `/dev/dri`.
 
-The VM has Ollama 0.40.21 and Qwen3:4b. Authenticated Playwright Chromium submitted
-a browser turn over locally trusted test HTTPS to the current source checkout. The
-Ollama config used `http://127.0.0.1:11434/v1`, JSON response format,
-`reasoning_effort=none`, and a 256-token limit. `/api/chat` returned HTTP 200 with
-`spoken_text` and `delivery`. The browser rendered the answer and showed the delivery
-note separately.
+The VM has Ollama 0.40.21 and Qwen3:4b. Authenticated Playwright Chromium submitted a browser turn over locally trusted test HTTPS to the current source checkout. The Ollama config used `http://127.0.0.1:11434/v1`, JSON response format, `reasoning_effort=none`, and a 256-token limit. `/api/chat` returned HTTP 200 with `spoken_text` and `delivery`. The browser rendered the answer and showed the delivery note separately.
 
-The browser captured a synthetic-tone MediaRecorder WebM and sent it to a loopback STT
-fixture. The fixture returned its fixed transcript. Loopback TTS returned 24 kHz s16le
-PCM. Chromium consumed the response and reached `Ready to listen`. The browser saved
-generated speech, downloaded a WAV that decoded as mono 24 kHz 24-bit PCM, moved the
-asset to Trash, and restored it. These checks do not establish real STT/TTS inference,
-physical microphone or speaker use, or subjective audio quality.
+The browser captured a synthetic-tone MediaRecorder WebM and sent it to a loopback STT fixture. The fixture returned its fixed transcript. Loopback TTS returned 24 kHz s16le PCM. Chromium consumed the response and reached `Ready to listen`. The browser saved generated speech, downloaded a WAV that decoded as mono 24 kHz 24-bit PCM, moved the asset to Trash, and restored it. These checks do not establish real STT/TTS inference, physical microphone or speaker use, or subjective audio quality.
 
-The installed immutable app release was not updated. Its config has an empty STT
-`base_url` and a TTS endpoint at `127.0.0.1:8080`, with no matching listener or service.
-No real STT/TTS inference was tested in that earlier VM run.
+For this earlier checkout, the installed app was not updated. Its config had an empty STT `base_url` and a TTS endpoint at `127.0.0.1:8080` with no matching listener or service. Later CT582 results are recorded below.
 
-A source archive install succeeded in the VM, but the archive came from this local
-checkout, not a fresh GitHub install. The VM has no `/dev/dri`; the host GPU remains
-bound to `amdgpu`, and bare-metal PCIe/VFIO passthrough was not established. Venus
-paravirtualized Vulkan would be a separate profile, not PCIe passthrough acceptance.
-That historical VM run established no GPU inference or runtime benchmark.
+A source archive install succeeded in the VM, but the archive came from the local checkout, not a fresh GitHub install. The VM has no `/dev/dri`; the host GPU remains bound to `amdgpu`, and bare-metal PCIe/VFIO passthrough was not established. Venus paravirtualized Vulkan is a separate profile, not PCIe passthrough acceptance. No GPU inference, runtime benchmark, or Vulkan summary is established. Host `vulkaninfo` is unavailable. Historical RX 5700 XT measurements remain in [the verified baseline](VERIFIED-BASELINE.md).
 
-## CT582 native inference sample, 2026-12-11
+## CT582 native inference (2026-12-10)
 
-The authorized GPU guest `voicechat-582` was reached over strict SSH host-key
-verification as `omp`; `sudo -n true` succeeded. The running native TTS service used
-the pinned qwentts.cpp revision `2edb35f87b709a070b2d5379f77e5c52a1daa585`, ggml
-revision `ef4555b7aede4467a5de803b103615e0a5f30dd8`, and Qwen CustomVoice model
-revision `b7ee2e8c7459c3bea99da23e3d178125a7d1713c`. Both model files matched their
-configured SHA-256 values. Vulkan selected `AMD Radeon RX 5700 XT (RADV NAVI10)`,
-vendor `0x1002`, device `0x731f`, driver `radv`, through
-`MESA_VK_DEVICE_SELECT=1002:731f!`.
+The authenticated session used the pinned CT582 SSH host key. The guest returned
+`uid=1000(omp) gid=1001(omp) groups=1001(omp),1000(host-data),993(render)` and
+hostname `voicechat-582`. The native tests ran in the authorized guest, not the
+isolated application VM.
 
-One real local TTS request produced 188,160 bytes of 24 kHz mono s16le PCM. First PCM
-arrived in 0.338302 seconds; request time was 1.159561 seconds for 3.92 seconds of
-decoded audio, an observed RTF of 0.296. Lossless FLAC is retained privately at
-`/var/lib/voicechat-gpu-test/native-acceptance-20261211/short.flac` in CT582.
-The request proves GPU-backed inference on the selected service, not cold-start,
-long-utterance, sustained, cancellation, residency, or cleanup behavior.
+`/dev/dri/renderD128` was `root:render` mode `0660`. PCI `1002:731f` was AMD Navi10
+RX 5700 XT on `amdgpu`. RADV Mesa 25.2.8 enumerated the Radeon and llvmpipe. The TTS
+runtime selected the Radeon with `MESA_VK_DEVICE_SELECT=1002:731f!`.
 
-The CPU whisper.cpp service used revision
-`45acbbae461c975622bdb6093176b6ddabd1b9ff`, model revision
-`5359861c739e955e79d9a303bcbc70fb988958b1`, and a model matching its configured
-SHA-256. It transcribed the generated TTS waveform in 0.841265 seconds.
-Expected: “This is a real GPU test of the local VoiceChat speech service.”
-Observed: “This is a real GPU test of the local voice chat speech service.”
-The result differed in several words and does not establish human-speech accuracy.
+TTS source revision was `2edb35f87b709a070b2d5379f77e5c52a1daa585`; ggml revision was
+`ef4555b7aede4467a5de803b103615e0a5f30dd8`; model revision was
+`b7ee2e8c7459c3bea99da23e3d178125a7d1713c`; binary SHA-256 was
+`4fced9454c96b6b43d702bfd9091fb2bbc4dd0a8d62101faa51650f880311f2b`. Qwen3-TTS
+1.7B CustomVoice Q8_0 and its 12 Hz codec generated 24 kHz mono PCM. Cold first PCM
+took 3,677.32 ms for 5.76 audio seconds, with RTF 0.88416. Warm instruction changes
+returned first PCM in 55.82–71.63 ms, with RTF 0.2128–0.2187. A 40.8-second utterance
+returned first PCM in 100.161 ms, with RTF 0.213952. Cancellation closed the stream,
+and the immediate next request completed. Seven lossless FLAC auditions remain in
+`/var/lib/voicechat/gpu-acceptance-20261210T033842Z/`; no human listening ratings
+were recorded.
 
-At observation time, sysfs reported 11,681,792 bytes VRAM used of 8,573,157,376 and
-2,889,908,224 bytes GTT used of 270,341,718,016. These are device counters, not proof
-that model weights reside in dedicated VRAM. The configured local LLM endpoint and
-model were empty, and no LLM listener was present in CT582. The complete real
-browser-to-STT-to-uncensored-LLM-to-TTS path therefore remains unverified.
-## CT582 native GPU matrix and worker restart, 2026-12-11
+CPU whisper.cpp source revision was `45acbbae461c975622bdb6093176b6ddabd1b9ff`;
+model revision was `5359861c739e955e79d9a303bcbc70fb988958b1`; runtime used four
+threads. Known speech produced the expected transcript in 0.958 seconds. During
+concurrent GPU TTS, STT completed in 1.016 seconds and TTS returned HTTP 200 with
+1,578,240 PCM bytes. Idle whole-device memory readings were stable at 0, 5, 10, and
+15 seconds. Stopping and restarting only `voicechat-tts` restored its health.
+Whole-GPU GTT changed from 2,889,908,224 to 13,930,496 bytes; VRAM remained
+11,681,792 bytes. These counters do not identify per-process usage.
 
-The pinned `run-tts-probe.py` (`b8b71a5a37b683249033fe0690b0b3429d8055fba4b87392a579081c24f7b742`) ran against the active native TTS service. The runtime was already marked warmed; this was not a cold-start measurement.
+Evidence files remain private in `/code/voicechat-test-vm/ct582-gpu-preflight.log`,
+`ct582-native-inference.log`, `ct582-native-runtime-evidence.log`,
+`ct582-concurrent-stt-tts.log`, and `ct582-idle-residency.log`. Worker shutdown
+evidence remains at `/var/log/voicechat/gpu-worker-shutdown-20261210T040702Z.log`
+inside CT582. The VM still has no GPU device.
 
-The first request returned PCM after 4.106116 seconds for 5.76 seconds of audio, with RTF 0.920226. Two identical warm requests returned first PCM in 54.769 and 55.082 ms, with RTF 0.213364 and 0.213690. Three changed delivery instructions returned first PCM in 55.105–55.656 ms, with RTF 0.212294–0.250376. The long request returned 40.8 seconds of audio, first PCM in 110.076 ms, and RTF 0.215472.
+CT582's installed LLM fields were empty during these probes. A later HTTPS setup using
+`default_sni` for the IP origin passed CA-verified `/health` (200), unauthenticated API
+(401) and untrusted-origin (403) checks from CT580. The app, STT and TTS listeners
+remained loopback-only. These checks do not establish physical playback, the production
+LLM requirement or Windows trust. The timing comparison with `VERIFIED-BASELINE.md` is
+uncontrolled and does not establish a speedup.
 
-The cancellation probe disconnected after 1.026 seconds, after receiving 4.48 seconds of partial PCM. A following request completed with first PCM in 234.626 ms. Client disconnect does not prove that backend generation stopped; server-side cancellation remains unverified.
+Fifteen fresh workers produced thirty FLACs in a rotated short-text comparison.
+Each worker used the same pinned runtime, Ryan preset, text and seed. Each ran
+one first request and one warm request. All files decoded as 24 kHz mono.
 
-During inference, whole-GPU counters observed VRAM usage peaking at 2,883,977,216 bytes and GTT usage beginning at 2,889,908,224 bytes. The counters include all GPU processes and do not attribute memory to VoiceChat. Stopping `voicechat-tts.service` changed its main PID from 35337 to 0 and GTT usage to 13,930,496 bytes; VRAM usage was 11,681,792 bytes. Restart restored the health response and a real TTS request, with first PCM in 56.094 ms. The measurement does not cover application update, rollback, or uninstall.
+| Vulkan profile | Warm first PCM, median (ms) | Warm RTF, median |
+| --- | ---: | ---: |
+| Default | 54.699 | 0.213461 |
+| Memory priority | 54.342 | 0.213534 |
+| Graphics queue | 53.866 | 0.216014 |
 
-Lossless FLAC audition audio and JSON reports remain private in CT582 under `/var/lib/voicechat-gpu-test/native-acceptance-20261211/`. No human listening score was recorded. Cold-start, persistent residency over a long idle, STT/TTS contention, browser playback, and physical audio acceptance remain open.
+Neither option improved warm synthesis enough to change defaults. First requests
+were not comparable across workers. Device-wide peak VRAM was 2,846,441,472 bytes.
+The utilization counter returned `EBUSY`. This comparison did not measure per-process
+VRAM, GPU compute-stop latency, lifecycle cleanup, or listening quality.
 
-The installed CT582 application config had empty LLM `base_url` and `model` fields, and the guest had no LLM listener. No compatible, uncensored serving configuration was available to qualify the full conversation path.
-CPU whisper.cpp and Radeon TTS also ran concurrently in one target probe. The STT
-request completed in 0.927412 seconds and returned “This is a real GPU test of the
-local voice chat speech service.” The simultaneous TTS request completed with 5.76
-seconds of FLAC audio, first PCM at 3.644654 seconds, and RTF 0.839468. Their
-measured execution intervals overlapped. This is one concurrency sample and does not
-establish human-speech accuracy or repeatable latency under load.
+A separate native API replay used CPU whisper.cpp, the temporary local
+`Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16` candidate and Radeon TTS.
+Known-speech transcription took 1.159 s. Turn two sent the preceding exchange as
+history without repeating STT. Both replies round-tripped through FLAC with
+identical PCM. These are server measurements, not time to first audible speech.
 
+| Turn | Chat (s) | TTS first PCM (ms) | Audio (s) | API elapsed (s) |
+| --- | ---: | ---: | ---: | ---: |
+| Known speech | 21.491 | 3844.012 | 12.00 | 28.987 |
+| Follow-up | 11.423 | 4189.361 | 7.52 | 17.339 |
 
+No production LLM configuration changed. The replay did not qualify the checkpoint,
+assess whether its follow-up was correct, or exercise browser playback.
 
-## M2 streamed-segment verification and static script regression, 2026-12-11
+On Ubuntu 24.04, Firefox 159 ran the framed generation browser check with fixture
+backends and a private simulated sink. It scheduled 19,200 PCM bytes, stopped an
+interrupted generation, and completed the next request in 1.014 s. Taking the
+context offline during a pending simulated microphone request discarded it. The
+browser reconnected without requesting the microphone again. Explicit-turn fallback
+scheduled 9,600 PCM bytes. Saving a generated clip, exporting a pack, and importing
+it into a separate library preserved its displayed title. The separate pack
+contract tests checked audio hashes. No microphone or listening acceptance is implied.
 
-The isolated Ubuntu 24.04 VM `voicechat-test` ran the staged checkout at
-`/tmp/voicechat-m2.vTWPWy`, separate from the installed application. Before the fix,
-an unauthenticated request for `/static/continuous-turn.js` returned HTTP 401. The
-index loads that script before login, but the public static route omitted it. The
-server now exposes only that explicit static file, and a regression test confirms
-that the response contains `window.mountContinuousTurn`.
+Firefox 159 also uploaded an authorized test reference and displayed its measured
+24 kHz sample rate with model tools disabled. Local inspection did not grant the
+model access. A separate Firefox run with simulated device enumeration verified
+input selection, refresh failure, removal messaging and system-default fallback.
+The capture callback tests verified track release and suppression of stale audio.
+These runs did not use a physical microphone.
 
-The focused application tests passed 43 tests in 11.327 seconds:
+Firefox 159 exercised peak/RMS analysis in a browser CPU worker, cancellation,
+the input size limit and refusal of an unavailable WebGPU target. No clip was
+uploaded. This run does not establish WebGPU execution on a physical GPU.
 
-```text
-PYTHONPATH=src python3 -m unittest discover -s tests -p test_app.py -v
-Ran 43 tests in 11.327s
-OK
-```
+A headed Firefox 159 run used the normal permission dialog and a virtual microphone
+playing known speech. Real CPU STT returned the expected transcript, and the browser
+submitted it to the local model. Radeon synthesis returned PCM and the output
+monitor recorded nonzero samples. Firefox then reported `Error in input stream`;
+Save stayed disabled. This run on source receipt `3d1c443a69ec9b4d27450f2791b9769930b65754`
+did **not** pass playback completion. An HTTP 200 and nonzero audio are insufficient.
 
-The final Firefox suite ran in the isolated VM with Python 3.12.3, Playwright
-1.66.0, and cached Firefox. All 9 tests passed in 291.507 seconds. Coverage includes
-Clone Studio mount/status, incremental speech before LLM completion, ordered segment
-playback and aggregate save, transcript editing, Stop/cancellation, and astral Unicode
-limits. The retained log is
-`/tmp/voicechat-diagnostics/T89-firefox-final-20261211T214335/firefox.log`.
+A subsequent run used the published source `2440b762c08043dacd7d11ac0c4a0ba9dbc0260c`.
+Headed Firefox 159 granted microphone access to the VM's virtual input. CPU
+whisper.cpp transcribed the known speech in 1.233 s including HTTP. The VM's local
+`qwen3:4b` returned one framed segment and a `complete` event. CT582 Radeon TTS
+returned its first PCM in 3.654 s and delivered 11.04 s of audio in 5.894 s
+(transport RTF 0.5339). Firefox reached “Ready to listen”, enabled Save, and the
+virtual output monitor recorded a nonzero peak of 18368. Generation through
+playback took 27.098 s. This is one successful virtual-audio turn, not a physical
+listening result, a sustained latency distribution, or production LLM qualification.
 
+Firefox 159 also restored a saved profile as revision `r3`, selected its voice,
+stopped and resumed a two-paragraph Studio job, and exported 9,600 mono FLAC
+samples at 24 kHz. The test added and removed a licensed palette association
+and loaded the resulting library asset in the scene mixer. This run used a
+local speech fixture. The separate Firefox mixer test measured stereo samples
+and distance attenuation and checked cancellation of a pending asset fetch.
+Neither test establishes audible identity or native synthesis quality.
 
-The earlier tests cover fixture backends and simulated audio. They do not establish
-physical device use, subjective speech quality, Windows/Firefox LAN trust, or Radeon
-execution. Separate CT582 real TTS and CPU STT evidence appears above.
+### GitHub installation and interrupted installation recovery
 
-The continuous-turn Firefox suite passed 2 tests in 64.058 seconds. It covered
-interruption, microphone cleanup on Stop, restart after renewed consent, and callback
-handoff cancellation. Its log is
-`/tmp/voicechat-diagnostics/T89-turn-browser-final/firefox.log`.
+A disposable Ubuntu 24.04.5 overlay started with no `/opt/voicechat` and no
+VoiceChat dependency cache. The bootstrap URL and `--ref` both pinned
+`0942a9be50119dbe2a82ca74c3e9850237ad7213`. Source verification passed.
+APT downloaded 153 packages, but package configuration exceeded its one-hour
+deadline. On the same guest, `dpkg --configure -a` finished the six pending
+packages and triggers in 90.26 s. The same-SHA retry finished in 22.05 s.
+This was recovered installation, not an uninterrupted fresh-install pass.
 
-An earlier package pass used a partially synchronized stage and is superseded. After
-all candidate paths were copied, app-test import exposed an extra unreachable
-`response.close()` at `src/voicechat/server.py:429`. `stream_pcm()` already closes the
-response in its `finally` block. Removing that line restored parsing.
+Repeat installation and the pinned update to `2440b762c08043dacd7d11ac0c4a0ba9dbc0260c`
+passed. A guest-only pre-start failure on a verified candidate caused bootstrap
+to return 1 and restore the healthy prior service. Explicit rollback, uninstall
+and reinstall preserved hashes for config, state and model-store sentinels.
+The final service was active at `2440b76`, web health was `ok`, `dpkg --audit`
+was clean and the injected override was absent. The overlay shut down and the
+base image hash did not change. No GPU or production array was used.
 
-The next complete package run reached 160 tests, then found the deployment restart
-fixture using the privileged default `state_dir=/var/lib/voicechat`. The fixture now
-sets `state_dir` beneath its temporary directory. No application data was changed.
+### Saved personas and speech-only pronunciation
 
-The partial-run output below is retained for diagnosis, not as acceptance evidence.
+Firefox 159.0 in the isolated Ubuntu VM activated and deactivated a saved
+persona. The conversation request contained its preference only while active.
+The dictionary changed the text sent to fixture TTS, not the displayed reply.
+The same run stopped and resumed a Studio job, played the resulting library
+asset in the palette and scene, and exported mono FLAC at 24 kHz. Playback used
+a private null sink. This does not establish audible pronunciation or identity.
 
-```text
-python3 scripts/package.py --manifest
-Manifest written: 97 source files
-python3 scripts/validate_package.py --run-tests
-Ran 158 tests
-OK
-python3 scripts/package.py --check-manifest
-Manifest verified: 97 source files
-```
-The latest complete-candidate VM validation passed 160 tests in 125.638 seconds.
-It regenerated and verified 97 manifest entries. Logs are in
-`/tmp/voicechat-diagnostics/T89-final-7/`.
+### Native optimizer and pristine installation
 
-The validator checked 38 Python files, 3 Bash scripts, 3 JavaScript files, 8 JSON
-files, and 34 Markdown link sets. Full output is in
-`/tmp/voicechat-diagnostics/T89-final-7/` inside the VM. The validator does not run
-Firefox acceptance. The separate browser results above cover fixture behavior.
+CT582 ran three disposable workers against the pinned Radeon CustomVoice runtime.
+Each profile made eight synthesis requests. The first-PCM measurements below start
+at HTTP submission to an already loaded worker; they exclude model-load time.
+
+| Profile | First short request | Warm short request | First request after 60 s idle | Warm long RTF (two requests) |
+| --- | ---: | ---: | ---: | --- |
+| Baseline | 78.82 ms | 49.51 ms | 3650.31 ms | 0.2152, 0.2102 |
+| Memory priority | 76.80 ms | 51.17 ms | 4355.29 ms | 0.2108, 0.2103 |
+| Graphics queue | 76.94 ms | 53.65 ms | 3976.21 ms | 0.2168, 0.2132 |
+
+All three profiles identified the Radeon, returned nonzero PCM, and completed
+a new request after client cancellation. GPU activity counters covered the
+whole device. Concurrent CPU whisper.cpp requests returned HTTP 200 in
+0.934–1.021 s; this particular matrix did not score their transcripts.
+Neither option improved both timing measures on every comparable sample.
+The runner skipped the combined profile and left the production settings alone.
+It did not measure a CPU TTS profile, physical output, or the time at which
+upstream computation stopped. Service PIDs survived the disposable worker runs.
+
+A separate pristine Ubuntu 24.04.5 VM installed
+`85a2377c45ae47c06ed0e7f446f88de766e035f4` uninterrupted from GitHub, using
+that SHA in both the bootstrap URL and `--ref`. Its `/opt/models` was guest-local
+and initially empty. Doctor verified the source; systemd reported active and
+enabled; the configured loopback `/health` returned `ok`; `dpkg --audit` was
+clean. This checks installation, not inference. A different run without the
+model-store directory failed explicitly before starting the service.
+
+The pristine guest then repeated the install and updated to
+`cb077a4deb5759e733eddf00e41371a73b061c0e`. An injected candidate-only
+service startup failure occurred after source and static verification. The
+updater restored the previous healthy service. Explicit rollback returned to
+`85a2377`. Uninstall and reinstall preserved the config and guest-local state
+and model sentinel hashes. The first reinstall refused a root-owned test
+directory; correcting that directory for the service account allowed the retry.
+No production mount, model inference, or GPU participated in this lifecycle test.
+
+Firefox in the Ubuntu VM played two checksum-verified blind audition fixtures
+and kept the clip mapping hidden until review submission. It rejected a checksum
+mismatch and invalid ratings, exported the review locally, and stopped an in-flight
+audio fetch. Automated form input tested the workflow; it is not a listener rating.
+
+### Continuous capture, conversation snapshots and Base protocol
+
+On Ubuntu 24.04, Firefox 159.0 exercised continuous capture and interruption
+with synthetic WebAudio input. Separate conversation tests covered stale
+requests, version-1 migration, metadata-only search, JSON download and removal
+of a deleted snapshot from the working file and its local recovery copy.
+
+An integrated Firefox run listed fixture LLM models, registered a consented
+Base reference, auditioned new text, verified 32 fixture PCM bytes at playback
+completion and removed the voice. The Studio export contained 9,600 mono FLAC
+samples at 24 kHz. Separately, the VM's configured local model endpoint listed
+`qwen3:4b`. These checks do not establish physical playback, native Base
+synthesis, speaker identity or production model qualification.
+
+Firefox 159 also reviewed an aged Studio output in an isolated library. The
+test used a real completed job and changed only its fixture creation time. The
+Library required exact confirmation, moved the reviewed ID to Trash and
+restored it with its original checksum. This test used a private virtual sink.
+
+The VM's model inventory reported Ollama `0.40.21`, `qwen3:4b`, `Q4_K_M`,
+and manifest digest `359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7`.
+This is an inventory result, not an owner-reviewed model declaration.
+
+### CT582 native Base audition
+
+A separate loopback worker reused the pinned binary and codec. The Base talker
+was absent from cache; preparation downloaded and verified 2,079,448,256 bytes
+against SHA-256 `4b9a33a236908dd9435a42f7a396e38038329d053b704342a6413c08544c4fda`.
+The worker ran as `voice` and reported `Vulkan0` on `AMD Radeon RX 5700 XT
+(RADV NAVI10)`. A machine-generated spoken reference registered successfully.
+New text produced 99,840 bytes of mono 24 kHz PCM (2.08 seconds). First PCM
+arrived in 215.09 ms; the response finished in 0.647 seconds. Decoding the
+private FLAC returned identical PCM.
+
+| Device-wide counter (bytes) | Before | After synthesis | After worker shutdown |
+| --- | ---: | ---: | ---: |
+| Dedicated VRAM | 11,681,792 | 3,109,298,176 | 11,681,792 |
+| GTT | 2,851,946,496 | 2,862,346,240 | 2,851,946,496 |
+
+The probe removed only its test registration. Port 8082 closed. CustomVoice
+and STT kept their original process IDs. The installed application was not
+upgraded. This was a native Base protocol test, not a browser test, human
+speaker comparison, style-control test or subjective listening assessment.
+
+Two fresh Base worker processes then exercised the application registry on CT582.
+The first registered one synthetic speech reference. The second started with an
+empty runtime registry. `CloneStudio.start()` reconstructed the same voice and
+synthesized 130,560 PCM bytes. The private FLAC decoded to the original PCM
+SHA-256 `3c8d8228ce94b33bcbe626bb76e1035c9db33d126b1e35956919226e6b737efd`.
+Deleting the clone preserved its source. Both workers stopped, port 8082 closed,
+and the VRAM/GTT counters returned to the pre-run values in the table above.
+
 ## Acceptance still required
 
-The following gates remain. Use the [acceptance gates](ACCEPTANCE.md) and record
-separate evidence for each:
+Use the [acceptance gates](ACCEPTANCE.md) and record separate evidence for each:
 
-- **Isolated Ubuntu 24.04 VM:** fresh GitHub install, source/install separation,
-  snapshot/restore, update, rollback, uninstall, and interrupted-install recovery.
-- **VM application integration:** real local STT/TTS inference where practical,
-  additional chat scenarios, backend failure and recovery, diagnostic collection and
-  self-analysis, and explicit missing-evidence reporting. The browser smoke run above
-  used a real local LLM with fixture STT/TTS.
-- **GPU requests:** fail explicitly unless physical hardware acceleration is verified.
-  Never report CPU or software Vulkan fallback as GPU coverage.
-- **Physical target gates:** Windows/Firefox certificate trust, microphone, speaker,
-  audio quality, and actual Proxmox guest, device, mount, and identity behavior.
-  Simulated nested-Proxmox evidence remains labeled simulation.
+- **Isolated Ubuntu 24.04 VM:** repeat the pristine installation and preservation gates on the shipping revision. Installation and lifecycle evidence above applies only to the named revisions.
+- **VM application integration:** qualify an uncensored local production LLM, exercise additional chat scenarios, backend failure and recovery, and verify diagnostic completeness. The published-candidate Firefox run used real STT/TTS and a protocol-test LLM.
+- **GPU profile:** CT582 measured the bounded Radeon profiles above. Per-process memory attribution, longer idle and contention sweeps, and GPU cleanup across application update, rollback and uninstall remain open.
+- **Physical and deployment gates:** Windows/Firefox certificate trust, microphone, speaker, audio quality, listening, and actual Proxmox guest/device/mount/identity behavior. Simulated nested-Proxmox evidence remains labeled simulation.
 
-M2 remains in progress. The bounded segment route, serial browser speech and
-generation-wide cancellation passed fixture tests. The continuous listening state
-machine and its hardware and real-model acceptance remain open.
+M0 and M1 remain incomplete. M2 implementation is underway and has not passed its acceptance gates.

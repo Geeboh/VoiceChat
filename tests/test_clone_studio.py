@@ -14,11 +14,12 @@ import wave
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from voicechat.assets import digest
-from voicechat.clone_studio import CloneStudio, CloneStudioError
+from voicechat.clone_studio import CloneStudio, CloneStudioError, validate_clone_config
 
 
 MODEL_ID = "qwen-talker-1.7b-base-Q8_0.gguf"
 ASSET_ID = "a" * 32
+OTHER_ASSET_ID = "b" * 32
 
 
 def reference_wav():
@@ -42,6 +43,7 @@ class FixtureAssets:
         directory = self.active / ASSET_ID
         directory.mkdir()
         (directory / "audio.wav").write_bytes(reference_wav())
+        self.trashed = []
         self.metadata = {"id": ASSET_ID, "file": "audio.wav", "sha256": digest(directory / "audio.wav"),
                          "kind": "reference", "consent_declared": consent,
                          "audio": {"duration_seconds": 0.1}}
@@ -64,6 +66,10 @@ class FixtureAssets:
         output = Path(destination) / "copy.wav"
         shutil.copyfile(source, output)
         return output
+
+    def trash(self, identifier):
+        self.trashed.append(identifier)
+        return {"id": identifier, "trashed": True}
 
 
 class ProtocolFixture(BaseHTTPRequestHandler):
@@ -95,6 +101,9 @@ class ProtocolFixture(BaseHTTPRequestHandler):
                 self.respond(400, {"error": {"message": "rejected"}})
                 return
             self.server.voices[payload["name"]] = payload
+            if self.server.drop_registration_response:
+                self.connection.close()
+                return
             self.respond(200, {"name": payload["name"], "status": "registered"})
         elif self.path == "/v1/audio/speech":
             self.server.speech.append(payload)
@@ -104,6 +113,7 @@ class ProtocolFixture(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         name = self.path.rsplit("/", 1)[-1]
+        self.server.deletions.append(name)
         if name not in self.server.voices:
             self.respond(404, {})
             return
@@ -111,15 +121,19 @@ class ProtocolFixture(BaseHTTPRequestHandler):
         self.respond(200, {"status": "deleted"})
 
 
+def base_fixture():
+    backend = ThreadingHTTPServer(("127.0.0.1", 0), ProtocolFixture)
+    backend.model_id = MODEL_ID
+    backend.voices = {}
+    backend.registrations, backend.speech, backend.deletions = [], [], []
+    backend.fail_registration = backend.drop_registration_response = False
+    return backend
+
+
 class CloneStudioTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
-        self.backend = ThreadingHTTPServer(("127.0.0.1", 0), ProtocolFixture)
-        self.backend.model_id = MODEL_ID
-        self.backend.voices = {}
-        self.backend.registrations = []
-        self.backend.speech = []
-        self.backend.fail_registration = False
+        self.backend = base_fixture()
         self.thread = threading.Thread(target=self.backend.serve_forever, daemon=True)
         self.thread.start()
         self.assets = FixtureAssets(Path(self.temporary.name) / "assets")
@@ -227,6 +241,160 @@ class CloneStudioTests(unittest.TestCase):
         self.assertEqual(json.loads(studio.backup_path.read_text())["voices"], [])
         self.assertEqual(list(studio.reference_dir.iterdir()), [])
 
+
+    def test_start_preserves_foreign_reserved_voice_names(self):
+        foreign_name = "vc-" + OTHER_ASSET_ID
+        self.backend.voices[foreign_name] = {"owner": "other"}
+        studio = self.service()
+        self.assertFalse(studio.start()["ready"])
+        self.assertIn("unowned clone voice names", studio.status()["reason"])
+        self.assertEqual(self.backend.voices[foreign_name], {"owner": "other"})
+
+    def test_register_rejects_exact_backend_name_collision(self):
+        name = "vc-" + ASSET_ID
+        self.backend.voices[name] = {"owner": "other"}
+        studio = self.service()
+        self.assertFalse(studio.start()["ready"])
+        with self.assertRaisesRegex(CloneStudioError, "already owned"):
+            studio.register(ASSET_ID, "Transcript", True)
+        self.assertEqual(self.backend.voices[name], {"owner": "other"})
+
+    def test_ambiguous_registration_failure_never_deletes_uncertain_name(self):
+        studio = self.service()
+        self.assertTrue(studio.start()["ready"])
+        self.backend.drop_registration_response = True
+        with self.assertRaises(CloneStudioError):
+            studio.register(ASSET_ID, "Private transcript.", True)
+        name = "vc-" + ASSET_ID
+        self.assertIn(name, self.backend.voices)
+        self.assertEqual(self.backend.deletions, [])
+        self.assertEqual(studio.voices(), [])
+        self.assertEqual(list(studio.reference_dir.iterdir()), [])
+        with self.assertRaisesRegex(CloneStudioError, "already owned"):
+            studio.register(ASSET_ID, "Transcript", True)
+        self.assertIn(name, self.backend.voices)
+
+    def test_speak_rechecks_live_model_consent_and_source_integrity(self):
+        studio = self.service()
+        self.assertTrue(studio.start()["ready"])
+        name = studio.register(ASSET_ID, "Transcript", True)["name"]
+        self.assets.metadata["consent_declared"] = False
+        with self.assertRaisesRegex(CloneStudioError, "no longer eligible"):
+            studio.speak("Hi", name, "English")
+        self.assertEqual(self.backend.speech, [])
+        self.assets.metadata["consent_declared"] = True
+        source = self.assets.directory(ASSET_ID) / "audio.wav"
+        source.write_bytes(b"changed")
+        with self.assertRaisesRegex(CloneStudioError, "integrity"):
+            studio.speak("Hi", name, "English")
+        self.assertEqual(self.backend.speech, [])
+        source.write_bytes(reference_wav())
+        self.backend.model_id = "qwen-talker-1.7b-customvoice-Q8_0.gguf"
+        with self.assertRaisesRegex(CloneStudioError, "model ID"):
+            studio.speak("Hi", name, "English")
+        self.assertEqual(self.backend.speech, [])
+
+    def test_speak_rechecks_retained_reference_integrity(self):
+        studio = self.service()
+        studio.start()
+        name = studio.register(ASSET_ID, "Transcript", True)["name"]
+        entry = studio.entries[0]
+        reference = studio.reference_dir / entry["reference"]
+        reference.chmod(0o600)
+        reference.write_bytes(b"changed")
+        with self.assertRaisesRegex(CloneStudioError, "reference failed its integrity"):
+            studio.speak("Hi", name, "English")
+        self.assertEqual(self.backend.speech, [])
+
+    def test_future_registry_is_not_replaced_from_backup(self):
+        studio = self.service()
+        studio.state_path.write_text('{"schema_version": 2, "voices": []}')
+        studio.backup_path.write_text('{"schema_version": 1, "voices": []}')
+        main = studio.state_path.read_bytes()
+        backup = studio.backup_path.read_bytes()
+        with self.assertRaisesRegex(CloneStudioError, "newer schema"):
+            self.service()
+        self.assertEqual(studio.state_path.read_bytes(), main)
+        self.assertEqual(studio.backup_path.read_bytes(), backup)
+
+    def test_delete_succeeds_after_backend_restart(self):
+        studio = self.service()
+        studio.start()
+        name = studio.register(ASSET_ID, "Transcript", True)["name"]
+        self.backend.voices.clear()
+        self.assertEqual(studio.delete(name, "DELETE"), {"name": name, "deleted": True})
+        self.assertEqual(studio.voices(), [])
+
+    def test_delete_refuses_replacement_model(self):
+        studio = self.service()
+        studio.start()
+        name = studio.register(ASSET_ID, "Transcript", True)["name"]
+        self.backend.model_id = "qwen-talker-1.7b-customvoice-Q8_0.gguf"
+        with self.assertRaisesRegex(CloneStudioError, "model ID"):
+            studio.delete(name, "DELETE")
+        self.assertEqual(self.backend.deletions, [])
+        self.assertEqual(studio.voices(), [{"name": name, "asset_id": ASSET_ID}])
+        self.assertIn(name, self.backend.voices)
+
+    def test_trash_rejects_clone_source_even_after_unpin_and_when_disabled(self):
+        studio = self.service()
+        studio.start()
+        studio.register(ASSET_ID, "Transcript", True)
+        self.assets.metadata["pinned"] = False
+        with self.assertRaisesRegex(CloneStudioError, "clone-owned source"):
+            studio.trash_source(ASSET_ID)
+        disabled_config = {**self.config, "clone_studio": {"enabled": False}}
+        disabled = CloneStudio(self.assets, disabled_config)
+        self.assertEqual(disabled.voices(), [])
+        with self.assertRaisesRegex(CloneStudioError, "clone-owned source"):
+            disabled.trash_source(ASSET_ID)
+        self.assertEqual(self.assets.trashed, [])
+
+    def test_active_studio_protects_backup_only_source(self):
+        studio = self.service()
+        studio.start()
+        studio.register(ASSET_ID, "Transcript", True)
+        studio._save([])
+        self.assertEqual(studio.voices(), [])
+        with self.assertRaisesRegex(CloneStudioError, "clone-owned source"):
+            studio.trash_source(ASSET_ID)
+        self.assertEqual(self.assets.trashed, [])
+
+    def test_clean_disabled_config_needs_no_state_directory(self):
+        state_dir = Path(self.temporary.name) / "disabled-no-write"
+        disabled = CloneStudio(self.assets, {"state_dir": str(state_dir), "tts": {"base_url": ""}})
+        self.assertFalse(disabled.status()["enabled"])
+        self.assertEqual(disabled.voices(), [])
+        self.assertIsNone(disabled.root)
+        self.assertFalse(state_dir.exists())
+
+
+    def test_clone_config_rejects_stt_endpoint_collision_without_state_creation(self):
+        bad = {**self.config, "stt": {"base_url": self.config["clone_studio"]["base_url"]}}
+        with self.assertRaisesRegex(ValueError, "separate Base backend"):
+            validate_clone_config(bad)
+        with self.assertRaisesRegex(ValueError, "separate Base backend"):
+            CloneStudio(self.assets, bad)
+        self.assertFalse((Path(self.config["state_dir"]) / "clone-studio").exists())
+
+    def test_speak_fails_closed_if_backend_restart_loses_registered_voice(self):
+        studio = self.service()
+        studio.start()
+        name = studio.register(ASSET_ID, "Transcript", True)["name"]
+        self.backend.voices.clear()
+        with self.assertRaisesRegex(CloneStudioError, "not registered on the Base backend"):
+            studio.speak("Hi", name, "English")
+        self.assertEqual(self.backend.speech, [])
+
+    def test_reference_cleanup_is_bounded_and_only_removes_owned_wavs(self):
+        studio = self.service()
+        for index in range(65):
+            (studio.reference_dir / f"{index:032x}.wav").write_bytes(b"unused")
+        private_file = studio.reference_dir / "private-note.txt"
+        private_file.write_text("retain")
+        studio._remove_unreferenced()
+        self.assertGreaterEqual(len(list(studio.reference_dir.glob("*.wav"))), 1)
+        self.assertEqual(private_file.read_text(), "retain")
 
 if __name__ == "__main__":
     unittest.main()

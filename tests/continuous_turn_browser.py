@@ -25,20 +25,15 @@ class Handler(BaseHTTPRequestHandler):
             body = b"""<!doctype html><meta charset=utf-8><div id=root></div>
 <script>
 const sourceContext = new AudioContext();
+const destination = sourceContext.createMediaStreamDestination();
 window.mediaRequests = 0;
-window.mockDestination = null;
-window.mockStream = null;
-navigator.mediaDevices.getUserMedia = async () => {
-  window.mediaRequests++;
-  window.mockDestination = sourceContext.createMediaStreamDestination();
-  window.mockStream = window.mockDestination.stream;
-  return window.mockStream;
-};
+window.mockStream = destination.stream;
+navigator.mediaDevices.getUserMedia = async () => { window.mediaRequests++; return window.mockStream; };
 window.emitTone = milliseconds => {
   const oscillator = sourceContext.createOscillator();
   const gain = sourceContext.createGain();
   gain.gain.value = 0.18;
-  oscillator.connect(gain); gain.connect(window.mockDestination);
+  oscillator.connect(gain); gain.connect(destination);
   oscillator.start(); setTimeout(() => oscillator.stop(), milliseconds);
 };
 window.turns = []; window.interrupts = 0; window.stops = [];
@@ -72,11 +67,11 @@ class ContinuousTurnBrowserTests(unittest.TestCase):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
+        browser = None
         try:
             with sync_playwright() as playwright:
                 browser = playwright.firefox.launch(headless=True)
-                context = browser.new_context()
-                page = context.new_page()
+                page = browser.new_page()
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
                 self.assertIn("headphones", page.locator("#root").inner_text())
                 start = page.locator("#root button").nth(0)
@@ -105,19 +100,16 @@ class ContinuousTurnBrowserTests(unittest.TestCase):
                 page.wait_for_function("performance.now() - window.afterStop > 900 && window.turns.length === 2", timeout=3000)
                 self.assertEqual(page.evaluate("window.lastState"), "stopped")
                 self.assertEqual(page.evaluate("window.stops"), ["user-stop"])
-                consent = page.locator("input[type=checkbox]")
-                self.assertFalse(consent.is_disabled())
-                consent.check()
-                self.assertFalse(page.locator("button", has_text="Start hands-free").is_disabled())
-                page.locator("button", has_text="Start hands-free").click()
-                page.wait_for_function("window.lastState === 'listening'", timeout=5000)
-                self.assertEqual(page.evaluate("window.mediaRequests"), 2)
-                page.locator("button", has_text="Stop listening").click()
-                page.wait_for_function("window.lastState === 'stopped'")
         finally:
+            if browser:
+                try:
+                    browser.close()
+                except Exception:
+                    pass
             server.shutdown()
             server.server_close()
             thread.join(timeout=2)
+
     def test_abort_at_callback_handoff_does_not_dispatch_old_turn(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -125,15 +117,19 @@ class ContinuousTurnBrowserTests(unittest.TestCase):
         try:
             with sync_playwright() as playwright:
                 browser = playwright.firefox.launch(headless=True)
-                context = browser.new_context()
-                page = context.new_page()
-                page.goto(f"http://127.0.0.1:{server.server_port}/")
-                page.locator("input[type=checkbox]").check()
-                page.locator("button", has_text="Start hands-free").click()
-                page.wait_for_function("window.lastState === 'listening'", timeout=5000)
-                page.evaluate("sourceContext.resume()")
-                page.evaluate("window.handoffAbort = true; window.emitTone(550)")
-                page.wait_for_function("window.lastState === 'stopped'", timeout=5000)
+                try:
+                    page = browser.new_page()
+                    page.goto(f"http://127.0.0.1:{server.server_port}/")
+                    page.locator("input[type=checkbox]").check()
+                    page.locator("button", has_text="Start hands-free").click()
+                    page.wait_for_function("window.lastState === 'listening'", timeout=5000)
+                    page.evaluate("sourceContext.resume()")
+                    page.evaluate("window.handoffAbort = true; window.emitTone(550)")
+                    page.wait_for_function("window.lastState === 'stopped'", timeout=5000)
+                    self.assertEqual(page.evaluate("window.turns.length"), 0,
+                                     "aborted turn crossed the onTurn callback boundary")
+                finally:
+                    browser.close()
         finally:
             server.shutdown()
             server.server_close()

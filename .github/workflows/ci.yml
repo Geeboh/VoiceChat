@@ -21,7 +21,21 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
+      - name: Confirm isolated VM test environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          voicechat_vm_kind="$(systemd-detect-virt --vm)"
+          test -n "$voicechat_vm_kind"
+          test "$voicechat_vm_kind" != none
+          printf 'Test VM platform: %s\n' "$voicechat_vm_kind"
+      - name: Install audio and SSH fixture dependencies inside the VM
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg openssh-client
       - name: Validate source, complete manifest, and fixture tests
         run: python3 scripts/validate_package.py --run-tests
+      - name: Validate offline tool manuals and catalog
+        run: python3 tools/voice-tools.py validate
       - name: Build source-only bootstrap archive
         run: python3 scripts/package.py --output-dir dist

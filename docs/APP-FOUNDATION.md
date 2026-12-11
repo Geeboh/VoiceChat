@@ -9,11 +9,12 @@ work in the project plan.
 
 | Area | Current behavior | Limit of the claim |
 | --- | --- | --- |
-| Conversation | `/api/chat` sends a complete validated reply to TTS; `/api/chat/segments` validates incremental LLM segments before serial TTS playback | No continuous VAD, automatic turn completion, echo handling, or reconnect state machine |
+| Access | One administrator-generated bearer token; token remains in browser-tab memory | Single-user foundation, not a multi-user identity system |
+| Conversation | Explicit turn or strict-schema NDJSON generation with bounded speech segments | The server validates the complete model object before releasing its speech |
 | Delivery | The same conversational LLM chooses a freeform natural-language direction | The TTS model's actual interpretation still needs listening evaluation |
 | Speech | The pinned qwentts HTTP adapter relays streamed PCM to Web Audio | PCM transport timing is not measured acoustic onset at the listener |
-| Stop | Browser cancels the fetch, stops scheduled audio nodes and requests upstream socket cancellation | This is an explicit Stop action, not automatic barge-in or full duplex |
-| Recording | Explicit start/finish recording, local normalization, configured local transcription, editable transcript | No continuous mic capture, VAD or automatic end-of-turn inference |
+| Stop | Browser stops scheduled audio and cancels the generation, its producer and active speech requests | Stopping a client socket does not prove upstream GPU compute has stopped |
+| Recording | Push-to-talk or hands-free voice activity detection, local normalization and transcription | Physical microphone, speaker echo and double-talk acceptance remain separate |
 | Audition | Arbitrary words, delivery direction and runtime voice ID | Preset CustomVoice speakers; no voice-cloning execution in this foundation |
 | Audio library | Bounded uploads, validation, native/lossless storage, exports and audio ZIP packs | Existing legacy preflight audio directories are not imported automatically |
 | Cleanup | Pin/unpin, Trash, restore, exact purge preview and explicit confirmation | No automatic retention or permanent removal without an active preview |
@@ -37,6 +38,25 @@ answers are local/private addresses. Redirect responses are not followed.
 The deployed service reads `/etc/voicechat/config.json`. The installer creates a
 random `access_token`; the example intentionally has an empty placeholder. Startup
 refuses an empty or short token. Do not paste the token into a URL or commit it.
+
+Durable preset profiles and resumable synthesis need two additional declarations
+under `tts`: `runtime_id` and `model_revision`. Set both to identify the runtime
+build and exact checkpoint served at `tts.base_url`. For a managed installation,
+consult `/etc/voicechat/tts-runtime.json` on the machine running that backend.
+Include the model artifact identity, not just a family name. Update the pair if
+the service changes. These are administrator declarations, not remote attestations
+or listening qualifications. Leave both empty to use ordinary chat and audition
+without claiming a known runtime.
+The runtime ID follows the voice-library schema: 1–128 characters, starting with a
+letter or digit, followed by letters, digits, dots, underscores, colons or hyphens.
+The model revision accepts up to 160 printable characters.
+
+Voice Laboratory saves preset labels and immutable revisions. Restoring an earlier
+revision creates a new revision. Selecting the preset changes only this session.
+Generation Studio stores text, completed segments and job state under `state_dir`;
+those files are private. Removing a finished job does not remove the library asset.
+Stop the app before restoring a backup. Preserve both the state and audio directories
+as one backup; older binaries cannot be assumed to understand newer state versions.
 
 The app binds to a loopback address on port 8765. Its current configuration validator
 refuses a non-loopback bind. Use the documented LAN HTTPS proxy and add its exact
@@ -68,6 +88,7 @@ including `/v1`, and `model` to its exact available model ID. The adapter append
     "api_key_env": "",
     "timeout_seconds": 120,
     "json_response_format": false,
+    "strict_json_schema": false,
     "max_tokens": 1024,
     "reasoning_effort": ""
   }
@@ -85,6 +106,22 @@ only on the server and is not returned by the status API. Do not put credentials
 in the base URL. `json_response_format` can be enabled when the selected backend
 supports `response_format: {"type": "json_object"}`; it is off by default to avoid
 assuming that every local server implements that optional request field.
+Enable `strict_json_schema` separately only for a verified endpoint that accepts
+streamed strict `json_schema` requests. It selects the performance schema for both
+explicit and streamed turns. JSON-object mode alone keeps the browser on explicit turns.
+With a compatible streamed endpoint, `llm.framed_segments: true` requests an array
+of speech segments. Each segment has its own words and delivery instruction. The first
+complete segment can play while the model generates the rest. If a later segment
+fails validation, playback stops and the turn remains incomplete. Leave this option
+off for endpoints that support only the original two-field performance object.
+
+Set `llm.read_only_voice_tools` to `true` to allow a bounded, same-model discovery
+phase before final speech. The configured provider must implement native tool calls.
+No cloud or secondary model fallback exists. Leave this setting off to keep the
+ordinary single-call speech path. See [voice tools](VOICE-TOOLS.md) for live scope.
+To permit model-driven changes to the current session's preset, also enable
+`llm.allow_session_voice_writes`. The signed-in user must then grant access in
+that session. Read-only discovery alone never authorizes a voice change.
 `reasoning_effort` is omitted when empty. Set it only when the selected backend
 supports one of `none`, `low`, `medium` or `high`. On the tested Ollama Qwen3:4b
 endpoint, `none` prevents reasoning from consuming the bounded response budget.
@@ -107,20 +144,13 @@ the first field as `input` and the second as `instructions`. The browser display
 the direction in a collapsible note, separate from the transcript.
 
 Malformed JSON, extra fields, missing strings and oversized output cause a visible
-error. The application never speaks a malformed JSON response as plain text.
-Structural separation does not prove that a model will keep stage directions or
-reasoning out of an otherwise valid `spoken_text` field. Listening acceptance must
-check for that failure. A prompt alone cannot guarantee valid output from every
-local model. The streaming path validates complete records before speech; future
-grammar-constrained generation may improve reliability further.
-
-`POST /api/chat` returns one complete performance object. `POST /api/chat/segments`
-requests SSE from the configured OpenAI-compatible backend, validates each complete
-JSON object per line, then emits bounded NDJSON records. The adapter rejects more
-than 32 segments or 4,000 total spoken characters. The browser validates each record
-and waits for its TTS playback before reading the next. A backend without SSE uses
-`/api/chat` as a single-segment fallback. Both routes share a generation ID, so Stop
-cancels active LLM and TTS requests.
+error. The application never falls back to speaking a malformed JSON response as
+plain text. Structural separation does not prove that a model will never put a stage
+direction or reasoning inside an otherwise valid `spoken_text` field; prompt and
+listening acceptance still need to check that. A prompt alone cannot ensure
+that every local model will consistently emit a valid contract. In a later milestone,
+grammar-constrained generation and incremental segment validation can improve both
+reliability and latency.
 
 The current model receives the last 20 browser-held history messages. Conversation
 history is not persisted to disk in this build. On interrupted or failed playback,
@@ -141,6 +171,10 @@ The configured `supports_instructions` flag expresses the selected profile's
 capability. Do not point the current CustomVoice configuration at Qwen Base and
 claim that the same delivery control remains supported. The runtime/model audit
 documents that distinction.
+`tts.normalize_pronunciation` is off by default. Enable it to render supported
+English terms in the synthesizer's text input. It does not change the transcript,
+saved annotations, conversation history, or delivery instruction. Listen to the
+selected voice before relying on a particular pronunciation.
 
 The service allows one active TTS request at a time. A second request returns a
 busy response. The browser schedules up to roughly two seconds of audio ahead and
@@ -240,9 +274,8 @@ parameters or cross-origin API clients.
 | `GET /health` | Web-process liveness; contains `application: voicechat`, `status: ok`, backend state `not_probed` |
 | `GET /api/status` | Configured capabilities, limits and default voice; no secrets or backend URLs |
 | `POST /api/chat` | `message`, bounded user/assistant `history`, UUID `generation_id` → validated performance object |
-| `POST /api/chat/segments` | `message`, bounded user/assistant `history`, UUID `generation_id` → chunked NDJSON segments |
 | `POST /api/speak` | `spoken_text`, `delivery`, optional `voice`, UUID `generation_id` → chunked PCM |
-| `POST /api/cancel` | UUID `generation_id` → whether any active request was found |
+| `POST /api/cancel` | UUID `generation_id` → whether a live upstream request was found |
 | `POST /api/transcribe` | Raw browser audio; `X-Filename`, `X-Generation-ID` headers → editable text |
 | `GET /api/assets` | Known active/Trash manifests and an unknown-entry count |
 | `POST /api/assets` | Raw bounded audio; `X-Filename`, `X-Asset-Kind`, optional `X-Consent-Declared` headers |
@@ -254,27 +287,9 @@ parameters or cross-origin API clients.
 | `POST /api/archive/preview` | Exact list of Trash IDs → expiring removal plan |
 | `POST /api/archive/purge` | `plan_id` and `confirmation: PURGE`; revalidate before removal |
 
-
-`POST /api/chat/segments` accepts the same JSON fields as `/api/chat` and returns
-chunked NDJSON. Each `segment` record contains validated `spoken_text` and `delivery`.
-The stream ends with `done`; a failure after the first record uses `error`. The
-browser plays each segment before it reads the next one. It caps streams at 32
-segments, 4,000 spoken characters, 32 KiB per record, and 294,944 total bytes.
-
-The server parses OpenAI-compatible SSE records that each contain one complete
-JSONL performance object. It caps the upstream response at 1 MiB, each JSONL record
-at 8 KiB, and the reply at 32 segments and 4,000 spoken characters. If the backend
-returns a non-streaming response before the first segment, the server makes one
-explicit-turn request and sends its validated result as a segment. `/api/chat`
-remains available for explicit turns. `/api/cancel` cancels every active LLM and TTS
-request that shares the generation ID.
-
-Saved streamed audio keeps its per-segment delivery notes in one annotation, capped
-at 32,031 characters.
-
 ## Validation actually performed
 
-An earlier foundation validation passed 30 Python contract/regression tests, including
+The application passed 30 Python contract/regression tests, including authenticated
 HTTP calls through a fixture LLM/TTS backend; malformed-performance rejection;
 strict local endpoint behavior; incomplete PCM transport; safe asset identifiers;
 real FFmpeg integer-PCM→FLAC verification; pinned-reference protection; restore;
@@ -286,23 +301,12 @@ stale recorder callbacks; this is a JavaScript logic test, not a browser test.
 JavaScript also passed `node --check`. `python3 -m voicechat --self-check` passed
 without network or filesystem writes.
 
-The VM browser suite now runs in Firefox through a dedicated test virtual environment.
-It exercises the current source checkout with fixture LLM, STT and TTS responses.
-The suite does not establish real model inference or physical audio quality.
-
-### Streamed-segment verification, 2026-12-11
-
-The isolated Ubuntu 24.04 VM `voicechat-test` passed 43 `test_app.py` tests and the
-complete 9-test Firefox browser suite in 291.507 seconds. Two separate continuous-turn
-Firefox tests passed for interruption, stop cleanup, restart, and callback handoff.
-The suite covers Clone Studio status, incremental speech before LLM completion,
-ordered segment playback, aggregate audio saving, transcript editing, cancellation,
-and the 4,000-code-point Unicode limit. The static script `/static/continuous-turn.js`
-now has an explicit public route, and its regression test verifies access before login.
-Firefox requested first-segment speech while the fixture LLM stream remained open,
-consumed later segments in order, and enabled combined-audio saving after completion.
-Stop canceled the shared generation and prevented later speech requests. Exact
-commands, durations, and log paths are in `docs/VALIDATION.md`.
+Ubuntu VM Firefox 159 exercised login, framed replies, Stop, a subsequent typed
+turn, explicit-turn fallback, and asset pack export/import between separate
+libraries. Network loss during a simulated permission request did not restart
+capture on reconnect. Audio played to a simulated sink. This does not establish
+physical microphone, speaker, Windows trust or listening quality. See
+[native and browser measurements](VALIDATION.md).
 
 ## Primary references
 

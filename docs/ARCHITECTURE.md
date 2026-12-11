@@ -9,15 +9,19 @@ can remain in another guest; no assumption about its model or port is built in.
 
 ## Test and deployment environments
 
-Development builds, native compilation, installation, integration tests, and destructive
-lifecycle tests run in an isolated Ubuntu 24.04 test VM. Keep its source checkout
+General development builds, source/package checks and destructive lifecycle tests
+run in an isolated Ubuntu 24.04 test VM. The owner's authorized GPU test LXC is the
+limited exception for native preparation, necessary compilation and GPU/integration
+tests; see [the target instructions](GPU-TEST-LXC.md). Keep the VM's source checkout
 separate from the installed application, and use VM snapshots/restores for repeatable
 clean states. This VM is a test boundary, not the production deployment.
 
 Production remains a Proxmox-managed LXC with the existing account/GID, managed render
 device, and models-array mount. Provisioning does not depend on a fixed container ID.
-CT 581 is not active and must not be recreated. A simulated nested-Proxmox result is
-not evidence of actual Proxmox behavior.
+The removed preflight deployment is not active or required. A new guest selected
+through the launcher's next-free-ID prompt receives a fresh identity, including when
+an old number is legitimately reused. A simulated nested-Proxmox result is not
+evidence of actual Proxmox behavior.
 
 When physical GPU passthrough into the VM is unavailable, CPU inference and
 hardware-independent coverage continue. A requested GPU test must fail explicitly
@@ -25,12 +29,11 @@ unless hardware acceleration is verified; software Vulkan and CPU fallback are n
 GPU results. Physical Radeon performance and Windows/Firefox microphone, speaker, and
 listening acceptance remain separate target gates.
 
-The current workspace is itself an LXC. QEMU 8.2.2, `qemu-img`, `cloud-localds`,
-`/dev/kvm`, and `/dev/dri/renderD128` are present. The Ubuntu 24.04 VM booted with 8
-vCPUs and 16 GiB RAM, but has no `/dev/dri` device. Ollama 0.40.21 with Qwen3:4b
-returned a direct CPU inference response; VoiceChat has not been installed or
-configured there. Host `vulkaninfo` is unavailable. Historical RX 5700 XT results
-remain in `VERIFIED-BASELINE.md` and are not current VM results.
+Earlier workspace and VM observations are recorded in [project state](../PROJECT_STATE.md)
+and [validation](VALIDATION.md); inspect current access before running native tests.
+CT582 runs native Radeon synthesis through its managed render device and CPU speech
+recognition. The VM has no verified physical GPU. See [validation](VALIDATION.md)
+for the runtime pins and timings; the older preflight remains a separate baseline.
 
 ```mermaid
 flowchart TD
@@ -47,10 +50,11 @@ flowchart TD
     A --> E[Diagnostics and experiment records]
 ```
 
-The application uses Python's standard-library HTTP server and static browser assets
-without a dependency resolver. The current M2 segment path uses POST fetch with bounded
-NDJSON records. Keep this transport unless measurements show that backpressure or
-full-duplex requirements need a change.
+The initial application uses Python's standard-library HTTP server and static browser
+assets to provide a small installable path without a dependency resolver. That is a
+foundation choice, not a permanent restriction. M2 should evaluate an ASGI/WebSocket
+or local WebRTC transport against real cancellation and backpressure requirements.
+Do not rewrite the UI or model contracts merely to change transport.
 
 ## Processes and ownership
 
@@ -107,9 +111,8 @@ define the next version's segment and capability contracts; migration is explici
 
 ## Planned M2 conversation state machine
 
-The source now supports validated incremental LLM segments over HTTP and shares
-generation-wide cancellation across active LLM and TTS requests. The complete session
-state machine and monotonic generation sequencing below remain M2 targets.
+The foundation currently uses UUID generation guards and explicit recording/Send/Stop.
+The state machine and monotonic generation sequencing below are the M2 design target.
 
 ```mermaid
 stateDiagram-v2
@@ -146,14 +149,11 @@ computing. Server logs/acknowledgement and resource observations are separate ev
 
 ## Streaming and backpressure
 
-The browser requests `POST /api/chat/segments` and reads validated NDJSON with a
-bounded byte buffer. The server emits at most 32 segments and 4,000 spoken characters.
-The generation registry cancels every active backend request that shares the UUID.
-The browser waits for each segment's TTS playback before reading the next record, so
-it does not queue later TTS work. If prefetch is added, cap it at two coherent
-segments and bound their text and audio duration. Stop generating TTS when playback
-falls behind.
-
+For the first continuous version, start with one active TTS synthesis and at most two
+pending coherent segments. Prefer sentence/clause boundaries and a small first segment,
+while allowing sufficient context for cadence. Bound both queued characters and queued
+audio duration. If the browser falls behind, stop expanding work; do not generate
+minutes of audio that will later be discarded.
 
 PCM format negotiation is mandatory. The verified qwentts `/v1/audio/speech` PCM is
 signed 16-bit little-endian, 24 kHz, mono. A different endpoint may return float PCM
@@ -168,6 +168,11 @@ Keep server and browser monotonic clocks separate unless an explicit synchroniza
 method is used. Export per-stage durations rather than subtracting unrelated clocks.
 
 ## LLM response and performance direction
+
+Every runtime LLM role and fallback follows the [uncensored model policy](UNCENSORED-MODELS.md).
+Do not add a content moderator or silently rewrite user/model content. Qualify the
+actual checkpoint, prompt/template, middleware and execution target; protocol/tool
+validation remains distinct from content policy.
 
 The same LLM generates speech and a compact delivery brief. Prompting controls the
 intent; application validation controls the protocol. It must not be possible for
@@ -207,7 +212,10 @@ idle VRAM is available. An 8 GiB budget includes model weights, KV cache, comput
 buffers, other processes and driver allocations. GTT capacity is not extra dedicated
 VRAM or memory reserved for a particular LXC.
 
-Record test-VM CPU, memory, and GPU capabilities before selecting threads or build
-jobs. Physical GPU performance tests require verified Radeon acceleration; no software
-or CPU fallback may be counted as GPU coverage. Do not change CPU pinning, host power
-settings or Jellyfin configuration automatically.
+The EPYC host exposes many logical CPUs; the removed preflight CT581 had four cores.
+Those are historical values. Record the test VM's actual CPU, memory, affinity/cgroup
+limits, and GPU access before selecting threads or build jobs. If recognition becomes a
+bottleneck, compare guest allocations and models under representative load. Physical GPU
+tests require verified Radeon acceleration; software or CPU fallback is not GPU coverage.
+Do not change CPU pinning, host power settings, parent GPU bindings, or Jellyfin
+configuration automatically.

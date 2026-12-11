@@ -41,6 +41,22 @@ is an allocation hint. The graphics-queue option may help some RADV workloads; i
 not been measured as beneficial here. “0” may still count as enabled when upstream
 uses `getenv`; unset a boolean experiment flag to disable it.
 
+On an authorized Radeon guest with the pinned runtime installed, run the finite
+matrix as `voice`. Its private report directory must already exist and be owned
+by that account:
+
+```bash
+report=$(sudo -u voice mktemp -d /var/lib/voicechat/runtime-matrix.XXXXXXXX)
+sudo -u voice python3 /opt/voicechat/current/scripts/runtime_matrix.py --report-dir "$report"
+```
+
+To exercise concurrent CPU recognition, also pass `--stt-receipt` and
+`--stt-audio` with the installed CPU receipt and an authorized speech recording.
+The runner starts its own loopback worker only when device-wide VRAM headroom
+permits. It does not replace an installed service or listen to the outputs.
+Read the per-profile status, missing counters and cleanup record before
+interpreting timing. `completed` does not qualify voice quality or a CPU fallback.
+
 For each profile, record exact process binary hash, environment allowlist, model hashes,
 voice, text corpus, seed, packages/driver, cgroup limits, GPU name and competing load.
 Verify the old process actually exited and the new worker owns its intended port

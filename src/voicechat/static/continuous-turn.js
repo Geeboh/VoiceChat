@@ -1,24 +1,21 @@
 "use strict";
 
 window.mountContinuousTurn = function (options) {
-  const {root, onTurn, onInterrupt, onStop, onState, getConstraints} = options;
+  const {root, onTurn, onInterrupt, onStop, onState, getConstraints, getEndSilenceMs} = options;
   if (!root || typeof onTurn !== "function") throw new TypeError("Continuous Turn needs root and onTurn");
   const node = (tag, text = "") => { const el = document.createElement(tag); el.textContent = text; return el; };
   const disclosure = node("p", "Continuous microphone capture stays on during replies. Use headphones or enable echo control to prevent speaker audio from being sent as a turn.");
   const consent = node("input"); consent.type = "checkbox";
   const consentLabel = node("label", " I understand the headphone/echo-control requirement and consent to continuous microphone capture."); consentLabel.prepend(consent);
-  const pauseLabel = node("label", "Pause before sending a turn (milliseconds)");
-  const pause = node("input"); pause.type = "range"; pause.min = "300"; pause.max = "1500"; pause.step = "50"; pause.value = "650";
-  const pauseValue = node("output", `${pause.value} ms`); pauseValue.htmlFor = pause.id = "continuous-pause";
-  pauseLabel.htmlFor = pause.id;
-  const start = node("button", "Start hands-free"); start.type = "button"; start.disabled = true;
+  const start = node("button", "Start hands-free"); start.type = "button";
+  start.disabled = true;
   const stopButton = node("button", "Stop listening"); stopButton.type = "button"; stopButton.disabled = true;
   const status = node("p", "Off"); status.setAttribute("role", "status");
-  root.replaceChildren(disclosure, consentLabel, pauseLabel, pause, pauseValue, start, stopButton, status);
+  root.replaceChildren(disclosure, consentLabel, start, stopButton, status);
 
   const threshold = 0.018, speechMs = 240, preRollMs = 450;
+  const silenceLimit = () => typeof getEndSilenceMs === "function" ? getEndSilenceMs() : 650;
   const maxTurnBytes = 2 * 1024 * 1024, idleMs = 10 * 60 * 1000;
-  let endSilenceMs = Number(pause.value);
   let state = "off", stream = null, context = null, source = null, processor = null, mute = null;
   let ring = null, ringWrite = 0, segment = null, candidateMs = 0, silenceMs = 0, active = null, idleTimer = 0, closed = false, run = 0;
 
@@ -26,9 +23,9 @@ window.mountContinuousTurn = function (options) {
     state = next; status.textContent = next;
     onState?.(next, detail);
   }
-  function stopResources(reason, notify = true) {
+  function stopResources(reason, notify = true, rearm = false) {
     if (closed) return;
-    closed = reason === "pagehide"; run++;
+    closed = true; run++;
     clearTimeout(idleTimer); idleTimer = 0;
     if (active && !active.controller.signal.aborted) active.controller.abort(reason);
     active = null; segment = null;
@@ -39,21 +36,16 @@ window.mountContinuousTurn = function (options) {
     stream = null;
     if (context) { const old = context; context = null; old.close().catch(() => {}); }
     start.disabled = true; stopButton.disabled = true;
-    consent.checked = false; consent.disabled = closed;
+    consent.checked = false; consent.disabled = !rearm;
+    closed = !rearm;
     setState("stopped", reason);
     if (notify) onStop?.(reason);
   }
-  consent.addEventListener("change", () => {
-    if (consent.checked && state === "stopped" && !closed) setState("off");
-    start.disabled = !consent.checked || closed;
-    if (!consent.checked && state !== "off") stopResources("consent-revoked");
-  });
-  function trackEnded() { stopResources("microphone-ended"); }
+  function trackEnded() { stopResources("microphone-ended", true, true); }
   function resetIdle() {
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => stopResources("idle-timeout"), idleMs);
+    idleTimer = setTimeout(() => stopResources("idle-timeout", true, true), idleMs);
   }
-  pause.addEventListener("input", () => { endSilenceMs = Number(pause.value); pauseValue.value = `${pause.value} ms`; });
   function abortActive(reason) {
     const old = active;
     if (!old) return;
@@ -118,37 +110,53 @@ window.mountContinuousTurn = function (options) {
       segment.parts.push(block); segment.length += block.length;
       silenceMs = rms < threshold ? silenceMs + blockMs : 0;
       if (rms >= threshold) resetIdle();
-      if (silenceMs >= endSilenceMs) { silenceMs = 0; finishSegment(); }
+      if (silenceMs >= silenceLimit()) { silenceMs = 0; finishSegment(); }
     }
   }
   async function startCapture() {
-    if (closed || state !== "off" || !consent.checked) return;
+    if (closed || !["off", "stopped"].includes(state) || !consent.checked) return;
     setState("requesting"); start.disabled = true; stopButton.disabled = false;
     const thisRun = ++run;
+    ringWrite = candidateMs = silenceMs = 0; segment = null;
+    let acquired, audioContext;
     try {
       const constraints = getConstraints ? getConstraints() : {audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}};
-      const acquired = await navigator.mediaDevices.getUserMedia(constraints);
+      acquired = await navigator.mediaDevices.getUserMedia(constraints);
       if (closed || thisRun !== run || !consent.checked) { acquired.getTracks().forEach(track => track.stop()); return; }
+      audioContext = new AudioContext(); await audioContext.resume();
+      if (closed || thisRun !== run || !consent.checked) {
+        acquired.getTracks().forEach(track => track.stop());
+        await audioContext.close();
+        return;
+      }
       stream = acquired;
       for (const track of stream.getTracks()) track.addEventListener("ended", trackEnded, {once: true});
-      context = new AudioContext(); await context.resume();
+      context = audioContext;
       source = context.createMediaStreamSource(stream); processor = context.createScriptProcessor(2048, 1, 1);
       mute = context.createGain(); mute.gain.value = 0;
       ring = new Float32Array(Math.max(1, Math.floor(context.sampleRate * preRollMs / 1000)));
       processor.onaudioprocess = processAudio; source.connect(processor); processor.connect(mute); mute.connect(context.destination);
-      if (closed || thisRun !== run) { stopResources("cancelled"); return; }
       setState("listening"); resetIdle();
     } catch (error) {
-      if (!closed && thisRun === run) { setState("error", error); stopResources(error.message); }
+      if (stream !== acquired) acquired?.getTracks().forEach(track => track.stop());
+      if (context !== audioContext) audioContext?.close().catch(() => {});
+      if (!closed && thisRun === run) { setState("error", error); stopResources("capture-error", true, true); }
     }
   }
   start.addEventListener("click", startCapture);
-  stopButton.addEventListener("click", () => stopResources("user-stop"));
+  stopButton.addEventListener("click", () => stopResources("user-stop", true, true));
   consent.addEventListener("change", () => {
     start.disabled = !consent.checked || closed;
-    if (!consent.checked && state !== "off") stopResources("consent-revoked");
+    if (!consent.checked && !["off", "stopped"].includes(state)) stopResources("consent-revoked", true, true);
   });
-  window.addEventListener("offline", () => stopResources("offline"), {once: true});
-  window.addEventListener("pagehide", () => stopResources("pagehide"), {once: true});
-  return {stop: reason => stopResources(reason || "user-stop"), getState: () => state};
+  const offline = () => {
+    if (!closed && !["off", "stopped"].includes(state)) stopResources("offline", true, true);
+  };
+  const pageHide = () => {
+    stopResources("pagehide");
+    window.removeEventListener("offline", offline);
+  };
+  window.addEventListener("offline", offline);
+  window.addEventListener("pagehide", pageHide, {once: true});
+  return {stop: reason => stopResources(reason || "user-stop", true, true), getState: () => state};
 };

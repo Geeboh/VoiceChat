@@ -13,6 +13,7 @@ from unittest.mock import patch
 SPEC = importlib.util.spec_from_file_location("https_setup", Path(__file__).parents[1] / "scripts/configure-https.py")
 https = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(https)
+probe_https = https.probe_https
 
 
 class HttpsTests(unittest.TestCase):
@@ -55,6 +56,18 @@ class HttpsTests(unittest.TestCase):
         (https.DIRECTORY / "server.key").write_text("old-private-key")
         https.UNIT.write_text(https.MARKER + "\n# old unit\n")
 
+    def test_probe_reports_tls_failure_without_exposing_exception_text(self):
+        def fail_handshake(*args, **kwargs):
+            raise https.ssl.SSLError("private-key-material")
+
+        context = types.SimpleNamespace(wrap_socket=fail_handshake)
+        with patch.object(https.ssl, "SSLContext", return_value=context), \
+                patch.object(https.socket, "create_connection", return_value=contextlib.nullcontext(object())), \
+                patch.object(https.time, "monotonic", side_effect=(0, 0, 26)), \
+                patch.object(https.time, "sleep"):
+            with self.assertRaisesRegex(RuntimeError, r"TLS handshake failed \(SSLError\)") as raised:
+                probe_https("voicechat.home.arpa", 8443, custom=True)
+        self.assertNotIn("private-key-material", str(raised.exception))
 
     def test_host_validation_rejects_injection_and_bad_labels(self):
         for value in ("https://voice", "voice:8443", "voice\nadmin", "-bad.home", "bad..home", "a" * 64 + ".home", "999.999.999.999", "voice_home"):
@@ -68,6 +81,10 @@ class HttpsTests(unittest.TestCase):
         self.assertIn("tls internal", text)
         self.assertIn("reverse_proxy 127.0.0.1:8765", text)
         self.assertIn("skip_install_trust", text)
+        self.assertNotIn("default_sni", text)
+        ip_config = https.caddy_text("192.0.2.10", 8443, 8765)
+        self.assertIn("default_sni 192.0.2.10\n", ip_config)
+        self.assertNotIn("fallback_sni", ip_config)
 
     def test_success_preserves_other_origins_and_private_token(self):
         with patch.object(https, "run", side_effect=self.fake_run):

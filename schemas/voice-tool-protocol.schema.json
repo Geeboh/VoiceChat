@@ -1,0 +1,632 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Geeboh/VoiceChat/schemas/voice-tool-protocol.schema.json",
+  "title": "Proposed VoiceChat tool protocol",
+  "description": "Specification only. Broker injects trusted context; model/provider arguments cannot authorize themselves. Each operation also validates its catalog schema and semantic rules.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/result"
+    },
+    {
+      "$ref": "#/$defs/job"
+    },
+    {
+      "$ref": "#/$defs/capability"
+    },
+    {
+      "$ref": "#/$defs/voice_snapshot"
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "control": {
+      "type": "object",
+      "properties": {
+        "control_id": {
+          "$ref": "#/$defs/id"
+        },
+        "value": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "native",
+            "instruction_best_effort",
+            "dsp",
+            "conversion"
+          ]
+        },
+        "evidence_ref": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "control_id",
+        "value",
+        "method"
+      ],
+      "additionalProperties": false
+    },
+    "trusted_context": {
+      "type": "object",
+      "properties": {
+        "actor_id": {
+          "$ref": "#/$defs/id"
+        },
+        "session_id": {
+          "$ref": "#/$defs/id"
+        },
+        "generation_id": {
+          "$ref": "#/$defs/id"
+        },
+        "authorization_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "maxItems": 32
+        },
+        "idempotency_key": {
+          "$ref": "#/$defs/id"
+        },
+        "deadline_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "actor_id",
+        "session_id",
+        "generation_id",
+        "authorization_refs",
+        "idempotency_key",
+        "deadline_at",
+        "request_id"
+      ],
+      "additionalProperties": false
+    },
+    "warning": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "evidence_ref": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "error": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1600
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "missing_capabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "maxItems": 32
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "maxItems": 8
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "source_review",
+            "fixture",
+            "vm_integration",
+            "gpu_measurement",
+            "browser_ack",
+            "user_rating",
+            "qualified_audio_analysis",
+            "assistant_proposal"
+          ]
+        },
+        "record_id": {
+          "$ref": "#/$defs/id"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "passed",
+            "failed",
+            "pending",
+            "unknown"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        }
+      },
+      "required": [
+        "kind",
+        "record_id",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "record_type": {
+          "const": "tool_request"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "tool_name": {
+          "type": "string",
+          "pattern": "^voice_[a-z0-9_]+$",
+          "maxLength": 64
+        },
+        "tool_call_id": {
+          "$ref": "#/$defs/id"
+        },
+        "arguments": {
+          "type": "object",
+          "maxProperties": 40,
+          "description": "Also validate against the selected tool input_schema and semantic validation_rules."
+        },
+        "context": {
+          "$ref": "#/$defs/trusted_context"
+        }
+      },
+      "required": [
+        "record_type",
+        "schema_version",
+        "tool_name",
+        "tool_call_id",
+        "arguments",
+        "context"
+      ],
+      "additionalProperties": false
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "record_type": {
+          "const": "tool_result"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "tool_call_id": {
+          "$ref": "#/$defs/id"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "accepted",
+            "needs_user_input",
+            "unsupported",
+            "conflict",
+            "cancelled",
+            "error"
+          ]
+        },
+        "data": {
+          "type": "object",
+          "maxProperties": 64,
+          "description": "Per-operation bounded validated result; the common envelope alone does not validate each operation output."
+        },
+        "job_id": {
+          "$ref": "#/$defs/id"
+        },
+        "state_revision": {
+          "$ref": "#/$defs/id"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/warning"
+          },
+          "maxItems": 16
+        },
+        "error": {
+          "$ref": "#/$defs/error"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          },
+          "maxItems": 24
+        },
+        "replayed_idempotent_result": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "record_type",
+        "schema_version",
+        "tool_call_id",
+        "status",
+        "warnings",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "job": {
+      "type": "object",
+      "properties": {
+        "record_type": {
+          "const": "job"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "job_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "parent_job_id": {
+          "$ref": "#/$defs/id"
+        },
+        "session_id": {
+          "$ref": "#/$defs/id"
+        },
+        "generation_id": {
+          "$ref": "#/$defs/id"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "running",
+            "succeeded",
+            "failed",
+            "cancel_requested",
+            "cancelled",
+            "expired"
+          ]
+        },
+        "stage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "progress": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "artifact_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "maxItems": 64
+        },
+        "deadline_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "worker_stopped": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "browser_stopped": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "error": {
+          "$ref": "#/$defs/error"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          },
+          "maxItems": 24
+        }
+      },
+      "required": [
+        "record_type",
+        "schema_version",
+        "job_id",
+        "operation",
+        "session_id",
+        "generation_id",
+        "state",
+        "stage",
+        "artifact_ids",
+        "created_at",
+        "updated_at",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "capability": {
+      "type": "object",
+      "properties": {
+        "record_type": {
+          "const": "capability"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "operation_id": {
+          "$ref": "#/$defs/id"
+        },
+        "runtime_id": {
+          "$ref": "#/$defs/id"
+        },
+        "model_revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "handler_implemented": {
+          "type": "boolean"
+        },
+        "configured": {
+          "type": "boolean"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "supported": {
+          "type": "string",
+          "enum": [
+            "yes",
+            "no",
+            "unknown"
+          ]
+        },
+        "qualified": {
+          "type": "string",
+          "enum": [
+            "source_only",
+            "fixture_only",
+            "vm_verified",
+            "gpu_verified",
+            "listening_accepted",
+            "not_qualified"
+          ]
+        },
+        "granted": {
+          "type": "boolean"
+        },
+        "within_budget": {
+          "type": "boolean"
+        },
+        "controls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/control"
+          },
+          "maxItems": 64
+        },
+        "unavailable_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "maxItems": 16
+        },
+        "revision": {
+          "$ref": "#/$defs/id"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          },
+          "maxItems": 24
+        }
+      },
+      "required": [
+        "record_type",
+        "schema_version",
+        "operation_id",
+        "handler_implemented",
+        "configured",
+        "ready",
+        "supported",
+        "qualified",
+        "granted",
+        "within_budget",
+        "controls",
+        "unavailable_reasons",
+        "revision",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "voice_snapshot": {
+      "type": "object",
+      "properties": {
+        "record_type": {
+          "const": "voice_snapshot"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "snapshot_id": {
+          "$ref": "#/$defs/id"
+        },
+        "session_id": {
+          "$ref": "#/$defs/id"
+        },
+        "generation_id": {
+          "$ref": "#/$defs/id"
+        },
+        "persona_id": {
+          "$ref": "#/$defs/id"
+        },
+        "persona_version": {
+          "$ref": "#/$defs/id"
+        },
+        "profile_id": {
+          "$ref": "#/$defs/id"
+        },
+        "profile_version": {
+          "$ref": "#/$defs/id"
+        },
+        "runtime_id": {
+          "$ref": "#/$defs/id"
+        },
+        "runtime_revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "model_revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "reference_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "maxItems": 40
+        },
+        "bank_revision": {
+          "$ref": "#/$defs/id"
+        },
+        "delivery": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "controls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/control"
+          },
+          "maxItems": 32
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "effect_graph_revision": {
+          "$ref": "#/$defs/id"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "record_type",
+        "schema_version",
+        "snapshot_id",
+        "session_id",
+        "generation_id",
+        "profile_id",
+        "profile_version",
+        "runtime_id",
+        "runtime_revision",
+        "model_revision",
+        "reference_ids",
+        "controls",
+        "language",
+        "created_at"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

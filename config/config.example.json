@@ -13,28 +13,34 @@
     "api_key_env": "",
     "timeout_seconds": 120,
     "json_response_format": false,
+    "strict_json_schema": false,
+    "framed_segments": false,
+    "read_only_voice_tools": false,
+    "allow_session_voice_writes": false,
     "reasoning_effort": "",
+    "serving_identity": null,
     "max_tokens": 1024
   },
   "tts": {
     "base_url": "http://127.0.0.1:8080",
+    "runtime_id": "",
+    "model_revision": "",
     "voice": "ryan",
     "language": "English",
     "sample_rate": 24000,
     "timeout_seconds": 120,
     "max_new_tokens": 2048,
-    "supports_instructions": true
+    "supports_instructions": true,
+    "normalize_pronunciation": false
+  },
+  "clone_studio": {
+    "enabled": false,
+    "base_url": "http://127.0.0.1:8082",
+    "model_id": ""
   },
   "stt": {
     "base_url": "",
     "language": "en",
     "timeout_seconds": 120
-  },
-  "clone_studio": {
-    "enabled": false,
-    "base_url": "",
-    "model_id": "",
-    "timeout_seconds": 30,
-    "max_reference_seconds": 30
   }
 }

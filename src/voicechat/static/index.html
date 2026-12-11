@@ -5,8 +5,19 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>VoiceChat</title>
   <link rel="stylesheet" href="/static/style.css">
-  <script src="/static/continuous-turn.js" defer></script>
+  <script src="/static/device-choice.js" defer></script>
+  <script src="/static/reference-inspection.js" defer></script>
+  <script src="/static/offload.js" defer></script>
+  <script src="/static/profiles.js" defer></script>
+  <script src="/static/personas.js" defer></script>
+  <script src="/static/pronunciation.js" defer></script>
+  <script src="/static/blind-auditions.js" defer></script>
+  <script src="/static/generation-studio.js" defer></script>
+  <script src="/static/scene-mixer.js" defer></script>
+  <script src="/static/vocal-palette.js" defer></script>
+  <script src="/static/conversations.js" defer></script>
   <script src="/static/clone-studio.js" defer></script>
+  <script src="/static/continuous-turn.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -31,26 +42,27 @@
       <nav class="tabs" aria-label="Workspaces">
         <button class="tab selected" data-panel="conversation" type="button">Conversation</button>
         <button class="tab" data-panel="laboratory" type="button">Voice Laboratory</button>
-        <button class="tab" data-panel="cloning" type="button">Voice Cloning</button>
         <button class="tab" data-panel="library" type="button">Audio Library</button>
+        <button class="tab" data-panel="studio" type="button">Generation Studio</button>
         <button class="tab" data-panel="system" type="button">System</button>
       </nav>
       <section id="conversation" class="panel">
         <div class="section-heading"><div><p class="eyebrow">WORDS &amp; DELIVERY</p><h1>Let's talk.</h1></div><button id="new-chat" class="quiet" type="button">New conversation</button></div>
         <p class="intro">The conversation model chooses a short delivery direction for each reply. You can ask for a different manner in your message.</p>
         <div id="transcript" class="transcript" role="log" aria-live="polite"><p class="empty">Start a conversation below. Replies and their delivery notes will appear here.</p></div>
-        <section id="hands-free" class="card" aria-labelledby="hands-free-heading" hidden>
-          <h2 id="hands-free-heading">Hands-free conversation</h2>
-          <p id="hands-free-reason" class="hint" role="status" hidden></p>
-          <div id="continuous-turn"></div>
-          <p id="continuous-status" class="hint" role="status" aria-live="polite">Off</p>
-        </section>
         <form id="chat-form" class="card composer">
           <label for="message">Your message</label>
           <textarea id="message" rows="3" maxlength="4000" placeholder="What's on your mind?" required></textarea>
-          <div class="toolbar"><button type="submit" id="send" class="primary">Send &amp; listen</button><button id="record" type="button" class="quiet" aria-pressed="false">Record a message</button><span id="record-status" class="hint"></span></div>
-          <p class="hint">Recording stops when you press the button again. Review the transcript before sending. Or enable consent-gated hands-free turn detection below.</p>
+          <div class="toolbar"><button type="submit" id="send" class="primary">Send &amp; listen</button><button id="hands-free" type="button" class="quiet">Start hands-free</button><button id="record" type="button" class="quiet" aria-pressed="false">Push to talk</button><span id="record-status" class="hint"></span></div>
+          <label for="microphone">Microphone</label>
+          <select id="microphone" aria-describedby="microphone-status"><option value="">System default microphone</option></select>
+          <p id="microphone-status" class="hint" role="status" aria-live="polite">Using the system default microphone.</p>
+          <label for="pause-tolerance">Silence before sending <output id="pause-value" for="pause-tolerance">1.6 seconds</output></label>
+          <input id="pause-tolerance" type="range" min="800" max="4000" step="200" value="1600">
+          <p class="hint">Push to talk and single-turn hands-free remain available. Continuous mode captures locally while the assistant replies.</p>
         </form>
+        <div id="continuous-turn" class="card"></div>
+        <div id="saved-conversations" class="card"></div>
       </section>
       <section id="laboratory" class="panel" hidden>
         <div class="section-heading"><div><p class="eyebrow">EXPLORE THE PERFORMANCE</p><h1>Say it your way.</h1></div></div>
@@ -58,15 +70,35 @@
         <form id="audition-form" class="card">
           <label for="audition-text">Words to say</label><textarea id="audition-text" rows="4" maxlength="4000" required>I wasn't expecting that. Tell me more.</textarea>
           <label for="delivery">Delivery direction</label><textarea id="delivery" rows="3" maxlength="1000">Warm and curious, with a small smile in the voice. Let the first sentence settle, then invite the other person to continue.</textarea>
-          <label for="voice">Runtime voice ID</label><input id="voice" maxlength="120" value="ryan" required>
+          <label for="voice">Runtime voice</label><input id="voice" list="runtime-voices" maxlength="120" required><datalist id="runtime-voices"></datalist>
+          <div class="toolbar"><button id="apply-voice" type="button" class="quiet" disabled>Use for this session</button><button id="undo-voice" type="button" class="quiet" disabled>Undo last voice change</button></div>
+          <label id="model-voice-grant-row" class="checkbox" hidden><input id="model-voice-grant" type="checkbox">Let the model change this session's voice when I ask.</label>
+          <p id="session-voice-status" class="hint" aria-live="polite">Loading the session voice catalog…</p>
           <div class="toolbar"><button type="submit" class="primary">Audition</button><button id="save-audio" type="button" class="quiet" disabled>Save completed audio</button></div>
-          <p class="hint">The current CustomVoice profile uses preset voices. Cloning is a separate model and validation milestone.</p>
+          <p class="hint">CustomVoice auditions use preset voices. Base Clone Studio is a separate workflow.</p>
         </form>
+        <div id="clone-studio" class="card"></div>
+        <section class="card"><h2>Saved preset profiles</h2><div id="voice-profiles"></div></section>
+        <section id="voice-personas" class="card" aria-label="Session personas"></section>
+        <section id="pronunciation" class="card">
+          <h2>Pronunciation dictionary</h2>
+          <p>Use alternate spellings for chat and audition speech. Transcripts, delivery directions and saved Studio jobs stay unchanged.</p>
+          <label><input type="checkbox" data-pronunciation-enabled> Apply dictionary to chat and auditions</label>
+          <label>Original word or phrase<input data-pronunciation-source maxlength="64"></label>
+          <label>Speak as<input data-pronunciation-replacement maxlength="128"></label>
+          <label>Sample text<textarea data-pronunciation-preview-input maxlength="4000"></textarea></label>
+          <button type="button" data-pronunciation-preview>Preview pronunciation</button>
+          <output data-pronunciation-preview-output></output>
+          <button type="button" data-pronunciation-add>Save pronunciation rule</button>
+          <p data-pronunciation-status aria-live="polite"></p><ul data-pronunciation-rules></ul>
+        </section>
+        <section id="blind-auditions" class="card" aria-label="Compare generated clips"></section>
+        <div id="vocal-palette" class="card"></div>
       </section>
-      <section id="cloning" class="panel" hidden>
-        <div class="section-heading"><div><p class="eyebrow">YOUR CONSENTED VOICE</p><h1>Voice cloning.</h1></div></div>
-        <p class="intro">Use only your own voice. Upload and consent to a reference recording in Audio Library, then register it here. The Base model does not accept delivery instructions.</p>
-        <div id="clone-studio"></div>
+      <section id="studio" class="panel" hidden>
+        <h1>Long-form generation</h1>
+        <p>Save a synthesis job on this server. Completed segments can be reused when you resume with the same runtime and model.</p>
+        <div id="generation-studio" class="card"></div>
       </section>
       <section id="library" class="panel" hidden>
         <div class="section-heading"><div><p class="eyebrow">KEEP WHAT MATTERS</p><h1>Your audio.</h1></div><button id="refresh-assets" class="quiet" type="button">Refresh</button></div>
@@ -77,16 +109,38 @@
           <button type="submit" class="primary">Upload audio</button>
           <p class="hint wide">Integer PCM masters are stored as verified FLAC where supported. Compressed and floating-point reference sources retain their native format. Reference uploads start pinned.</p>
         </form>
+        <form id="pack-import-form" class="card upload-grid">
+          <div><label for="pack-import">Repository audio pack</label><input id="pack-import" type="file" accept=".zip,application/zip" required></div>
+          <label class="checkbox"><input id="pack-consent" type="checkbox">If this pack contains a voice reference, I have permission to use it.</label>
+          <button type="submit" class="primary">Import audio pack</button>
+          <p class="hint wide">Imports one verified VoiceChat audio pack. Existing assets are never replaced.</p>
+        </form>
+        <section id="audio-offload" class="card" aria-labelledby="audio-offload-heading"></section>
+        <div id="scene-mixer" class="card"></div>
         <div id="asset-warning" class="notice" hidden></div>
         <h2>Saved audio</h2><div id="assets" class="asset-grid"></div>
+        <form id="retention-form" class="card">
+          <h2>Review older Studio audio</h2>
+          <p>Only completed local Studio outputs are eligible. Nothing runs automatically. Pinned, referenced and in-use audio stays in place.</p>
+          <label>Minimum age in days<input id="retention-days" type="number" min="1" max="3650" value="30" required></label>
+          <button type="submit">Preview eligible audio</button>
+          <p id="retention-status" role="status"></p><ul id="retention-items"></ul>
+          <div id="retention-review" hidden>
+            <label>Type MOVE TO TRASH to move the listed items<input id="retention-confirm" autocomplete="off"></label>
+            <button id="retention-trash" type="button" disabled>Move reviewed audio to Trash</button>
+          </div>
+        </form>
         <div class="section-heading compact"><h2>Trash</h2><button id="preview-purge" class="danger quiet" type="button">Preview permanent removal</button></div>
         <p class="hint">Nothing is removed automatically. Restore an item, or select it and review a permanent removal plan.</p><div id="trash" class="asset-grid"></div>
         <section id="purge-preview" class="card danger-card" hidden><h3>Permanent removal preview</h3><div id="purge-entries"></div><label for="purge-confirm">Type PURGE to remove exactly these files</label><input id="purge-confirm" autocomplete="off"><button id="purge" class="danger" type="button" disabled>Remove permanently</button></section>
       </section>
       <section id="system" class="panel" hidden>
         <p class="eyebrow">CLEAR ABOUT WHAT'S READY</p><h1>System status.</h1>
-        <div class="card"><div id="capabilities"></div><p class="hint">Configured means an endpoint is present in the configuration. A successful audition or conversation verifies the actual connection.</p></div>
-        <div class="card"><h2>This build</h2><p>Application foundation: authenticated local UI, turn-based text planning, streamed PCM playback, incremental LLM-to-speech segments, push-to-record transcription with transcript review, consent-gated continuous turns, audio uploads, exports, Trash and reviewed cleanup.</p><p>Voice cloning uses a separate, administrator-enabled Base model profile. The pinned Base path rejects delivery instructions, and its exact artifacts and hardware acceptance remain pending.</p><p>Administrator settings live in <code>/etc/voicechat/config.json</code>. Backends connect only to local or private network addresses.</p></div>
+        <div class="card"><h2>Local language model</h2><p id="llm-identity"></p>
+          <button type="button" id="list-models">List models from the configured endpoint</button>
+          <p id="model-inventory" role="status"></p></div>
+        <div class="card"><div id="capabilities"></div><p class="hint">Incremental speech requires an LLM endpoint that guarantees strict JSON Schema output; otherwise VoiceChat uses explicit-turn chat and speech. Configured endpoints are not connection-tested here.</p></div>
+        <div class="card"><h2>This build</h2><p>Authenticated local UI, strict-schema incremental LLM-to-speech segments when configured, streamed PCM playback, push-to-talk or hands-free voice activity detection, local speech recognition, audio uploads, exports, Trash and reviewed cleanup. Explicit-turn chat and speech remain available without strict-schema streaming.</p><p>Continuous full-duplex conversation, cloning and multi-engine comparisons remain development milestones.</p><p>Administrator settings live in <code>/etc/voicechat/config.json</code>. Backends connect only to local or private network addresses.</p></div>
       </section>
       <aside class="playback-bar" aria-label="Audio status"><div><span class="status-dot" aria-hidden="true"></span><strong id="playback-state">Ready to listen</strong></div><span id="timing" class="hint">First audio timing appears after an audition.</span></aside>
     </div>

@@ -16,6 +16,9 @@ The original target is Ubuntu24.04 in an unprivileged Proxmox LXC, RX5700XT/RADV
 GID1000 shared array access, existing voice account and Windows/Firefox LAN HTTPS.
 The baseline source/model hashes and measurements are in `config/verified-baseline.json`.
 Never infer live host access or current guest state merely from this document.
+CT581 was removed after preflight. All builds/tests now run in the isolated VM;
+preserve and reuse a healthy existing test VM. Follow
+`prompts/RECONCILE-M1-VM.md` when continuing the reported T6 browser checkpoint.
 
 ## Work order
 
@@ -46,7 +49,7 @@ and review their changes rather than blindly merging assertions.
 - Never solve permission issues with privileged LXC, world-writable devices, recursive
   array ownership changes, global Git safe.directory or broader `/root` permissions.
 - Keep host provisioning separate from guest install/update/uninstall. Do not recreate
-  the working CT or stop unrelated processes. Diagnose exact owners and saved state.
+  removed CT581 or stop unrelated processes. Diagnose exact owners and saved state.
 - Preserve user data on update/uninstall. Retention and model deletion need a bounded
   inventory, preview, use checks and explicit scope.
 - Any new persistent schema needs a migration, backup and rollback policy.
@@ -69,3 +72,6 @@ Record remaining gates, exact next action and any needed deployment input. Regen
 the source manifest after the last edit and run the package validator. Commit focused,
 reviewable changes under the owner's existing publication instructions. Never invent
 test results, a release URL, model support or a successful deployment.
+The authorized publication target is Geeboh/VoiceChat. Reconcile active local work
+with the published feature branch and use a reviewed integration branch/draft PR;
+an unavailable hardware gate is not a reason to withhold independent source work.

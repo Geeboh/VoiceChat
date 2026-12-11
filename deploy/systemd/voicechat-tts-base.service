@@ -1,0 +1,35 @@
+# Managed by Geeboh/VoiceChat
+[Unit]
+Description=VoiceChat pinned Qwen Base voice-clone runtime
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/opt/models
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=voice
+WorkingDirectory=/var/lib/voicechat
+RuntimeDirectory=voicechat-tts-base
+RuntimeDirectoryMode=0700
+Environment=XDG_CACHE_HOME=/var/lib/voicechat/cache
+Environment=XDG_RUNTIME_DIR=/run/voicechat-tts-base
+Environment=MESA_VK_DEVICE_SELECT=1002:731f!
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStartPre=/usr/bin/python3 /opt/voicechat/current/scripts/prepare-clone-runtime.py --verify-only
+ExecStart=/opt/voicechat-runtimes/qwentts/2edb35f87b709a070b2d5379f77e5c52a1daa585/tts-server --model /opt/models/voice-chat/tts/qwen3-tts/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-1.7b-base-Q8_0.gguf --codec /opt/models/voice-chat/tts/qwen3-tts/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-tokenizer-12hz-Q8_0.gguf --device Vulkan0 --alias qwen3-tts-base --lang English --host 127.0.0.1 --port 8082 --max-batch 1
+TimeoutStartSec=600
+TimeoutStopSec=30
+KillMode=control-group
+Restart=on-failure
+RestartSec=5
+UMask=0027
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/voicechat /run/voicechat-tts-base
+
+[Install]
+WantedBy=multi-user.target
