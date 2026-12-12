@@ -135,7 +135,7 @@ function cancelCapture(capture) {
   updateStop();
 }
 function cancelRun(run, reason) {
-  if (!run) return;
+  if (!run || run.cancelled) return;
   run.cancelled = true;
   run.controller.abort(reason);
   for (const node of run.nodes) { try { node.stop(); } catch (_) {} }
@@ -171,7 +171,7 @@ function finishRun(run) {
 }
 function failedRun(run, error) {
   run.controller.abort();
-  api("/api/cancel", {generation_id: run.id, session_id: sessionId()}).catch(() => {});
+  if (!run.cancelled) api("/api/cancel", {generation_id: run.id, session_id: sessionId()}).catch(() => {});
   for (const node of run.nodes) { try { node.stop(); } catch (_) {} }
   run.nodes.clear();
   markInterrupted(run);
@@ -439,6 +439,12 @@ document.querySelectorAll(".tab").forEach(button => button.addEventListener("cli
   }
 }));
 
+function codePointLength(value) {
+  let length = 0;
+  for (const _ of value) length++;
+  return length;
+}
+
 async function submitChat(message, continuousSignal = null) {
   const run = startRun(false);
   if (continuousSignal || state.continuousListening) run.continuous = true;
@@ -485,13 +491,13 @@ async function submitChat(message, continuousSignal = null) {
           : "error,generation_id,type,version";
       if (keys !== expected) throw new Error("The server returned an invalid generation event");
       if (event.type === "failure") {
-        if (typeof event.error !== "string" || event.error.length > 1000) throw new Error("The server returned an invalid generation error");
+        if (typeof event.error !== "string" || codePointLength(event.error) > 1000) throw new Error("The server returned an invalid generation error");
         throw new Error(event.error || "The generation failed");
       }
       if (event.type === "complete") {
         if (!Number.isInteger(event.segment_count) || event.segment_count < 0 || event.segment_count > 1000000 ||
-            typeof event.spoken_text !== "string" || event.spoken_text.length > 4000 ||
-            typeof event.delivery?.instruction !== "string" || event.delivery.instruction.length > 1000) {
+            typeof event.spoken_text !== "string" || codePointLength(event.spoken_text) > 4000 ||
+            typeof event.delivery?.instruction !== "string" || codePointLength(event.delivery.instruction) > 1000) {
           throw new Error("The server returned an invalid generation completion");
         }
         if (Object.keys(event.delivery || {}).sort().join(",") !== "instruction") throw new Error("The server returned invalid delivery instructions");
@@ -499,8 +505,8 @@ async function submitChat(message, continuousSignal = null) {
       }
       const instruction = event.delivery?.instruction;
       if (event.segment_id !== nextSegment++ || typeof event.spoken_text !== "string" ||
-          !event.spoken_text.trim() || event.spoken_text.length > 2000 ||
-          typeof instruction !== "string" || instruction.length > 1000) throw new Error("The server returned an invalid speech segment");
+          !event.spoken_text.trim() || codePointLength(event.spoken_text) > 2000 ||
+          typeof instruction !== "string" || codePointLength(instruction) > 1000) throw new Error("The server returned an invalid speech segment");
       if (Object.keys(event.delivery || {}).sort().join(",") !== "instruction") throw new Error("The server returned invalid delivery instructions");
       run.spokenText = (run.spokenText || "") + (run.spokenText ? " " : "") + event.spoken_text;
       if (!run.turn) {

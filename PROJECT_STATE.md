@@ -1,6 +1,6 @@
 # Project state
 
-Last consolidated: 2026-12-10. Package version: `0.1.0-bootstrap`.
+Last consolidated: 2026-12-12. Package version: `0.1.0-bootstrap`.
 
 ## CT582 native inference evidence
 
@@ -218,6 +218,10 @@ fixtures. A later headed Firefox run completed a turn with native speech backend
 and virtual audio, as described under [next steps](#next-implementation-step).
 Physical audio, sustained playback and production model qualification remain open.
 
+The installed Ubuntu VM service is version `0.1.0-bootstrap` and selects local
+Ollama `qwen3:4b`. Its serving identity is missing, so it does not satisfy the
+production model-qualification gate.
+
 M2 includes hands-free capture, bounded segments and generation cancellation. With
 strict `llm.framed_segments`, a complete validated frame can reach TTS before the
 rest of the answer arrives. The default strict mode still waits for the complete
@@ -225,9 +229,10 @@ answer. Physical barge-in and upstream compute-stop acceptance remain open. VT1
 supports ephemeral session selection and undo without granting persistent writes.
 
 Continuous capture can stay armed through transcription, reply and playback.
-Ubuntu Firefox exercised barge-in and rearming with synthetic input. Stop,
-permission loss and network loss require a deliberate restart. This does not
-establish that a physical speaker will not trigger its own microphone.
+The Ubuntu VM Firefox continuous-app fixture suite passed 9 tests on 2026-12-12.
+It covers synthetic capture, cancellation, rearming, segmented playback and UI
+interactions. Stop, permission loss and network loss require a deliberate restart.
+Synthetic input does not establish physical speaker or microphone behavior.
 
 Conversation snapshots are explicit, local and text-only. Users can name,
 search, restore, export and delete them. System status can list models from
@@ -284,3 +289,7 @@ Repeat with the qualified production checkpoint. Keep Windows listening separate
 Voice Laboratory supports revisioned persona preferences and a private speech-only
 dictionary. A persona binds to a saved profile revision, not to a new model or a
 cloned voice. Continue the separate clone, tool, scene and physical listening gates.
+
+## Continuation checkpoint, 2026-12-12
+
+The isolated Ubuntu VM passed 429 tests with 2 skips and validated a 183-file manifest. `scripts/package.py` excludes `.audit/`, which contains private acceptance evidence. A test now waits for asynchronous generation cleanup before asserting release. Two intermittent Firefox tests passed on rerun, but the full suite still has unexplained flakes. See [validation evidence](docs/VALIDATION.md). Production LLM qualification, GPU cleanup across lifecycle operations, Windows/Firefox trust, physical audio and listening remain open.

@@ -45,6 +45,9 @@ class _Handler(BaseHTTPRequestHandler):
         if backend.suffix and not self._sse(backend.suffix):
             return
         try:
+            done = b"data: [DONE]\n\n"
+            self.wfile.write(f"{len(done):x}\r\n".encode() + done + b"\r\n")
+            self.wfile.flush()
             self.wfile.write(b"0\r\n\r\n")
             self.wfile.flush()
         except OSError:

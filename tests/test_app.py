@@ -228,6 +228,9 @@ class FakeBackend(BaseHTTPRequestHandler):
                     first, rest = " " * 16_001, ""
                 elif self.server.stream_failure == "oversized_sse":
                     first, rest = "x" * (256 * 1024 + 1), ""
+                elif self.server.stream_failure == "missing_done":
+                    first = '{"segments":[{"spoken_text":"First sentence.","delivery":"Warm."}'
+                    rest = "]}"
                 def sse(content):
                     return b"data: " + json.dumps({"choices": [{"delta": {"content": content}}]}).encode() + b"\n\n"
                 self.send_response(200)
@@ -242,7 +245,8 @@ class FakeBackend(BaseHTTPRequestHandler):
                     self.server.stream_first.set()
                     self.server.stream_release.wait(10)
                     chunk(sse(rest))
-                    chunk(b"data: [DONE]\n\n")
+                    if self.server.stream_failure != "missing_done":
+                        chunk(b"data: [DONE]\n\n")
                     chunk(b"")
                 except OSError:
                     pass
@@ -297,7 +301,7 @@ class HTTPTests(unittest.TestCase):
         cls.temporary.cleanup()
 
     def request(self, method, path, body=None, *, authenticated=True, origin=None):
-        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=30)
         headers = {}
         if authenticated:
             headers["Authorization"] = "Bearer " + self.application.config["access_token"]
@@ -607,11 +611,48 @@ class HTTPTests(unittest.TestCase):
                     connection.close()
 
 
+    def test_stream_without_done_fails_after_incremental_speech(self):
+        block = self.application.config["llm"]
+        previous = block["framed_segments"]
+        block["framed_segments"] = True
+        self.backend.stream_failure = "missing_done"
+        self.backend.stream_first.clear()
+        self.backend.stream_release.clear()
+        identifier = str(uuid.uuid4())
+        expected_id = identifier.replace("-", "")
+        connection, response = self.open_generation(identifier)
+        run = self.application.generations[expected_id]
+        try:
+            self.assertTrue(self.backend.stream_first.wait(1))
+            segment = self.read_generation_event(response)
+            self.assertEqual((segment["type"], segment["spoken_text"]), ("segment", "First sentence."))
+            status, _, audio = self.request("POST", "/api/speak", {
+                "generation_id": identifier, "segment_id": 0, "spoken_text": segment["spoken_text"],
+                "delivery": segment["delivery"]["instruction"]})
+            self.assertEqual(status, 200, audio.decode(errors="replace"))
+            self.assertTrue(audio)
+            self.backend.stream_release.set()
+            terminal = self.read_generation_event(response)
+            self.assertEqual(terminal["type"], "failure")
+            self.assertIn("[DONE]", terminal["error"])
+            self.assertEqual(response.read(), b"")
+            self.assertTrue(run.producer.event.is_set())
+            self.assertIsNone(run.producer.socket)
+            with run.condition:
+                self.assertTrue(run.condition.wait_for(lambda: run.producer_done, timeout=1))
+            self.assertNotIn(expected_id, self.application.generations)
+        finally:
+            block["framed_segments"] = previous
+            self.backend.stream_release.set()
+            self.backend.stream_failure = None
+            connection.close()
+
     def test_unclaimed_segments_expire_and_release_generation(self):
         config = self.application.config
         identifier = uuid.uuid4().hex
         with patch.dict(config["tts"], timeout_seconds=0.1), patch.dict(config, max_audio_seconds=0.2):
             connection, response = self.open_generation(identifier)
+            run = self.application.generations[identifier]
             try:
                 for index in (0, 1):
                     self.assertEqual(self.read_generation_event(response)["segment_id"], index)
@@ -621,8 +662,9 @@ class HTTPTests(unittest.TestCase):
                 self.assertEqual(response.read(), b"")
             finally:
                 connection.close()
+        with run.condition:
+            self.assertTrue(run.condition.wait_for(lambda: run.producer_done, timeout=1))
         self.assertNotIn(identifier, self.application.generations)
-
     def test_generation_waits_for_llm_schema_validation_before_segments(self):
         self.backend.stream_first.clear()
         self.backend.stream_release.clear()

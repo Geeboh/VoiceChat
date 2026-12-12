@@ -643,13 +643,17 @@ def chat_segments(config, message, history, token, session_voice=None,
     pending = bytearray()
     max_pending_sse = 256 * 1024
 
+    finished = False
+
     def event_delta(line):
+        nonlocal finished
         if line.endswith(b"\r"):
             line = line[:-1]
         if not line.startswith(b"data:"):
             return None
         event = line[5:].strip()
         if event == b"[DONE]":
+            finished = True
             return None
         try:
             delta = json.loads(event)["choices"][0]["delta"].get("content", "")
@@ -688,6 +692,8 @@ def chat_segments(config, message, history, token, session_voice=None,
             delta = event_delta(bytes(pending))
             if delta is not None:
                 yield from emit_delta(delta)
+        if not finished:
+            raise BackendError("LLM stream ended without the [DONE] marker")
         if framed:
             try:
                 performance = stream.finish()

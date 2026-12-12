@@ -66,6 +66,9 @@ STT/TTS and the VM's Qwen3:4b. The model returned a valid reply with JSON-object
 output and `reasoning_effort: "none"`. This does not establish physical playback or
 qualify that model for production. See [the stage measurements](VALIDATION.md).
 
+
+The installed Ubuntu VM service selects local Ollama `qwen3:4b`, but its serving
+identity and qualification evidence are missing. Do not count it toward C11.
 Configure a real local LLM where available and exercise its structured answer protocol.
 Test TTS/STT inference on CPU when VM GPU passthrough is unavailable. Requested GPU
 tests must fail explicitly if the VM has no usable physical GPU; never count software
@@ -87,20 +90,20 @@ open while continuing M2 work that does not depend on missing deployment configu
 cancellation exist. Strict framed output can release a validated segment before
 the full answer arrives. Strict single-answer mode waits for full validation.
 Physical double-talk and upstream compute-stop latency remain open.
-Ubuntu VM Firefox exercised segmented playback, Stop and immediate reuse against
-fixture backends. A simulated sink verified playback scheduling, not audible output.
-An opt-in continuous mode stays armed between turns and cancels playback on
-barge-in. The explicit-turn controls remain available. Firefox exercised turn
-handoff with synthetic input, not a physical speaker and microphone.
+Ubuntu VM Firefox passed 9 continuous-app tests against fixture backends on
+2026-12-12. They cover segmented playback, Stop, immediate reuse, hands-free
+rearming and synthetic input. A simulated sink verified scheduling, not audible
+output. The tests do not establish physical speaker or microphone behavior.
 
 Implement VAD/turn completion, push-to-talk fallback, incremental answer parsing,
 coherent segment planning, bounded LLM/TTS/audio queues, generation-wide cancellation
 and browser playback acknowledgements. Select ASGI/WebSocket/local WebRTC/AudioWorklet
 based on actual transport tests. Add speaker echo/double-talk and reconnect behavior.
 
-Gate: pauses do not prematurely steal the turn; speaking/Stop cancels old audio and
-upstream work; no stale events after reconnect; no accumulating latency over a longer
-session. Measure audible onset and compute cancellation separately.
+Gate: pauses do not prematurely steal the turn; speaking or Stop cancels old audio and
+upstream work; no stale events after reconnect; no accumulating latency during longer
+sessions. Reject EOF without `[DONE]` as failure, even after a segment. Measure audible
+onset and compute cancellation separately.
 
 
 ## M3 — Expressive coherence, profiles and persistent conversations

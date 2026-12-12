@@ -125,12 +125,16 @@ with a fixture result or external LXC deployment.
 3. Record, locally transcribe, correct, submit, receive text and hear intended voice.
 4. Spoken text excludes directions, JSON keys, reasoning and special control metadata.
 5. Stop silences playback, closes old request and prevents late replay. For M2, prove
-   cancellation of LLM, queued segments, active synthesis and scheduled pauses.
+   cancellation of LLM, queued segments, active synthesis and scheduled pauses. An SSE
+   stream that ends without `[DONE]` must fail, even if it already emitted a segment.
 6. Ten ordinary turns plus technical text and long answer; no queue growth or dropout.
 7. Backend timeout/restart, temporary network loss, tab backgrounding and reconnect
    produce recovery without automatically resuming an old microphone.
    The Ubuntu Firefox fixture covers network loss during a pending capture request.
    It does not cover recovery on a physical input or backend compute-stop latency.
+   The continuous-app Firefox fixture suite passed 9 tests on 2026-12-12. It does
+   not satisfy physical input, production model and serving qualification, or
+   upstream compute-stop gates.
 8. For hands-free acceptance, pauses, interrupted speech, double-talk and speaker echo
    do not trigger unbounded false conversations.
 

@@ -31,7 +31,7 @@ class PackageTests(unittest.TestCase):
         self.assertNotIn("MANIFEST.sha256\n", (self.root / packaging.MANIFEST).read_text())
 
     def test_private_assets_caches_and_local_config_excluded(self):
-        private = [".env", "reference.flac", "conversation.opus", "model.gguf", "recording.wav", "secret.key", "secret.pem", "config/config.json", "secrets.env", ".voicechat-source-revision", "dist/old.provenance.json", "__pycache__/cache.pyc", "local/my-notes.md", ".runtime/diagnostics/run/report.json"]
+        private = [".audit/private-evidence.tsv", ".env", "reference.flac", "conversation.opus", "model.gguf", "recording.wav", "secret.key", "secret.pem", "config/config.json", "secrets.env", ".voicechat-source-revision", "dist/old.provenance.json", "__pycache__/cache.pyc", "local/my-notes.md", ".runtime/diagnostics/run/report.json"]
         private.extend(["tts-base-runtime.json", "tts-base-runtime-receipt.json"])
         for name in private:
             path = self.root / name

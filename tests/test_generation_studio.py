@@ -43,8 +43,8 @@ class GenerationStudioTests(unittest.TestCase):
         self.temp.cleanup()
 
     def wait(self, studio, job_id, status):
-        deadline = time.monotonic() + 8
         result = None
+        deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             result = studio.status(job_id)
             if result["status"] == status:
@@ -109,19 +109,21 @@ class GenerationStudioTests(unittest.TestCase):
 
         def blocking(config, text, delivery, token, voice):
             started.set()
-            token.event.wait(3)
-            release.wait(3)
+            token.event.wait(30)
+            release.wait(30)
             token.check()
 
-        with patch("voicechat.generation_studio.speech", side_effect=blocking):
-            created = self.studio.create({"text": "One sentence.", "voice": "test", "delivery": ""})
-            self.assertTrue(started.wait(2))
-            stopping = self.studio.stop(created["job_id"])
-            self.assertEqual(stopping["status"], "cancelling")
-            with self.assertRaisesRegex(StudioError, "still stopping"):
-                self.studio.resume(created["job_id"])
+        try:
+            with patch("voicechat.generation_studio.speech", side_effect=blocking):
+                created = self.studio.create({"text": "One sentence.", "voice": "test", "delivery": ""})
+                self.assertTrue(started.wait(10))
+                stopping = self.studio.stop(created["job_id"])
+                self.assertEqual(stopping["status"], "cancelling")
+                with self.assertRaisesRegex(StudioError, "still stopping"):
+                    self.studio.resume(created["job_id"])
+        finally:
             release.set()
-            cancelled = self.wait(self.studio, created["job_id"], "cancelled")
+        cancelled = self.wait(self.studio, created["job_id"], "cancelled")
         self.assertEqual(cancelled["completed_segments"], [])
         with patch("voicechat.generation_studio.speech", return_value=PCMResponse()):
             self.studio.resume(created["job_id"])

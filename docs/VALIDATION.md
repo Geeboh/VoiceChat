@@ -499,8 +499,73 @@ and the VRAM/GTT counters returned to the pre-run values in the table above.
 Use the [acceptance gates](ACCEPTANCE.md) and record separate evidence for each:
 
 - **Isolated Ubuntu 24.04 VM:** repeat the pristine installation and preservation gates on the shipping revision. Installation and lifecycle evidence above applies only to the named revisions.
-- **VM application integration:** qualify an uncensored local production LLM, exercise additional chat scenarios, backend failure and recovery, and verify diagnostic completeness. The published-candidate Firefox run used real STT/TTS and a protocol-test LLM.
+- **VM application integration:** The installed VM service uses local Ollama `qwen3:4b`. Its configuration lacks `serving_identity`, and its status endpoint exposes no model qualification. No qualification is recorded for this exact checkpoint and serving setup. Exercise additional chat scenarios, backend failure and recovery, and diagnostic completeness.
 - **GPU profile:** CT582 measured the bounded Radeon profiles above. Per-process memory attribution, longer idle and contention sweeps, and GPU cleanup across application update, rollback and uninstall remain open.
 - **Physical and deployment gates:** Windows/Firefox certificate trust, microphone, speaker, audio quality, listening, and actual Proxmox guest/device/mount/identity behavior. Simulated nested-Proxmox evidence remains labeled simulation.
 
 M0 and M1 remain incomplete. M2 implementation is underway and has not passed its acceptance gates.
+
+## Local M2 checkpoint and later CT582 probes, 2026-12-11
+
+The local M2 checkpoint `d0c864f1f4c1a9963d5038c7d1ec0de64d028395` passed 43
+`test_app.py` tests in 11.327 seconds. Its isolated Ubuntu 24.04 VM Firefox suite
+passed 9 tests in 291.507 seconds. Two separate continuous-turn tests passed in
+64.058 seconds. Logs remain under `/tmp/voicechat-diagnostics/`. These results
+predate the native-acceptance merge and do not validate the combined source.
+
+CT582's pinned Radeon service produced 188,160 bytes of 24 kHz mono PCM. First PCM
+arrived in 0.338302 seconds. The request took 1.159561 seconds for 3.92 seconds of
+decoded audio, an observed RTF of 0.296. This was one warm-service sample, not a
+cold-start or sustained result.
+
+A later probe used an already-warmed service. Its first request returned PCM in
+4.106116 seconds for 5.76 seconds of audio. Two repeat requests returned first PCM
+in 54.769 and 55.082 milliseconds, with RTFs of 0.213364 and 0.213690. A long
+40.8-second utterance had 110.076 milliseconds to first PCM and 0.215472 RTF.
+The client-disconnect probe closed after 1.026 seconds and 4.48 seconds of partial
+PCM. It does not prove server-side cancellation.
+
+One concurrent CPU STT and Radeon TTS probe completed STT in 0.927412 seconds.
+Its transcript differed from the generated speech. TTS returned 5.76 seconds of
+audio, first PCM in 3.644654 seconds, and 0.839468 RTF. The sample does not establish
+human-speech accuracy or repeatable contention latency.
+
+Restarting only `voicechat-tts.service` changed its main PID from 35337 to 0.
+Device-wide GTT fell to 13,930,496 bytes and VRAM measured 11,681,792 bytes.
+The service restarted and produced PCM in 56.094 milliseconds. These counters include
+all GPU processes and do not prove per-process memory use. Update, rollback and
+uninstall cleanup remain untested on CT582.
+
+CT582 still had empty LLM `base_url` and `model` fields. No listener or qualified
+uncensored checkpoint was available. The full real browser-to-STT-to-LLM-to-TTS path
+remains open.
+
+## Firefox continuation verification (2026-12-12)
+
+The staged integration checkout passed all 9 continuous-app Firefox tests in the
+isolated Ubuntu 24.04 VM. The run took 271.413 seconds. The test fixture used
+synthetic capture and fixture STT, chat and TTS responses. It verifies Firefox UI
+and protocol behavior, not real-backend integration or physical listening.
+The log is `/code/voicechat-test-vm/t95-continuous-app-firefox-after-fixture-fix-20261212.log`.
+
+The fixture sent two HTTP responses for each `/api/speak` request. The duplicate
+response was removed before the focused tests and full suite passed. The focused
+clone and consented-hands-free tests passed in 171.221 seconds.
+
+The standalone continuous-turn Firefox file passed 2 tests in 126.331 seconds.
+Its log is `/code/voicechat-test-vm/t95-continuous-turn-firefox-20261212.log`.
+
+The installed VM answered authenticated status as VoiceChat `0.1.0-bootstrap`
+with chat configured. Its `/etc/voicechat/config.json` selects Ollama `qwen3:4b`,
+but has no `serving_identity`; `/api/status` exposes no qualification data. This
+inventory did not run inference on that installed revision.
+
+## Final VM validation and Firefox diagnostics, 2026-12-12
+
+Package review found that the VM-generated manifest included `.audit/` paths, despite `.gitignore` excluding that private directory. `scripts/package.py` now excludes `.audit` from source packages. No private evidence content was published.
+
+The first complete validation run found an asynchronous cleanup race in `test_unclaimed_segments_expire_and_release_generation`. The test checked generation removal before the producer thread finished. It now waits for `producer_done`. The focused regression passed 1 test in 0.508 seconds.
+
+The isolated Ubuntu VM then passed `python3 scripts/package.py --manifest`, `python3 scripts/package.py --check-manifest`, and `python3 scripts/validate_package.py --run-tests`. The validator passed 429 tests with 2 skips in 203.127 seconds. It reported 89 Python AST checks, 4 Bash checks, 16 JavaScript checks, 14 JSON checks, 48 Markdown-link checks, and 183 manifest files. The log is `/code/voicechat-test-vm/t95-final-package-validation-3-20261212.log`.
+
+A three-test Firefox diagnostic run failed clone-studio navigation and consented-turn playback waits. A repeat of those two tests passed in 95.973 seconds. The intermittent failures remain unexplained. The separate nine-test suite result above used fixtures, not real inference or physical audio.

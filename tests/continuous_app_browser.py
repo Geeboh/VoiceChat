@@ -43,6 +43,8 @@ class AppHandler(BaseHTTPRequestHandler):
         if self.path == "/api/status":
             self.record("GET", None)
             status = {"voice": "fixture-voice", "version": "browser-fixture",
+                "llm": {"configured_model": "fixture-llm", "roles": ["conversation", "delivery"],
+                        "qualification": "fixture only"},
                 "max_audio_seconds": 60, "max_upload_bytes": 2 * 1024 * 1024,
                 "capabilities": {"stt_configured": True, "chat_configured": True,
                     "tts_configured": True, "audio_tools": False, "streaming_pcm_playback": True,
@@ -64,8 +66,21 @@ class AppHandler(BaseHTTPRequestHandler):
             self.respond(200, b'{"active":[],"trash":[],"unknown_entries":0}')
             return
         paths = {"/": "index.html", "/static/style.css": "style.css",
-                 "/static/app.js": "app.js", "/static/continuous-turn.js": "continuous-turn.js",
-                 "/static/clone-studio.js": "clone-studio.js"}
+                 "/static/device-choice.js": "device-choice.js",
+                 "/static/reference-inspection.js": "reference-inspection.js",
+                 "/static/offload.js": "offload.js",
+                 "/static/profiles.js": "profiles.js",
+                 "/static/personas.js": "personas.js",
+                 "/static/pronunciation.js": "pronunciation.js",
+                 "/static/blind-auditions.js": "blind-auditions.js",
+                 "/static/generation-studio.js": "generation-studio.js",
+                 "/static/scene-mixer.js": "scene-mixer.js",
+                 "/static/vocal-palette.js": "vocal-palette.js",
+                 "/static/conversations.js": "conversations.js",
+                 "/static/clone-studio.js": "clone-studio.js",
+                 "/static/continuous-turn.js": "continuous-turn.js",
+                 "/static/app.js": "app.js",
+                 "/static/offload-worker.js": "offload-worker.js"}
         if self.path in paths:
             body = (STATIC / paths[self.path]).read_bytes()
             if self.path == "/":
@@ -108,7 +123,9 @@ window.emitPausyUtterance = () => {
         raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
         body = raw if self.path == "/api/transcribe" else json.loads(raw or b"{}")
         self.record("POST", body)
-        if self.path == "/api/transcribe":
+        if self.path == "/api/session-voice":
+            self.respond(201, b'{"session_id":"fixture-session","voice":"fixture-voice"}')
+        elif self.path == "/api/transcribe":
             gate = getattr(self.server, "transcribe_gate", None)
             if gate:
                 started, release = gate
@@ -134,28 +151,34 @@ window.emitPausyUtterance = () => {
             self.respond(200, json.dumps(reply).encode())
             if gate:
                 finished.set()
-        elif self.path == "/api/chat/segments":
+        elif self.path == "/api/generations":
             gate = getattr(self.server, "segment_gate", None)
+            generation_id = body["generation_id"]
+            segments = getattr(self.server, "segment_records", None) or [
+                {"spoken_text": "First streamed phrase.", "delivery": "Warm."},
+                {"spoken_text": "Second streamed phrase.", "delivery": "Measured."}]
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
             self.end_headers()
 
             def send(record):
-                self.wfile.write(json.dumps(record).encode() + b"\n")
+                self.wfile.write(json.dumps(record, ensure_ascii=False).encode() + b"\n")
                 self.wfile.flush()
 
-            records = getattr(self.server, "segment_records", None)
             try:
-                send(records[0] if records else
-                     {"type": "segment", "spoken_text": "First streamed phrase.", "delivery": "Warm."})
-                if gate:
-                    started, release, finished = gate
-                    started.set()
-                    if not release.wait(15):
-                        return
-                send(records[1] if records else
-                     {"type": "segment", "spoken_text": "Second streamed phrase.", "delivery": "Measured."})
-                send({"type": "done"})
+                for segment_id, segment in enumerate(segments):
+                    send({"version": 1, "type": "segment", "generation_id": generation_id,
+                          "segment_id": segment_id, "spoken_text": segment["spoken_text"],
+                          "delivery": {"instruction": segment["delivery"]}})
+                    if segment_id == 0 and gate:
+                        started, release, finished = gate
+                        started.set()
+                        if not release.wait(15):
+                            return
+                send({"version": 1, "type": "complete", "generation_id": generation_id,
+                      "segment_count": len(segments),
+                      "spoken_text": " ".join(segment["spoken_text"] for segment in segments),
+                      "delivery": {"instruction": segments[-1]["delivery"]}})
             except (BrokenPipeError, ConnectionResetError):
                 pass
             finally:
@@ -187,12 +210,13 @@ class ContinuousAppBrowserTests(unittest.TestCase):
                 page = browser.new_page()
                 static_requests = []
                 page.on("request", lambda request: static_requests.append(request.url))
-                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.goto(f"http://127.0.0.1:{server.server_port}/", wait_until="domcontentloaded")
                 page.locator("#token").fill(TOKEN)
                 page.locator("#login-form button[type=submit]").click()
                 page.wait_for_function("!document.querySelector('#workspace').hidden")
-                page.get_by_role("button", name="Voice Cloning").click()
-                page.wait_for_function("!document.querySelector('#cloning').hidden")
+                page.get_by_role("button", name="Voice Laboratory").click()
+                page.wait_for_function("!document.querySelector('#laboratory').hidden")
+                page.get_by_role("heading", name="Voice cloning").wait_for()
                 page.get_by_text("Voice cloning is disabled by the administrator.", exact=True).wait_for()
                 self.assertTrue(any(url.endswith("/static/clone-studio.js") for url in static_requests))
                 browser.close()
@@ -215,7 +239,7 @@ class ContinuousAppBrowserTests(unittest.TestCase):
             with sync_playwright() as playwright:
                 browser = playwright.firefox.launch(headless=True)
                 page = browser.new_page()
-                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.goto(f"http://127.0.0.1:{server.server_port}/", wait_until="domcontentloaded")
                 page.locator("#token").fill(TOKEN)
                 page.locator("#login-form button[type=submit]").click()
                 page.wait_for_function("!document.querySelector('#workspace').hidden")
@@ -234,7 +258,7 @@ class ContinuousAppBrowserTests(unittest.TestCase):
                 self.assertFalse(page.locator("#save-audio").is_disabled(),
                                  "combined stream audio was not available")
                 requests = self._requests(server)
-                stream = next(item for item in requests if item["path"] == "/api/chat/segments")
+                stream = next(item for item in requests if item["path"] == "/api/generations")
                 speaks = [item for item in requests if item["path"] == "/api/speak"]
                 self.assertEqual([item["body"]["spoken_text"] for item in speaks],
                                  ["First streamed phrase.", "Second streamed phrase."])
@@ -254,10 +278,10 @@ class ContinuousAppBrowserTests(unittest.TestCase):
         server.requests = []
         server.request_condition = threading.Condition()
         server.streaming_segments = True
-        speech = chr(0x1F600) * 2001
+        speech = chr(0x1F600) * 1500
         server.segment_records = [
-            {"type": "segment", "spoken_text": speech, "delivery": "Warm."},
-            {"type": "segment", "spoken_text": "Second streamed phrase.", "delivery": "Measured."},
+            {"spoken_text": speech, "delivery": "Warm."},
+            {"spoken_text": "Second streamed phrase.", "delivery": "Measured."},
         ]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -265,7 +289,7 @@ class ContinuousAppBrowserTests(unittest.TestCase):
             with sync_playwright() as playwright:
                 browser = playwright.firefox.launch(headless=True)
                 page = browser.new_page()
-                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.goto(f"http://127.0.0.1:{server.server_port}/", wait_until="domcontentloaded")
                 page.locator("#token").fill(TOKEN)
                 page.locator("#login-form button[type=submit]").click()
                 page.wait_for_function("!document.querySelector('#workspace').hidden")
@@ -299,7 +323,7 @@ class ContinuousAppBrowserTests(unittest.TestCase):
             with sync_playwright() as playwright:
                 browser = playwright.firefox.launch(headless=True)
                 page = browser.new_page()
-                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.goto(f"http://127.0.0.1:{server.server_port}/", wait_until="domcontentloaded")
                 page.locator("#token").fill(TOKEN)
                 page.locator("#login-form button[type=submit]").click()
                 page.wait_for_function("!document.querySelector('#workspace').hidden")
@@ -311,8 +335,9 @@ class ContinuousAppBrowserTests(unittest.TestCase):
                 self.assertTrue(self._wait_for_count(server, "/api/cancel", 1),
                                 "Stop did not cancel the stream generation")
                 cancel = next(item for item in self._requests(server) if item["path"] == "/api/cancel")
-                stream = next(item for item in self._requests(server) if item["path"] == "/api/chat/segments")
-                self.assertEqual(cancel["body"], {"generation_id": stream["body"]["generation_id"]})
+                stream = next(item for item in self._requests(server) if item["path"] == "/api/generations")
+                self.assertEqual(cancel["body"], {"generation_id": stream["body"]["generation_id"],
+                                                  "session_id": "fixture-session"})
                 release.set()
                 self.assertTrue(finished.wait(5), "cancelled stream fixture did not terminate")
                 self.assertEqual(self._count(server, "/api/speak"), 1,
@@ -340,27 +365,27 @@ class ContinuousAppBrowserTests(unittest.TestCase):
                 pcm_headers = []
                 page.on("response", lambda response: pcm_headers.append(response.headers)
                         if response.url.endswith("/api/speak") else None)
-                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.goto(f"http://127.0.0.1:{server.server_port}/", wait_until="domcontentloaded")
                 self.assertEqual(page.evaluate("window.mediaRequests"), 0)
                 page.locator("#token").fill(TOKEN)
                 page.locator("#login-form button[type=submit]").click()
                 page.wait_for_function("!document.querySelector('#workspace').hidden")
                 self.assertEqual(page.evaluate("window.mediaRequests"), 0)
                 self.assertTrue(page.locator("#record").is_visible())
-                self.assertIn("Review the transcript before sending", page.locator("#chat-form").inner_text())
+                self.assertIn("Push to talk and single-turn hands-free remain available.", page.locator("#chat-form").inner_text())
 
                 consent = page.get_by_role("checkbox", name="I understand the headphone/echo-control requirement and consent to continuous microphone capture.")
                 consent.check()
                 self.assertEqual(page.evaluate("window.mediaRequests"), 0)
-                pause = page.get_by_role("slider", name="Pause before sending a turn (milliseconds)")
-                self.assertEqual(pause.input_value(), "650")
+                pause = page.locator("#pause-tolerance")
+                self.assertEqual(pause.input_value(), "1600")
                 pause.focus()
-                for _ in range(11):
-                    pause.press("ArrowRight")
+                for _ in range(2):
+                    pause.press("ArrowLeft")
                 self.assertEqual(pause.input_value(), "1200")
-                self.assertEqual(page.locator("output[for=continuous-pause]").inner_text(), "1200 ms")
-                page.get_by_role("button", name="Start hands-free").click()
-                page.wait_for_function("document.querySelector('#continuous-status').textContent === 'listening'")
+                self.assertEqual(page.locator("#pause-value").inner_text(), "1.2 seconds")
+                page.locator("#continuous-turn").get_by_role("button", name="Start hands-free").click()
+                page.wait_for_function("document.querySelector('#continuous-turn [role=status]').textContent === 'listening'")
                 self.assertEqual(page.evaluate("window.mediaRequests"), 1)
                 page.evaluate("sourceContext.resume(); window.emitPausyUtterance()")
                 self.assertTrue(self._wait_for_count(server, "/api/transcribe", 1), "first transcription was not requested")
@@ -385,16 +410,19 @@ class ContinuousAppBrowserTests(unittest.TestCase):
                 self.assertEqual(len(chats), 2)
                 self.assertEqual(len(speaks), 2)
                 self.assertEqual(len(cancels), 1)
-                generations = [item["headers"]["x-generation-id"] for item in transcriptions]
-                self.assertTrue(all(generations))
-                self.assertNotEqual(generations[0], generations[1])
-                self.assertEqual([item["body"]["generation_id"] for item in chats], generations)
-                self.assertEqual([item["body"]["generation_id"] for item in speaks], generations)
+                transcription_ids = [item["headers"]["x-generation-id"] for item in transcriptions]
+                chat_generations = [item["body"]["generation_id"] for item in chats]
+                self.assertTrue(all(transcription_ids + chat_generations))
+                self.assertEqual(len(set(transcription_ids)), 2)
+                self.assertEqual(len(set(chat_generations)), 2)
+                self.assertTrue(set(transcription_ids).isdisjoint(chat_generations))
+                self.assertEqual([item["body"]["generation_id"] for item in speaks], chat_generations)
                 self.assertEqual([item["body"]["message"] for item in chats],
                                  ["Fixture phrase one, pause, phrase two.", "Second fixture utterance."])
                 self.assertEqual([item["body"]["spoken_text"] for item in speaks],
                                  ["First fixture reply, still speaking.", "Second fixture reply completed."])
-                self.assertEqual(cancels[0]["body"], {"generation_id": generations[0]})
+                self.assertEqual(cancels[0]["body"],
+                                 {"generation_id": chat_generations[0], "session_id": "fixture-session"})
                 self.assertEqual(transcriptions[0]["headers"]["content-type"], "audio/wav")
                 for request in transcriptions:
                     wav = request["body"]
@@ -412,17 +440,17 @@ class ContinuousAppBrowserTests(unittest.TestCase):
                                  ["Fixture phrase one, pause, phrase two.", "Second fixture utterance."])
 
                 page.get_by_role("button", name="Stop listening").click()
-                page.wait_for_function("document.querySelector('#continuous-status').textContent === 'stopped: user-stop'")
+                page.wait_for_function("document.querySelector('#continuous-turn [role=status]').textContent === 'stopped'")
                 self.assertEqual(page.evaluate("window.mockStream.getAudioTracks()[0].readyState"), "ended")
                 self.assertEqual(page.evaluate("window.mediaRequests"), 1)
                 self.assertFalse(consent.is_checked(), "Stop must clear prior consent")
                 self.assertTrue(consent.is_enabled(), "Stop must allow a deliberate new consent")
-                start = page.get_by_role("button", name="Start hands-free")
+                start = page.locator("#continuous-turn").get_by_role("button", name="Start hands-free")
                 self.assertTrue(start.is_disabled(), "Capture must wait for fresh consent")
                 consent.check()
                 self.assertFalse(start.is_disabled(), "Fresh consent must enable capture")
                 start.click()
-                page.wait_for_function("document.querySelector('#continuous-status').textContent === 'listening'")
+                page.wait_for_function("document.querySelector('#continuous-turn [role=status]').textContent === 'listening'")
                 self.assertEqual(page.evaluate("window.mediaRequests"), 2)
                 page.evaluate("window.silenceWaitStart = performance.now()")
                 page.wait_for_function("performance.now() - window.silenceWaitStart > 900", timeout=2000)
@@ -432,12 +460,12 @@ class ContinuousAppBrowserTests(unittest.TestCase):
                 page.wait_for_function("document.querySelector('#playback-state').textContent === 'Ready to listen'")
                 requests = self._requests(server)
                 restarted = next(item for item in requests if item["path"] == "/api/transcribe" and
-                                 item["headers"]["x-generation-id"] not in generations)
+                                 item["headers"]["x-generation-id"] not in transcription_ids)
                 self.assertEqual(self._count(server, "/api/chat"), 3)
                 self.assertEqual(self._count(server, "/api/speak"), 3)
                 self.assertEqual(restarted["body"][:4], b"RIFF")
                 page.get_by_role("button", name="Stop listening").click()
-                page.wait_for_function("document.querySelector('#continuous-status').textContent === 'stopped: user-stop'")
+                page.wait_for_function("document.querySelector('#continuous-turn [role=status]').textContent === 'stopped'")
                 self.assertEqual(page.evaluate("window.mockStream.getAudioTracks()[0].readyState"), "ended")
         finally:
             server.shutdown()
@@ -458,13 +486,13 @@ class ContinuousAppBrowserTests(unittest.TestCase):
                 browser = playwright.firefox.launch(headless=True)
                 context = browser.new_context()
                 page = context.new_page()
-                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.goto(f"http://127.0.0.1:{server.server_port}/", wait_until="domcontentloaded")
                 page.locator("#token").fill(TOKEN)
                 page.locator("#login-form button[type=submit]").click()
                 page.wait_for_function("!document.querySelector('#workspace').hidden")
                 page.get_by_role("checkbox", name="I understand the headphone/echo-control requirement and consent to continuous microphone capture.").check()
-                page.get_by_role("button", name="Start hands-free").click()
-                page.wait_for_function("document.querySelector('#continuous-status').textContent === 'listening'")
+                page.locator("#continuous-turn").get_by_role("button", name="Start hands-free").click()
+                page.wait_for_function("document.querySelector('#continuous-turn [role=status]').textContent === 'listening'")
                 page.evaluate("sourceContext.resume(); window.emitTone(500)")
                 self.assertTrue(started.wait(8), "transcription request did not reach the fixture")
                 requests = self._requests(server)
@@ -486,8 +514,7 @@ class ContinuousAppBrowserTests(unittest.TestCase):
                 self.assertEqual(self._count(server, "/api/chat"), 0,
                                  "a cancelled transcription dispatched a chat request")
 
-                page.get_by_role("button", name="Stop listening").click()
-                page.wait_for_function("document.querySelector('#continuous-status').textContent === 'stopped: user-stop'")
+                page.wait_for_function("document.querySelector('#continuous-turn [role=status]').textContent === 'stopped'")
                 self.assertEqual(page.evaluate("window.mockStream.getAudioTracks()[0].readyState"), "ended")
                 release.set()
         finally:
@@ -509,13 +536,13 @@ class ContinuousAppBrowserTests(unittest.TestCase):
                 browser = playwright.firefox.launch(headless=True)
                 context = browser.new_context()
                 page = context.new_page()
-                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.goto(f"http://127.0.0.1:{server.server_port}/", wait_until="domcontentloaded")
                 page.locator("#token").fill(TOKEN)
                 page.locator("#login-form button[type=submit]").click()
                 page.wait_for_function("!document.querySelector('#workspace').hidden")
                 page.get_by_role("checkbox", name="I understand the headphone/echo-control requirement and consent to continuous microphone capture.").check()
-                page.get_by_role("button", name="Start hands-free").click()
-                page.wait_for_function("document.querySelector('#continuous-status').textContent === 'listening'")
+                page.locator("#continuous-turn").get_by_role("button", name="Start hands-free").click()
+                page.wait_for_function("document.querySelector('#continuous-turn [role=status]').textContent === 'listening'")
                 page.evaluate("sourceContext.resume(); window.emitTone(500)")
                 self.assertTrue(self._wait_for_count(server, "/api/chat", 1),
                                 f"chat request did not reach the fixture: {[item['path'] for item in self._requests(server)]}")
@@ -527,7 +554,8 @@ class ContinuousAppBrowserTests(unittest.TestCase):
                 self.assertTrue(self._wait_for_count(server, "/api/cancel", 1),
                                 "stopping the run did not cancel its generation")
                 cancel = next(item for item in self._requests(server) if item["path"] == "/api/cancel")
-                self.assertEqual(cancel["body"], {"generation_id": generation})
+                self.assertEqual(cancel["body"],
+                                 {"generation_id": generation, "session_id": "fixture-session"})
 
                 release.set()
                 self.assertTrue(finished.wait(5), "the held chat response did not finish")
@@ -563,7 +591,7 @@ class ContinuousAppBrowserTests(unittest.TestCase):
                 pcm_headers = []
                 page.on("response", lambda response: pcm_headers.append(response.headers)
                         if response.url.endswith("/api/speak") else None)
-                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.goto(f"http://127.0.0.1:{server.server_port}/", wait_until="domcontentloaded")
                 page.locator("#token").fill(TOKEN)
                 page.locator("#login-form button[type=submit]").click()
                 page.wait_for_function("!document.querySelector('#workspace').hidden")
@@ -618,12 +646,12 @@ class ContinuousAppBrowserTests(unittest.TestCase):
                 pcm_headers = []
                 page.on("response", lambda response: pcm_headers.append(response.headers)
                         if response.url.endswith("/api/speak") else None)
-                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.goto(f"http://127.0.0.1:{server.server_port}/", wait_until="domcontentloaded")
                 page.locator("#token").fill(TOKEN)
                 page.locator("#login-form button[type=submit]").click()
                 page.wait_for_function("!document.querySelector('#workspace').hidden")
                 page.locator("#record").click()
-                page.wait_for_function("document.querySelector('#record-status').textContent === 'Recording locally…'")
+                page.wait_for_function("document.querySelector('#record-status').textContent === 'Recording push-to-talk audio locally…'")
                 page.evaluate("""async () => {
                   await sourceContext.resume();
                   await new Promise(resolve => {
