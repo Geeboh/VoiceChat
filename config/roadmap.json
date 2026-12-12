@@ -2,14 +2,14 @@
   "schema_version": 1,
   "reviewed_date": "2026-12-09",
   "project": "VoiceChat",
-  "next_action": "Follow prompts/RECONCILE-M1-VM.md. Preserve the reported OMP browser work and current test VM. Integrate and publish reviewed source, then complete real VM lifecycle and CPU STT checks. Inspect VM GPU access before pinned native TTS preparation. Keep physical, LAN, listening, and Proxmox acceptance separate. CT581 is removed and must not be recreated.",
+  "next_action": "Preserve the published integration, current VM and owner-reported ready CT582. Follow prompts/GPU-LXC-OMP.md to verify authenticated client SSH and native Radeon inference. Future new GPU guests use create-voicechat-gpu-lxc.sh --apply with an interactive next-free-cluster-ID default and automatic dedicated key preparation inside root@CT580; explicit --ctid supports automation and is required for resume. Continue general VM lifecycle/source checks and keep physical, LAN and listening evidence separate.",
   "milestones": [
     {
       "id": "M0",
       "name": "Reproducible foundation and lifecycle",
       "status": "implemented_target_acceptance_pending",
       "depends_on": [],
-"requirements": ["D01", "D02", "D03", "D04", "D05", "D06", "D10", "D11"],
+"requirements": ["D01", "D02", "D03", "D04", "D05", "D06", "D10", "D11", "D12"],
       "gate": "In an isolated Ubuntu 24.04 VM with a separate source checkout and installed application, install, repeat, recover an interrupted stage, update, roll back, and verify data-preserving uninstall. Use snapshots for clean states. Actual Proxmox LXC device, mount, and identity acceptance is separate; label simulated nested-Proxmox evidence as simulation."
     },
     {
@@ -117,6 +117,15 @@
     }
   ],
   "development_environment": "isolated_test_vm",
+  "authorized_gpu_target": {
+    "authorized_date": "2026-12-10",
+    "environment": "new_unprivileged_proxmox_lxc",
+    "ctid_selection": "interactive_proxmox_next_free_cluster_vmid_default_or_explicit_ctid",
+    "owner_reported_ctid": 582,
+    "status": "owner_reported_ready_for_omp_after_compatibility_recovery_client_login_and_inference_pending",
+    "scope": "native preparation, necessary compilation, GPU inference and integration",
+    "instructions": "docs/GPU-TEST-LXC.md"
+  },
   "parallel_feature_plan": "voice-tools-roadmap.json",
   "milestone_policy": "Preserve M IDs. Implementation dependencies do not globally block independent work on unrelated target acceptance."
 }

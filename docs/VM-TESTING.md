@@ -1,6 +1,6 @@
 # Isolated Ubuntu VM testing
 
-Use an isolated Ubuntu 24.04 VM for application builds, native compilation, installation, integration, and destructive lifecycle tests. Keep the development checkout on the host. Clone the tested revision into the VM separately from `/opt/voicechat`.
+Use an isolated Ubuntu 24.04 VM for general application builds, package checks and destructive lifecycle tests. Keep the development checkout on the host. Clone the tested revision into the VM separately from `/opt/voicechat`. The owner's 2026-12-10 request also authorizes native runtime preparation and GPU inference/integration tests in a new shared-Radeon LXC with OMP SSH access; use [GPU-TEST-LXC.md](GPU-TEST-LXC.md) for that target. This exception does not turn historical or fixture results into GPU evidence.
 
 ## Create and start the VM
 
