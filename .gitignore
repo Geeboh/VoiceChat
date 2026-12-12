@@ -8,6 +8,7 @@ __pycache__/
 dist/
 build/
 local/
+.audit/
 *.gguf
 *.bin
 *.wav
@@ -18,4 +19,4 @@ local/
 *.key
 *.pem
 *.log
-.codegraph/
+.runtime/

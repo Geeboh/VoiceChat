@@ -153,7 +153,7 @@ def validate(root=ROOT, *, tests=False, manifest=True):
         env = os.environ.copy()
         env["PYTHONPATH"] = str(root / "src")
         env["PYTHONDONTWRITEBYTECODE"] = "1"
-        result = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v"], cwd=root, env=env, timeout=600)
+        result = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v"], cwd=root, env=env, timeout=900)
         counts["unittest_exit_code"] = result.returncode
         if result.returncode:
             failures.append("Unit/fixture tests failed")

@@ -158,7 +158,8 @@ class ClientPairTests(PrivateDirectoryTest):
 
     def test_unowned_directory_and_symlink_parent_are_not_adopted(self):
         target = self.root / ".ssh" / "voicechat" / "ct-582"
-        target.mkdir(parents=True, mode=0o700)
+        for directory in (target.parent.parent, target.parent, target):
+            directory.mkdir(mode=0o700)
         with patch.object(key, "keygen") as generate, self.assertRaisesRegex(key.KeyErrorSafe, "unowned"):
             self.prepare()
         generate.assert_not_called()

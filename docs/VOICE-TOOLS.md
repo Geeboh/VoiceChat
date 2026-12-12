@@ -1,9 +1,10 @@
 # LLM-operated voice tools
 
-Status: **contract and implementation handoff**. The offline catalog/manual helper is
-provided; the running application does not yet expose these tools to its conversation
-LLM. Read `execution_connected: false` literally. A catalog entry is not a working
-cloning, conversion, persona, or administration endpoint.
+Enable `llm.read_only_voice_tools` for discovery on a local server that supports tool calls.
+Leave it off for ordinary single-call turns. Session preset changes also require
+`llm.allow_session_voice_writes` and an explicit user grant in the current session.
+The offline catalog includes proposed operations. Only definitions returned by the
+running broker are callable.
 
 The request is to let the conversational LLM use the application's voice functionality:
 select voices, change supported parameters, clone a selected user reference, replay or
@@ -26,11 +27,15 @@ serve the browser UI, LLM tools, optional CLI and optional MCP adapter.
 | [Work plan](../config/voice-tools-roadmap.json) | Independent VT tasks and separate implementation, automated, VM and listening gates |
 | [Integration kickoff](../prompts/VOICE-TOOLS-IMPLEMENTATION.md) | Reconcile the active checkout and implement the first complete vertical slice |
 
-The existing `backends.chat()` sends no `tools` definition and reads only message
-content. `parse_performance()` accepts exactly `spoken_text` and `delivery`. The
-application's audio inventory is not yet a persistent voice/persona registry. Keep
-those facts visible while implementing this extension; do not add extra action fields
-to the current final-speech parser and assume that they execute.
+The same configured model can query the broker before producing final speech.
+It can read capabilities, manuals and built-in presets. An explicit session grant
+also lets it inspect measured audio properties of one authorized reference. The
+result does not expose the file or its transcript.
+`POST /api/voice-tools` accepts `{"name":"voice_tools_list","arguments":{}}` under the
+same bearer and origin checks as chat. No argument grants authority. Tool results
+remain separate from `spoken_text` and `delivery`. A listed preset is not a saved
+persona or proof of voice quality. With session writes enabled, selection and undo
+change the session only. They never rewrite the library.
 
 ## One application service layer, several interfaces
 
@@ -47,6 +52,22 @@ flowchart TD
     R --> D[Capability and manual discovery]
     D --> O
 ```
+
+## Capability-based execution targets
+
+Each operation advertises a versioned capability snapshot and eligible execution
+targets. Bounded browser work may use a Web Worker, WebAssembly or WebGPU when the
+actual browser reports and passes the required capability probe. A separately
+installed native desktop worker is optional, explicitly paired and versioned; it is
+not a prerequisite for browser operation. The broker chooses only a target that
+supports the requested operation and its data/security constraints. Report unavailable
+capabilities or an authorized fallback; never silently switch from GPU to CPU, from
+local to remote, or from one voice/model to another.
+
+The conversational LLM discovers every implemented, user-authorized domain operation
+through the versioned catalog, selected schemas and retrievable manuals. “Full access”
+means parity with permitted application operations through the shared broker. It never
+means shell access, arbitrary paths/URLs, hidden handlers or model-supplied grants.
 
 The broker executes named domain operations with validated data. It does not run a
 shell supplied by the model. Runtime preparation is a named, pinned catalog operation

@@ -1,6 +1,44 @@
 # Project state
 
-Last consolidated: 2026-12-10. Package version: `0.1.0-bootstrap`.
+Last consolidated: 2026-12-12. Package version: `0.1.0-bootstrap`.
+
+## CT582 native inference evidence
+
+Authenticated to the authorized CT582 guest as `omp`. The account has the `render`
+and `host-data` groups. `/dev/dri/renderD128` was accessible as `root:render` mode
+`0660`; PCI `1002:731f` was Navi10 RX 5700 XT on `amdgpu`. RADV Mesa 25.2.8 listed
+the Radeon and llvmpipe. Native TTS explicitly selected the Radeon with
+`MESA_VK_DEVICE_SELECT=1002:731f!`.
+
+Pinned Qwen3-TTS CustomVoice and codec produced 24 kHz mono PCM. Cold first PCM was
+3,677.32 ms. Warm first PCM was 55.82–71.63 ms, with RTF 0.2128–0.2187. A 40.8
+second utterance had 100.161 ms first PCM and 0.213952 RTF. Cancellation closed the
+stream and the next request completed. These are single-run results, not a controlled
+comparison with the historical baseline. Seven audition files remain as lossless FLAC
+in the private CT582 acceptance directory; no listening ratings exist.
+
+Pinned CPU whisper.cpp transcribed known speech in 0.958 seconds. During concurrent
+GPU TTS, STT completed in 1.016 seconds and TTS returned HTTP 200 with 1,578,240 PCM
+bytes. Idle device-wide memory stayed stable over 15 seconds. Stopping and restarting
+only `voicechat-tts` restored its health. Device-wide GTT fell from 2,889,908,224 to
+13,930,496 bytes; VRAM remained 11,681,792 bytes. These are not per-process readings.
+
+CT582 has no configured production LLM endpoint. The dedicated HTTPS proxy now
+passes CA-verified health checks from another LAN guest. Its API rejected a missing
+token and an untrusted origin. These checks do not establish browser audio playback.
+A temporary VM app subsequently completed one API turn using real CT582 CPU STT,
+the VM's local `qwen3:4b`, and CT582 Radeon TTS. It produced 8 seconds of mono PCM.
+This was not a production configuration, a browser playback test or C11 qualification.
+Offline analysis of a private CT582 diagnostic archive confirmed application liveness
+and identified the missing LLM endpoint. On the Ubuntu VM, automated Firefox exercised
+segmented playback, Stop, the next turn and explicit fallback with fixture audio.
+Neither result establishes a production browser conversation.
+A second native API replay used a local BF16 candidate, known speech and two
+GPU-synthesized replies. Both lossless FLAC round-trips matched the PCM. The
+short-text optimizer comparison found no reason to enable memory priority or the
+graphics queue. See [measurements and limitations](docs/VALIDATION.md). Production
+model qualification, wider contention tests, Windows/Firefox, physical audio and
+listening remain open. Raw logs and audition files remain private.
 
 ## Authorized GPU test LXC
 
@@ -18,9 +56,10 @@ frozen resume identity cannot be replaced silently.
 The owner then supplied an actual `ready_for_omp` handoff for CT582 at source
 `b6ee04a4cf2e4b84de67b45abeab62e5c178a38d`, after temporary compatibility recovery.
 Its package/account/SSH-service, model-store and physical render/Vulkan access checks
-passed. This is owner-reported target evidence. The first authenticated OMP-client
-connection, native GPU inference and Windows/Firefox physical audio/listening remain
-pending. No live keys, private handoff, guest address or host logs are published here.
+passed. Later authenticated OMP access, native Radeon TTS, known-speech CPU STT, and
+concurrent STT/TTS passed on 2026-12-10. Corrected-source provisioning, full app
+integration, Windows/Firefox physical audio, and listening remain pending. No live
+keys, private handoff, guest address, or host logs are published here.
 
 Permanent remediation handles Proxmox's architecture column in `pveam available`,
 raw-comment/encoded description serialization and guarded reconciliation after a
@@ -54,11 +93,11 @@ test VM; earlier instructions to adopt a running CT 581 are superseded. Nesting 
 enabled, and GPU tests must be attempted using actual discovered access. See
 `docs/DEVELOPMENT-ENVIRONMENT.md`.
 
-The voice-tools and audio-scene extension adds machine-readable contracts, two
-model-facing manuals, an offline discovery helper, schemas, a preset catalog and a
-parallel VT/SA implementation plan. **It does not connect live tool calls or implement
-cloning/refinement, scene rendering or effects.** See `docs/VOICE-TOOLS.md`,
-`docs/SCENE-AUDIO.md` and `config/voice-tools-roadmap.json`.
+The opt-in voice-tool broker supports discovery, manuals, preset lookup and
+session voice state. Letting the model select or undo a voice requires administrator permission
+and a user grant for that session. The offline catalog also describes future tools;
+listing one does not make it callable. Persistent personas, clone refinement and
+scene rendering are separate work. See `docs/VOICE-TOOLS.md` and `docs/SCENE-AUDIO.md`.
 
 The owner reported OMP commit `fe3af5dc81` and subsequent browser checkpoint commits
 `90484be`, `7d84de9` and `aca8127` in a separate active checkout. At this handoff check,
@@ -167,21 +206,62 @@ pending until those target profiles are exercised.
 
 ## Active milestones
 
-M0 implementation exists. A single install from this local source archive succeeded in
-the isolated Ubuntu 24.04 VM. Fresh GitHub install, update/rollback, restore, uninstall,
-and repeatable lifecycle acceptance remain pending. Production Proxmox acceptance is
-separate.
+M0 has passed repeat install, update, recovery after an injected candidate startup
+failure, explicit rollback, preservation-checked uninstall and reinstall in the
+disposable Ubuntu VM. The successful GitHub install resumed after interrupted
+package configuration. It is not evidence of an uninterrupted pristine install.
+See [the lifecycle evidence](docs/VALIDATION.md). Real Proxmox provisioning is separate.
 
 M1 remains open. Playwright Chromium exercised the current source checkout over a
 trusted test HTTPS endpoint with local Qwen3:4b CPU inference and loopback STT/TTS
-fixtures. The browser displayed a real model reply, played fixture PCM, and completed
-save/export/Trash/restore. Real STT/TTS, physical audio quality, installed-release
-integration, diagnostics, and remaining M1 acceptance are still pending. CPU inference
-and hardware-independent tests remain valid if VM GPU passthrough is unavailable.
+fixtures. A later headed Firefox run completed a turn with native speech backends
+and virtual audio, as described under [next steps](#next-implementation-step).
+Physical audio, sustained playback and production model qualification remain open.
 
-M2 remains unimplemented until source supports its continuous conversation state
-machine, incremental segmentation, bounded queues, and generation-wide cancellation.
-The GPU test matrix remains a separate requirement for GPU optimization claims.
+The installed Ubuntu VM service is version `0.1.0-bootstrap` and selects local
+Ollama `qwen3:4b`. Its serving identity is missing, so it does not satisfy the
+production model-qualification gate.
+
+M2 includes hands-free capture, bounded segments and generation cancellation. With
+strict `llm.framed_segments`, a complete validated frame can reach TTS before the
+rest of the answer arrives. The default strict mode still waits for the complete
+answer. Physical barge-in and upstream compute-stop acceptance remain open. VT1
+supports ephemeral session selection and undo without granting persistent writes.
+
+Continuous capture can stay armed through transcription, reply and playback.
+The Ubuntu VM Firefox continuous-app fixture suite passed 9 tests on 2026-12-12.
+It covers synthetic capture, cancellation, rearming, segmented playback and UI
+interactions. Stop, permission loss and network loss require a deliberate restart.
+Synthetic input does not establish physical speaker or microphone behavior.
+
+Conversation snapshots are explicit, local and text-only. Users can name,
+search, restore, export and delete them. System status can list models from
+the configured local endpoint without changing the model. A listing is not
+an owner judgment about that model or its serving configuration.
+
+Voice Laboratory can connect a separate Base worker, register a consented
+reference and audition new text. The Ubuntu Firefox integration exercised
+registration, playback and removal with a fixture Base worker. Separately, CT582
+registered a synthetic spoken reference and synthesized new text on RADV. A
+fresh worker reconstructed the same registration and produced a lossless audition.
+This does not establish speaker identity or expressive cloning.
+
+The Library can now restore a portable audio pack without overwriting an existing
+asset. For an authorized reference, it can measure duration, sample rate, channels,
+peak and silence locally. The user can grant or revoke model inspection for that
+one reference in the current session. Neither action registers a cloned voice.
+
+Library retention requires a fresh preview and exact confirmation. An Ubuntu
+Firefox test moved one aged Studio output to Trash and restored it. Retention
+never purges, changes model storage, or runs in the background.
+An isolated Firefox 159 run inspected a reference with model tools disabled.
+The microphone selector also passed a Firefox test with simulated device changes.
+The next capture uses the system default if the selected input disappears.
+
+The Audio Library can measure peak and RMS locally without uploading the clip.
+The user selects a browser worker or an available WebGPU adapter. Failure on
+the selected target does not switch execution to another target. This is clip
+analysis, not browser speech inference or a native desktop worker.
 
 ## Unresolved inputs
 
@@ -191,18 +271,25 @@ production LLM base URL, exact model ID, authentication method, structured-outpu
 support, and response speed remain unspecified. Do not embed an invented endpoint
 or credentials in the package. The published source contains no live endpoint or
 qualified production model configuration.
-- The guest LAN address or DNS name and Windows trust policy need site-specific setup.
+- The CT582 test endpoint has working LAN HTTPS. Trust on the Windows client is unverified.
 - Human voice/style ratings and preferred assistant/reference voice are not recorded.
 - Cloning quality, CPU STT quality/latency, sustained browser playback, long idle tests,
   double-talk behavior and complete cancellation remain to be measured.
 
 ## Next implementation step
 
-Use the [M1 VM continuation prompt](prompts/RECONCILE-M1-VM.md). Preserve the running
-QEMU VM if it remains healthy. Publish reviewed integration work and run actual GitHub
-installation, lifecycle, and CPU STT checks in the test VM. Inspect GPU exposure before
-attempting pinned native TTS preparation. Continue independent M2 and VT1 implementation
-while target-only gates remain pending. The first voice-tool slice is discovery, supported
-session voice selection, audition, and undo. Persistent personas and clones and the bounded
-scene layer follow. Do not treat schemas or documentation as live tools or a completed
-product. Do not treat unavailable external LXC access as a global development blocker.
+Keep the existing QEMU VM and CT582. A pristine Ubuntu 24.04.5 VM installed
+`85a2377` directly from GitHub with an empty guest-local model store. The same
+guest repeated the install, updated to `cb077a4`, recovered from a failed candidate,
+rolled back and reinstalled. Config, state and model sentinels survived uninstall.
+A headed Firefox run on `2440b76` completed a known-speech
+turn using real STT, the VM's local protocol-test LLM, Radeon TTS and virtual output.
+Generation through playback took 27.098 s. See [measured stages](docs/VALIDATION.md).
+Repeat with the qualified production checkpoint. Keep Windows listening separate.
+Voice Laboratory supports revisioned persona preferences and a private speech-only
+dictionary. A persona binds to a saved profile revision, not to a new model or a
+cloned voice. Continue the separate clone, tool, scene and physical listening gates.
+
+## Continuation checkpoint, 2026-12-12
+
+The isolated Ubuntu VM passed 429 tests with 2 skips and validated a 183-file manifest. `scripts/package.py` excludes `.audit/`, which contains private acceptance evidence. A test now waits for asynchronous generation cleanup before asserting release. Two intermittent Firefox tests passed on rerun, but the full suite still has unexplained flakes. See [validation evidence](docs/VALIDATION.md). Production LLM qualification, GPU cleanup across lifecycle operations, Windows/Firefox trust, physical audio and listening remain open.

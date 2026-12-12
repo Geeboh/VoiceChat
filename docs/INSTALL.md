@@ -120,6 +120,7 @@ your actual local LLM deployment. The foundation uses an OpenAI-compatible endpo
   "api_key_env": "",
   "timeout_seconds": 120,
   "json_response_format": false,
+  "strict_json_schema": false,
   "max_tokens": 1024,
   "reasoning_effort": ""
 }
@@ -127,8 +128,10 @@ your actual local LLM deployment. The foundation uses an OpenAI-compatible endpo
 
 Those uppercase values are placeholders, not a working default. Ollama can be used
 through its supported OpenAI-compatible route; a native Ollama adapter is planned.
-Enable `json_response_format` only after confirming the endpoint/model supports that
-request field. `reasoning_effort` is omitted when empty. Set it only to a value
+Enable `json_response_format` for JSON-object support. This keeps explicit turns.
+Enable `strict_json_schema` only after testing strict structured output with streaming
+on the selected endpoint. That setting takes precedence and enables segmented turns.
+`reasoning_effort` is omitted when empty. Set it only to a value
 supported by the selected backend (`none`, `low`, `medium`, or `high`). The application
 still validates the returned object when structured response format is false.
 
@@ -143,14 +146,14 @@ voicechatctl doctor
 
 ## Install the pinned TTS worker
 
-Run this inside the isolated Ubuntu VM only after the physical RX5700XT/RADV Navi10
-device is actually exposed and accessible there. Nesting alone does not prove access.
+Run this in the isolated Ubuntu VM when the physical RX 5700 XT is available there,
+or in the dedicated CT582 GPU test guest. Verify device access as the service account.
 This preparer qualifies the pinned Radeon/Vulkan path; it rejects llvmpipe and does
 not provide a CPU qualification mode. If the device is unavailable, record the observed
 limitation and continue CPU STT, lifecycle, protocol and independent implementation
 work. Do not detach or rebind the parent GPU to make the test pass.
 
-With the model store mounted and device access verified, run as root inside the VM:
+With the model store mounted and device access verified, run as root in that guest:
 
 ```bash
 bash /opt/voicechat/current/scripts/prepare-runtime.sh --jobs 4 --install-service
@@ -161,9 +164,9 @@ pinned qwentts.cpp source/GGML revision and verifies both pinned GGUF sizes/SHA2
 It reuses already correct shared model files. It installs an owned systemd service
 with an accessible working directory and performs silent representative warm-up.
 
-The new build explicitly links GGML statically to make binary deployment complete.
-That is a recorded build-profile change from the original preflight, and needs a
-target-machine smoke/latency comparison. It is not represented as already benchmarked.
+The build links GGML statically. CT582 exercised this profile with the pinned
+model and codec. See [measured timings and limits](VALIDATION.md); the historical
+preflight used a different build and is not an interchangeable latency baseline.
 
 An occupied port8080 belongs to a process, not to an environment-variable experiment.
 Inspect it before replacing the old worker:
@@ -187,6 +190,26 @@ cat /var/lib/voicechat/tts-ready.json
 Model loading and warm-up must finish before evaluating the first conversational turn.
 Do not interpret the diagnostic “first PCM” figure as browser audible onset.
 
+### Optional Base voice cloning
+
+Install this only on a guest with the verified pinned Vulkan runtime and a
+mounted model store. Base downloads a separate 2,079,448,256-byte talker when
+absent and verifies the cached codec. Check GPU and RAM headroom before
+starting a second model on a shared device.
+
+```bash
+sudo python3 /opt/voicechat/current/scripts/prepare-clone-runtime.py --install-service
+sudo systemctl start voicechat-tts-base
+```
+
+Preparation does not start or enable the unit. In `/etc/voicechat/config.json`,
+set `clone_studio.enabled` to `true`, `clone_studio.base_url` to
+`http://127.0.0.1:8082` and `clone_studio.model_id` to `qwen3-tts-base`.
+Restart `voicechat`, then connect in Voice Laboratory. Register only a reference
+you have permission to use. Base does not support delivery instructions. Leave
+the conversational TTS configuration unchanged. Stop `voicechat-tts-base` to
+release the Base model without removing saved references.
+
 ## Install local speech recognition
 
 Run as root inside the VM:
@@ -202,7 +225,8 @@ See [STT details](STT.md).
 
 The browser records explicitly, the application normalizes the submitted audio to
 16 kHz mono WAV, and the local whisper.cpp `/inference` endpoint transcribes it.
-The transcript is editable before Send. Hands-free VAD/turn taking is a later gate.
+The transcript is editable before Send. Continuous mode requires separate consent;
+its synthetic microphone checks do not qualify real speaker echo or double-talk.
 
 ## LAN HTTPS and Windows/Firefox
 

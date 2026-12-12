@@ -137,6 +137,18 @@ class AssetBoundaryTests(unittest.TestCase):
                 probe(playlist, 600)
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")
+    def test_mislabeled_audio_is_not_archived_or_transcribed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            assets = Assets(root / "assets")
+            with self.assertRaisesRegex(AssetError, "filename extension"):
+                assets.import_audio(self.wav(), "reference.flac")
+            self.assertEqual(assets.inventory()["active"], [])
+            with self.assertRaisesRegex(AssetError, "filename extension"):
+                assets.stt_wav(self.wav(), ".webm", root)
+            self.assertFalse((root / "normalized.wav").exists())
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")
     def test_stt_decode_limit_does_not_trust_reported_duration(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

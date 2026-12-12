@@ -22,7 +22,8 @@ and inference tests; see [the GPU target launcher](docs/GPU-TEST-LXC.md) and
 The new [LLM voice-tools design](docs/VOICE-TOOLS.md) and
 [interactive audio-scene design](docs/SCENE-AUDIO.md) cover reusable user clones,
 reference-bank refinement, personas, spatial sound, environments, effects and journeys.
-Their catalogs/manuals are specifications, not enabled runtime tools.
+The optional local LLM broker exposes six read-only discovery tools. The remaining
+voice and scene catalog entries are specifications, not executable operations.
 
 **Model requirement:** all runtime LLM roles and fallback targets must follow the
 [uncensored model policy](docs/UNCENSORED-MODELS.md). VoiceChat adds no content
@@ -39,7 +40,7 @@ moderation or silent sanitization; actual model qualification remains pending.
 | Browser foundation | Typed conversation, automatic freeform delivery directions, streamed TTS playback, arbitrary-direction auditions, audio assets and Trash |
 | LAN access | Dedicated local HTTPS proxy setup; Windows/Firefox trust instructions |
 | Build specification | Requirements, architecture, schemas, decisions, test gates, roadmap, review prompts and implementation kickoff |
-| Still to build/validate | Continuous VAD/turn taking, streaming LLM segmentation, complete barge-in, persistent conversation/profile UX, cloning workflow, optimizer UI and mature archive policy |
+| Still to build/validate | Continuous VAD and turn taking, complete barge-in, persistent conversation/profile UX, cloning workflow, optimizer UI and mature archive policy |
 
 Read [the current state](PROJECT_STATE.md) and [foundation scope](docs/APP-FOUNDATION.md)
 before treating any planned feature as available.

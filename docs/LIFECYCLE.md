@@ -91,8 +91,11 @@ Test the provisioner only in an isolated nested Proxmox environment with test st
 2. Acquire a guest lifecycle lock, verify fixed managed locations, and record
    stages in a structured lifecycle log. Re-running a failed install rechecks
    actual state rather than trusting a previous success flag.
-3. Install guest packages with bounded APT timeouts/retries. An optional HTTP
-   cache is configured without intercepting HTTPS APT traffic.
+3. Fetch package indexes and dependencies with bounded network retries. Install the
+   cached packages in a separate step with a one-hour deadline. An interrupted unpack
+   is not a network failure. Inspect active apt/dpkg processes before repairing an
+   interrupted transaction in the guest; do not delete lock files. An optional
+   HTTP cache is configured without intercepting HTTPS APT traffic.
 4. Reuse the existing `voice` account and group. If only the `voice` group exists,
    create the account with that explicit group; do not attempt to create it a
    second time. Preserve an existing account's UID, GID, home, and shell.

@@ -10,11 +10,11 @@ work in the project plan.
 | Area | Current behavior | Limit of the claim |
 | --- | --- | --- |
 | Access | One administrator-generated bearer token; token remains in browser-tab memory | Single-user foundation, not a multi-user identity system |
-| Conversation | Typed message → local OpenAI-compatible chat completion → strict `spoken_text` and `delivery` JSON → TTS | The LLM completes the turn before synthesis starts; incremental LLM segments are not implemented |
+| Conversation | Explicit turn or strict-schema NDJSON generation with bounded speech segments | The server validates the complete model object before releasing its speech |
 | Delivery | The same conversational LLM chooses a freeform natural-language direction | The TTS model's actual interpretation still needs listening evaluation |
 | Speech | The pinned qwentts HTTP adapter relays streamed PCM to Web Audio | PCM transport timing is not measured acoustic onset at the listener |
-| Stop | Browser cancels the fetch, stops scheduled audio nodes and requests upstream socket cancellation | This is an explicit Stop action, not automatic barge-in or full duplex |
-| Recording | Explicit start/finish recording, local normalization, configured local transcription, editable transcript | No continuous mic capture, VAD or automatic end-of-turn inference |
+| Stop | Browser stops scheduled audio and cancels the generation, its producer and active speech requests | Stopping a client socket does not prove upstream GPU compute has stopped |
+| Recording | Push-to-talk or hands-free voice activity detection, local normalization and transcription | Physical microphone, speaker echo and double-talk acceptance remain separate |
 | Audition | Arbitrary words, delivery direction and runtime voice ID | Preset CustomVoice speakers; no voice-cloning execution in this foundation |
 | Audio library | Bounded uploads, validation, native/lossless storage, exports and audio ZIP packs | Existing legacy preflight audio directories are not imported automatically |
 | Cleanup | Pin/unpin, Trash, restore, exact purge preview and explicit confirmation | No automatic retention or permanent removal without an active preview |
@@ -38,6 +38,25 @@ answers are local/private addresses. Redirect responses are not followed.
 The deployed service reads `/etc/voicechat/config.json`. The installer creates a
 random `access_token`; the example intentionally has an empty placeholder. Startup
 refuses an empty or short token. Do not paste the token into a URL or commit it.
+
+Durable preset profiles and resumable synthesis need two additional declarations
+under `tts`: `runtime_id` and `model_revision`. Set both to identify the runtime
+build and exact checkpoint served at `tts.base_url`. For a managed installation,
+consult `/etc/voicechat/tts-runtime.json` on the machine running that backend.
+Include the model artifact identity, not just a family name. Update the pair if
+the service changes. These are administrator declarations, not remote attestations
+or listening qualifications. Leave both empty to use ordinary chat and audition
+without claiming a known runtime.
+The runtime ID follows the voice-library schema: 1–128 characters, starting with a
+letter or digit, followed by letters, digits, dots, underscores, colons or hyphens.
+The model revision accepts up to 160 printable characters.
+
+Voice Laboratory saves preset labels and immutable revisions. Restoring an earlier
+revision creates a new revision. Selecting the preset changes only this session.
+Generation Studio stores text, completed segments and job state under `state_dir`;
+those files are private. Removing a finished job does not remove the library asset.
+Stop the app before restoring a backup. Preserve both the state and audio directories
+as one backup; older binaries cannot be assumed to understand newer state versions.
 
 The app binds to a loopback address on port 8765. Its current configuration validator
 refuses a non-loopback bind. Use the documented LAN HTTPS proxy and add its exact
@@ -69,6 +88,7 @@ including `/v1`, and `model` to its exact available model ID. The adapter append
     "api_key_env": "",
     "timeout_seconds": 120,
     "json_response_format": false,
+    "strict_json_schema": false,
     "max_tokens": 1024,
     "reasoning_effort": ""
   }
@@ -86,6 +106,22 @@ only on the server and is not returned by the status API. Do not put credentials
 in the base URL. `json_response_format` can be enabled when the selected backend
 supports `response_format: {"type": "json_object"}`; it is off by default to avoid
 assuming that every local server implements that optional request field.
+Enable `strict_json_schema` separately only for a verified endpoint that accepts
+streamed strict `json_schema` requests. It selects the performance schema for both
+explicit and streamed turns. JSON-object mode alone keeps the browser on explicit turns.
+With a compatible streamed endpoint, `llm.framed_segments: true` requests an array
+of speech segments. Each segment has its own words and delivery instruction. The first
+complete segment can play while the model generates the rest. If a later segment
+fails validation, playback stops and the turn remains incomplete. Leave this option
+off for endpoints that support only the original two-field performance object.
+
+Set `llm.read_only_voice_tools` to `true` to allow a bounded, same-model discovery
+phase before final speech. The configured provider must implement native tool calls.
+No cloud or secondary model fallback exists. Leave this setting off to keep the
+ordinary single-call speech path. See [voice tools](VOICE-TOOLS.md) for live scope.
+To permit model-driven changes to the current session's preset, also enable
+`llm.allow_session_voice_writes`. The signed-in user must then grant access in
+that session. Read-only discovery alone never authorizes a voice change.
 `reasoning_effort` is omitted when empty. Set it only when the selected backend
 supports one of `none`, `low`, `medium` or `high`. On the tested Ollama Qwen3:4b
 endpoint, `none` prevents reasoning from consuming the bounded response budget.
@@ -135,6 +171,10 @@ The configured `supports_instructions` flag expresses the selected profile's
 capability. Do not point the current CustomVoice configuration at Qwen Base and
 claim that the same delivery control remains supported. The runtime/model audit
 documents that distinction.
+`tts.normalize_pronunciation` is off by default. Enable it to render supported
+English terms in the synthesizer's text input. It does not change the transcript,
+saved annotations, conversation history, or delivery instruction. Listen to the
+selected voice before relying on a particular pronunciation.
 
 The service allows one active TTS request at a time. A second request returns a
 busy response. The browser schedules up to roughly two seconds of audio ahead and
@@ -261,11 +301,12 @@ stale recorder callbacks; this is a JavaScript logic test, not a browser test.
 JavaScript also passed `node --check`. `python3 -m voicechat --self-check` passed
 without network or filesystem writes.
 
-A graphical browser smoke test could not run in the build environment: Playwright
-had no installed browser and the system Chromium wrapper pointed to a missing
-binary. No real Firefox UI, microphone, speaker, certificate trust, listening-quality
-or RX 5700 XT test is implied by the unit/integration results. Those are explicit
-deployment acceptance gates.
+Ubuntu VM Firefox 159 exercised login, framed replies, Stop, a subsequent typed
+turn, explicit-turn fallback, and asset pack export/import between separate
+libraries. Network loss during a simulated permission request did not restart
+capture on reconnect. Audio played to a simulated sink. This does not establish
+physical microphone, speaker, Windows trust or listening quality. See
+[native and browser measurements](VALIDATION.md).
 
 ## Primary references
 
