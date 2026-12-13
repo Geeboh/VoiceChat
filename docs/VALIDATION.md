@@ -569,3 +569,11 @@ The first complete validation run found an asynchronous cleanup race in `test_un
 The isolated Ubuntu VM then passed `python3 scripts/package.py --manifest`, `python3 scripts/package.py --check-manifest`, and `python3 scripts/validate_package.py --run-tests`. The validator passed 429 tests with 2 skips in 203.127 seconds. It reported 89 Python AST checks, 4 Bash checks, 16 JavaScript checks, 14 JSON checks, 48 Markdown-link checks, and 183 manifest files. The log is `/code/voicechat-test-vm/t95-final-package-validation-3-20261212.log`.
 
 A three-test Firefox diagnostic run failed clone-studio navigation and consented-turn playback waits. A repeat of those two tests passed in 95.973 seconds. The intermittent failures remain unexplained. The separate nine-test suite result above used fixtures, not real inference or physical audio.
+
+## Unicode conversation request limit
+
+The VM regression reproduced HTTP 413 on `/api/chat` and `/api/generations` with 20 history messages containing 2,000 emoji each. The UTF-8 JSON body measured 160,796 bytes. The shared 128 KiB request cap rejected it before route validation.
+
+`Handler.post` now allows 512 KiB only for `/api/chat` and `/api/generations`. Other JSON routes retain the 128 KiB cap. The focused regression confirmed that `/api/chat` returned 200, `/api/generations` reached its strict-schema check and returned the expected 409, and `/api/retention/preview` still returned 413.
+
+The regression passed in `voicechat-test` with `PYTHONPATH=tests python3 -m unittest test_app.HTTPTests.test_chat_routes_accept_large_utf8_history_without_widening_json_limit`. It ran 1 test in 1.004 seconds. The log is `/home/ubuntu/.runtime/diagnostics/T202-candidate-check/history-body-cap-final.log`. Full package validation remains pending.

@@ -1,6 +1,6 @@
 # Project state
 
-Last consolidated: 2026-12-12. Package version: `0.1.0-bootstrap`.
+Last consolidated: 2026-12-15. Package version: `0.1.0-bootstrap`.
 
 ## CT582 native inference evidence
 
@@ -293,3 +293,7 @@ cloned voice. Continue the separate clone, tool, scene and physical listening ga
 ## Continuation checkpoint, 2026-12-12
 
 The isolated Ubuntu VM passed 429 tests with 2 skips and validated a 183-file manifest. `scripts/package.py` excludes `.audit/`, which contains private acceptance evidence. A test now waits for asynchronous generation cleanup before asserting release. Two intermittent Firefox tests passed on rerun, but the full suite still has unexplained flakes. See [validation evidence](docs/VALIDATION.md). Production LLM qualification, GPU cleanup across lifecycle operations, Windows/Firefox trust, physical audio and listening remain open.
+
+## Unicode request-size correction, 2026-12-15
+
+The VM regression used 20 history messages with 2,000 emoji each. Its 160,796-byte UTF-8 body returned 413 on `/api/chat` and `/api/generations`. Those routes now allow bodies up to 512 KiB. Other JSON routes retain the 128 KiB limit. The focused regression passed in the VM. Full package validation and publication of this revision remain pending. M1 remains open because CT582 has no configured LLM endpoint or model, and the VM's only advertised model, `qwen3:4b`, is not C11-qualified.
