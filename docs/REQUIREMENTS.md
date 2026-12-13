@@ -68,7 +68,8 @@ evidence. Milestones are defined in `ROADMAP.md`.
 | D08 | Explicit CPU/GPU budgeting, GPU-wide memory telemetry and coexistence with Jellyfin | E/design | M6: CPU/GPU contention matrix; no claim of VRAM isolation or pinning |
 | D09 | Models, application code, mutable state and audio use separate storage/backup policies | F/design | M5: restore drill including array data outside vzdump |
 | D10 | Uninstall preserves models, audio, config and certificate state; no implicit LXC destruction | F | M0: byte-for-byte preservation fixtures and disposable-VM verification |
-| D11 | All application builds, native compilation, installation, integration and destructive lifecycle tests run in an isolated Ubuntu 24.04 VM with separate source checkout and installed app; snapshots/restores provide clean states | F | M0: record VM identity, checkout/install separation, snapshot restore and results; VM evidence does not certify physical hardware or actual Proxmox |
+| D11 | General source/package, installation and destructive lifecycle checks run in an isolated Ubuntu 24.04 VM with separate source checkout and installed app; D12 is the explicitly authorized native GPU-target exception | F | M0: record VM identity, checkout/install separation, snapshot restore and results; VM evidence does not certify physical hardware or actual Proxmox |
+| D12 | A new unprivileged GPU test LXC can be provisioned from Proxmox with an interactive next-free-ID default, shared managed Radeon access, GID1000/model mount, automatic dedicated OMP client-key preparation, key-only guest SSH, guest sudo and a diagnostic handoff | F / owner-reported CT582 access passed after compatibility recovery; client login/inference pending | M0/M1: exact identity/source, preserved client keypair and public-only export, guarded early recovery, first actual client SSH, effective authentication/sudo, real device/store checks and native inference; no occupied-guest replacement or host GPU rebinding |
 | P01 | Local HTTPS, explicit authentication and exact-origin controls; internal model APIs stay loopback | F | M1: automated VM HTTPS/browser test with simulated microphone, then separate Windows/Firefox trust and physical microphone/playback test |
 | P02 | Secrets never appear in URLs, browser source, normal logs or exported diagnostic bundles | F/design | M1/M5: token/key redaction and archive content inspection |
 | P03 | No automatic conversation recording/upload or sharing; user understands saved audio scope | F/design | M1/M5: automated browser coverage plus physical Windows acceptance for actual device behavior |
@@ -100,7 +101,7 @@ Their VT/SA work plan is in `config/voice-tools-roadmap.json`; M milestone IDs r
 | T12 | States, interactive journeys, loops and bookmarks use one audio clock, bounded resources and reliable cancellation | P / SA4: seek/restart/loop/late-event tests |
 | T13 | Scene exports include optional dry stems, mix and reproducible recipe/attribution pack | P / SA5: render/export and reconstruction evidence |
 | T14 | Actor Stop, scene Stop and emergency all-audio Stop have explicit scopes and actual acknowledgements | P / SA1–SA5: no orphaned loops/tails/jobs or stale restart |
-| T15 | All builds and tests run in a VM; no external preflight LXC dependency | Policy / every VT/SA task: recorded environment and separate GPU/browser/listening gates |
+| T15 | General builds/tests run in a VM; the explicitly authorized D12 GPU test LXC permits its native preparation and inference tests; removed preflight CT581 is not a dependency | Policy / every VT/SA task: recorded environment and separate GPU/browser/listening gates |
 
 ## Scope discipline
 

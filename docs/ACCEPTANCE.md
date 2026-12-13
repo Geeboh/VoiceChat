@@ -5,8 +5,10 @@ passed. Actual evidence belongs in `VALIDATION.md` and dated local acceptance re
 
 ## A. Clean deployment and preservation
 
-Run builds, native compilation, application tests and destructive lifecycle tests in an
-isolated Ubuntu 24.04 test VM. Keep the source checkout separate from the installed app.
+Run source/package checks and destructive lifecycle tests in an isolated Ubuntu 24.04
+test VM. The owner's 2026-12-10 request authorizes native runtime preparation, necessary
+compilation and GPU inference/integration tests in the new target described by
+[GPU-TEST-LXC.md](GPU-TEST-LXC.md). Keep the source checkout separate from the installed app.
 Use VM snapshots and restore them for repeatable clean states. CT581 was removed after
 preflight and remains historical evidence only. Read [the development policy](DEVELOPMENT-ENVIRONMENT.md).
 
@@ -36,9 +38,11 @@ real service lifecycle acceptance. These application gates do not require the Ra
 
 ### A2. Optional Proxmox production-path qualification
 
-Exercise the production LXC provisioner only in an isolated nested Proxmox environment
-inside the test VM, with separate test storage and an explicitly selected free CTID.
-Do not create an external LXC or recreate CT581 to complete development testing. Do not
+Exercise destructive or simulated production-path tests in an isolated nested Proxmox
+environment inside the test VM, with separate test storage and an explicitly selected
+free CTID. The newly authorized GPU target may be provisioned on the owner's host with
+the dedicated launcher. Keep that real creation, SSH login and inference evidence
+distinct from fixtures. Do not recreate removed CT581 as an assumed dependency or
 rebind the production parent's shared GPU.
 
 Record nesting/keyctl, managed device attachment when the physical device is exposed,
@@ -48,8 +52,18 @@ scaffolds. A nested fixture device or VM volume does not establish production Ra
 access, array backup, or exact parent-host mapping. Keep those claims pending until
 evidence exists.
 
+Exercise the GPU launcher's Enter/default and custom-ID paths, explicit noninteractive
+ID, failed next-ID discovery and resume requiring the original ID. Test both known
+template-list formats, exact raw-comment/encoded identity normalization, cached-image
+verification, valid create-receipt recovery and refusal of ambiguous partial creates.
+Source upgrade must keep all resources/key identities frozen and refuse any run where
+guest foundation installation has started.
+
 Fixture tests and simulated nested-Proxmox results do not satisfy actual Proxmox
-acceptance. CT 581 is not an active or required deployment.
+acceptance. The owner-reported CT582 handoff after compatibility recovery covers its
+reported access checks; it does not establish fresh corrected-launcher creation,
+client authentication or native inference. The former preflight deployment is not
+active or required, even if a future fresh guest is assigned the same unused number.
 
 ## B. Inference and GPU matrix
 

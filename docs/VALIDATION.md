@@ -1,10 +1,63 @@
 # Validation record and its limits
 
+## Proxmox compatibility remediation, 2026-12-10
+
+The owner supplied actual Proxmox output showing two compatibility failures in
+`b6ee04a4cf2e4b84de67b45abeab62e5c178a38d`: `pveam available` included an architecture
+column after the template filename, and the raw container description was stored as
+`#VoiceChat bootstrap <identity>` while `pct config` returned an encoded trailing newline.
+The first failure occurred before creation. The second occurred after extraction but
+before the create-completion checkpoint. Private state, identity, storage and the
+guest were retained; the owner later reported successful recovery and `ready_for_omp`.
+
+| Evidence | Recorded result | What remains separate |
+| --- | --- | --- |
+| Actual owner-reported CT582 handoff after compatibility recovery | Packages, account, SSH configuration/service, LAN address, model-store and physical render/Vulkan access passed | First authenticated OMP-client login, native TTS/STT, GPU performance and physical Windows/Firefox/listening |
+| Prior published source `b6ee04…` | [Isolated VM run](https://github.com/Geeboh/VoiceChat/actions/runs/48450314537): 202 tests, no skips; 119 manifest entries, catalog/manual validation and source ZIP creation passed | These older fixtures missed the two actual Proxmox output formats |
+| Corrected source `c3bfb29e9ffd729933cab46050c89082e3584373` | [Isolated Ubuntu VM run](https://github.com/Geeboh/VoiceChat/actions/runs/48454088154): 235 tests passed, zero skips; 120 manifest entries, source/link checks, catalog/manual validation and source ZIP creation passed | A fresh actual Proxmox run of the corrected source has not been claimed |
+
+The owner confirmation does not retroactively make the original launcher defect-free.
+Regression inputs retain the observed output shapes with synthetic identities; public
+source contains no live private key, host-key entry, guest address or diagnostic archive.
+The corrective run reported VM platform `microsoft`. Its 33 added regression methods
+include 14 launcher tests using actual Bash/Python helpers and pseudo-terminals with
+a simulated Proxmox API, and 19 provisioner tests for template/config formats, retained
+state, source migration and refusal cases. All execution and packaging occurred in
+the isolated VM; source authoring and manifest hashing did not execute the application.
+The corrected launcher prompts with the next free cluster VM/LXC ID, preserves explicit
+IDs for automation, and requires the original ID on resume. The working CT582 is not
+recreated or modified by this source remediation. M1 remains open.
+
+## GPU target launcher added 2026-12-10
+
+The automatic-key follow-up addresses the owner's failed manual-copy step: the
+launcher now creates/reuses a dedicated key inside the selected running OMP client,
+exports the public half, and carries verified client identity metadata into the
+handoff. Preview remains free of client-key mutation. Keypair generation/derivation,
+recovery, mismatch refusal, export preservation and resume identity are covered by
+isolated-VM regression checks. The later owner handoff above records actual client-key
+preparation separately; authenticated client login remains pending.
+
+The new host launcher and optional SSH handoff stage are based on published integration
+`28c91368de2458e49bcdd14bb2422bbf09008b26`. They add public-key validation, frozen SSH
+identity in the saved plan, owned guest account/configuration, effective authentication
+and sudo checks, real render/Vulkan and scoped store probes, private stage logging,
+bounded root-owned handoff reports and current-readiness refresh on resume.
+
+Source/fixture tests for these changes run in the isolated CI VM. Record the exact
+published commit's CI result for counts. No project program, package build or test
+is run in the source-authoring environment. The later owner handoff records actual
+Proxmox creation/access after compatibility recovery. First authenticated OMP client
+connection and native Radeon synthesis remain pending. The owner's explicit GPU-LXC
+request changes the permitted target; authorization alone is not test evidence.
+
 This repository contains a runnable **bootstrap/application foundation**, with a documented route to the complete conversational product. Validation separates repository checks, isolated Ubuntu 24.04 VM acceptance, historical RX 5700 XT evidence, and production/physical target acceptance. None substitutes for another.
 
 ## Latest published and owner-reported checkpoints
 
-These records describe separate source histories pending integration:
+These records describe historical checkpoints before the integration branch was
+published at `28c91368de2458e49bcdd14bb2422bbf09008b26`. Keep their original evidence
+scope; the merge does not repeat their runtime checks:
 
 | Snapshot | Evidence | Scope |
 | --- | --- | --- |
@@ -19,7 +72,7 @@ M1 remains open. Actual application install/update/rollback/uninstall and CPU ST
 
 This extension adds an offline catalog/manual helper, 17 authored regression tests, 99 operation contracts, 128 preset specifications, schemas, and implementation plans. The helper reads documentation and exports schemas; it has no live tool dispatcher, audio processing, network, subprocess, or backend execution path.
 
-All new builds/tests are required to run in an isolated VM. The CI workflow checks its VM environment before source/fixture validation, validates the catalog/manual mapping, and builds the source archive there. No new application build or test was executed in the source-authoring container. CI covers automated checks only; actual tools, cloning/refinement, scenes, GPU/browser rendering, and listening acceptance remain unimplemented or pending as their work plan states.
+General source/package checks and destructive lifecycle tests run in an isolated VM. The owner's later GPU-target request permits native preparation and inference/integration testing in that new LXC. The CI workflow checks its VM environment before source/fixture validation, validates the catalog/manual mapping, and builds the source archive there. No new application build or test was executed in the source-authoring container. CI covers automated checks only; actual tools, cloning/refinement, scenes, GPU/browser rendering, and listening acceptance remain unimplemented or pending as their work plan states.
 
 The first extension CI run at commit `d521404182efc66459f59afb59bd3a85be6adc88` confirmed an Amazon VM and completed 144 tests with 9 FFmpeg-dependent skips (135 passed). The 99-contract/two-manual structural check and source ZIP build also passed: [recorded run](https://github.com/Geeboh/VoiceChat/actions/runs/48254775468). The workflow now explicitly installs FFmpeg inside the VM so those existing audio tests execute on subsequent runs. Use the exact published commit's CI result for its final counts; the earlier run does not certify a later revision.
 
@@ -60,7 +113,8 @@ publish a signed binary release.
 | --- | --- | --- |
 | Application | API/authentication, direction parsing, assets, and backend fixtures in `tests/test_app.py` | Fixture responses do not establish an actual LLM/TTS's behavior |
 | Lifecycle | Complete manifest, archive path traversal/links, existing-group reuse, private umask, candidate isolation, failed-health rollback, occupied-port refusal, owned-service cleanup, data retention | APT/account/systemd mutations use mocks and temporary paths |
-| Proxmox | Saved identity/plan checks, config drift, mount/device/GID expectations, duplicate subordinate grants, early resume, ambiguous partial-create refusal, scoped child umask, manifest-only payload | No host, storage volume, or CT was created by these tests |
+| Proxmox | Template columns/cache validation, raw-comment/encoded descriptions, saved identity/plan checks, config drift, mount/device/GID expectations, subordinate grants, durable create receipt/reconciliation, early source-upgrade refusal boundaries, scoped child umask, manifest-only payload | No host, storage volume, or CT was created by these tests |
+| GPU launcher | Actual Bash/Python selection helpers through a pseudo-terminal: Enter/default, custom/invalid input, EOF, JSON int/string, API failures, explicit headless ID, resume/upgrade guards and target-specific paths | `pvesh` is a fixture; this is not cluster reservation or actual Proxmox creation |
 | HTTPS | Candidate-before-active validation, exact origins/token preservation, certificate/key/unit/config restoration, resumability, unowned/symlink refusal | Caddy and systemd are mocked; Windows trust and actual microphone use remain separate |
 | Native runtime setup | Pinned sources/model metadata and preparation/launcher guards, where covered by runtime/STT fixture suites | Native builds and physical GPU inference are not run in this environment |
 | Source packaging | Excluded recordings/weights/secrets/caches, complete hashes, changed/new-file detection, unsafe path/version rejection, ZIP readback, deterministic archive bytes for unchanged input under one runtime, link/schema-reference checks | Exclusion rules do not replace reviewing source for accidentally pasted secrets |
