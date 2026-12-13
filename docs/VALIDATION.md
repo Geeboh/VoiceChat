@@ -577,4 +577,4 @@ The VM regression reproduced HTTP 413 on `/api/chat` and `/api/generations` with
 `Handler.post` now allows 512 KiB only for `/api/chat` and `/api/generations`. Other JSON routes retain the 128 KiB cap. The focused regression confirmed that `/api/chat` returned 200, `/api/generations` reached its strict-schema check and returned the expected 409, and `/api/retention/preview` still returned 413.
 
 The isolated VM package validator passed 430 tests, with 2 skipped. It verified 88 Python files, 4 Bash scripts, 15 JavaScript files, 14 JSON files, 48 Markdown link sets, and an 181-file manifest.
-The run used `python3 scripts/package.py --manifest`, `python3 scripts/package.py --check-manifest`, and `python3 scripts/validate_package.py --run-tests`. The private log is `/home/ubuntu/.runtime/diagnostics/T202-final-20261213T211218Z/validation.log`.
+The full test output remains in the private VM diagnostics directory.
