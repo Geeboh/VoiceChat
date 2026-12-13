@@ -26,11 +26,11 @@ GPU results. Physical Radeon performance and Windows/Firefox microphone, speaker
 listening acceptance remain separate target gates.
 
 The current workspace is itself an LXC. QEMU 8.2.2, `qemu-img`, `cloud-localds`,
-`/dev/kvm`, and `/dev/dri/renderD128` are present. An Ubuntu 24.04 VM booted with 8
-vCPUs and 16 GiB RAM. The guest has no `/dev/dri` device. A clean cloud-init snapshot
-exists. No local inference service or installed app is established. Historical RX
-5700 XT performance evidence is retained in `VERIFIED-BASELINE.md`; those measurements
-are not current VM results.
+`/dev/kvm`, and `/dev/dri/renderD128` are present. The Ubuntu 24.04 VM booted with 8
+vCPUs and 16 GiB RAM, but has no `/dev/dri` device. Ollama 0.40.21 with Qwen3:4b
+returned a direct CPU inference response; VoiceChat has not been installed or
+configured there. Host `vulkaninfo` is unavailable. Historical RX 5700 XT results
+remain in `VERIFIED-BASELINE.md` and are not current VM results.
 
 ```mermaid
 flowchart TD
@@ -73,6 +73,13 @@ render node for Vulkan. This path does not require `/dev/kfd`, privileged LXC, r
 device-major rules, or a ROCm installation. Another future backend may have different
 requirements, which must be separately justified and probed. This production path does
 not establish GPU passthrough to the isolated test VM.
+
+Bare-metal PCIe or SR-IOV passthrough to the test VM is separate from render-node
+sharing and Venus paravirtualized Vulkan. It requires host `vfio-pci` binding and
+explicit VFIO device access through the outer LXC. The observed Navi 10 remains bound
+to `amdgpu`; no VFIO path is established here. Do not change host binding or LXC device
+access without explicit approval. Venus results must be labeled paravirtualized and
+cannot satisfy bare-metal passthrough acceptance.
 
 ## Model adapter contract
 
@@ -159,6 +166,11 @@ method is used. Export per-stage durations rather than subtracting unrelated clo
 
 ## LLM response and performance direction
 
+Every runtime LLM role and fallback follows the [uncensored model policy](UNCENSORED-MODELS.md).
+Do not add a content moderator or silently rewrite user/model content. Qualify the
+actual checkpoint, prompt/template, middleware and execution target; protocol/tool
+validation remains distinct from content policy.
+
 The same LLM generates speech and a compact delivery brief. Prompting controls the
 intent; application validation controls the protocol. It must not be possible for
 the model to turn an instruction field into a filesystem operation or a backend URL.
@@ -197,7 +209,10 @@ idle VRAM is available. An 8 GiB budget includes model weights, KV cache, comput
 buffers, other processes and driver allocations. GTT capacity is not extra dedicated
 VRAM or memory reserved for a particular LXC.
 
-Record test-VM CPU, memory, and GPU capabilities before selecting threads or build
-jobs. Physical GPU performance tests require verified Radeon acceleration; no software
-or CPU fallback may be counted as GPU coverage. Do not change CPU pinning, host power
-settings or Jellyfin configuration automatically.
+The EPYC host exposes many logical CPUs; the removed preflight CT581 had four cores.
+Those are historical values. Record the test VM's actual CPU, memory, affinity/cgroup
+limits, and GPU access before selecting threads or build jobs. If recognition becomes a
+bottleneck, compare guest allocations and models under representative load. Physical GPU
+tests require verified Radeon acceleration; software or CPU fallback is not GPU coverage.
+Do not change CPU pinning, host power settings, parent GPU bindings, or Jellyfin
+configuration automatically.

@@ -1,0 +1,231 @@
+{
+  "schema_version": 1,
+  "status": "design_and_contracts_authored",
+  "application_tool_execution_connected": false,
+  "development_environment": "isolated_test_vm",
+  "ct581_status": "removed_historical_evidence_only",
+  "milestone_policy": "Keep existing M IDs. VT/SA are independent implementation tracks. Missing target acceptance blocks dependent release claims, not unrelated development.",
+  "tasks": [
+    {
+      "id": "VT1",
+      "name": "Broker, discovery and session voice selection",
+      "implementation_status": "not_started",
+      "contract_status": "authored",
+      "depends_on_implementation": [],
+      "deliverables": [
+        "Native/fallback LLM tool protocol",
+        "Authoritative grants/revisions/idempotency",
+        "Actual preset discovery, select, audition and undo"
+      ],
+      "verification": {
+        "automated_vm": "pending",
+        "real_backend_vm": "pending",
+        "gpu": "pending_if_applicable",
+        "browser": "pending_if_applicable",
+        "human_listening": "pending_if_applicable"
+      }
+    },
+    {
+      "id": "VT2",
+      "name": "Persistent voices, personas and preferences",
+      "implementation_status": "not_started",
+      "contract_status": "authored",
+      "depends_on_implementation": [
+        "VT1"
+      ],
+      "deliverables": [
+        "Versioned voice/persona registry",
+        "Reusable user-clone bindings",
+        "Scoped selection/preferences and provenance"
+      ],
+      "verification": {
+        "automated_vm": "pending",
+        "real_backend_vm": "pending",
+        "gpu": "pending_if_applicable",
+        "browser": "pending_if_applicable",
+        "human_listening": "pending_if_applicable"
+      }
+    },
+    {
+      "id": "VT3",
+      "name": "Reference capture, clone library and refinement",
+      "implementation_status": "not_started",
+      "contract_status": "authored",
+      "depends_on_implementation": [
+        "VT1",
+        "VT2"
+      ],
+      "deliverables": [
+        "Selected source retention before lossy archive",
+        "Reference banks and reusable clones",
+        "Candidate/evaluate/promote/restore without hidden learning"
+      ],
+      "verification": {
+        "automated_vm": "pending",
+        "real_backend_vm": "pending",
+        "gpu": "pending_if_applicable",
+        "browser": "pending_if_applicable",
+        "human_listening": "pending_if_applicable"
+      }
+    },
+    {
+      "id": "VT4",
+      "name": "Voice design and presentation variants",
+      "implementation_status": "not_started",
+      "contract_status": "authored",
+      "depends_on_implementation": [
+        "VT2",
+        "VT3"
+      ],
+      "deliverables": [
+        "Qualified design/conversion/DSP adapters",
+        "Younger/older and masculine/feminine presentation auditions",
+        "Identity/intelligibility and continuity evidence"
+      ],
+      "verification": {
+        "automated_vm": "pending",
+        "real_backend_vm": "pending",
+        "gpu": "pending_if_applicable",
+        "browser": "pending_if_applicable",
+        "human_listening": "pending_if_applicable"
+      }
+    },
+    {
+      "id": "VT5",
+      "name": "Bounded tuning and application operations",
+      "implementation_status": "not_started",
+      "contract_status": "authored",
+      "depends_on_implementation": [
+        "VT1",
+        "VT2"
+      ],
+      "deliverables": [
+        "User ratings and finite candidate budgets",
+        "Reference dependency graph",
+        "Exports, cleanup, diagnostics and approved runtime jobs"
+      ],
+      "verification": {
+        "automated_vm": "pending",
+        "real_backend_vm": "pending",
+        "gpu": "pending_if_applicable",
+        "browser": "pending_if_applicable",
+        "human_listening": "pending_if_applicable"
+      }
+    },
+    {
+      "id": "SA1",
+      "name": "Scene registry, clock, mix and cancellation",
+      "implementation_status": "not_started",
+      "contract_status": "authored",
+      "depends_on_implementation": [
+        "VT1",
+        "VT2"
+      ],
+      "deliverables": [
+        "Dry sources and versioned scene snapshots",
+        "Scene/audio-clock scheduling",
+        "Mix headroom, ducking, render receipts and Stop"
+      ],
+      "verification": {
+        "automated_vm": "pending",
+        "real_backend_vm": "pending",
+        "gpu": "pending_if_applicable",
+        "browser": "pending_if_applicable",
+        "human_listening": "pending_if_applicable"
+      }
+    },
+    {
+      "id": "SA2",
+      "name": "Spatial rendering and environments",
+      "implementation_status": "not_started",
+      "contract_status": "authored",
+      "depends_on_implementation": [
+        "SA1"
+      ],
+      "deliverables": [
+        "Qualified HRTF/pan/output modes",
+        "Listener/source poses and motion",
+        "Licensed IRs, declared occlusion/portal approximation"
+      ],
+      "verification": {
+        "automated_vm": "pending",
+        "real_backend_vm": "pending",
+        "gpu": "pending_if_applicable",
+        "browser": "pending_if_applicable",
+        "human_listening": "pending_if_applicable"
+      }
+    },
+    {
+      "id": "SA3",
+      "name": "Atmospheres, effects and patterns",
+      "implementation_status": "not_started",
+      "contract_status": "authored",
+      "depends_on_implementation": [
+        "SA1",
+        "SA2"
+      ],
+      "deliverables": [
+        "Allowlisted modules and preset recipes",
+        "Weather and material layers",
+        "Ear-separated binaural generator and explicit no-state-guarantee labels"
+      ],
+      "verification": {
+        "automated_vm": "pending",
+        "real_backend_vm": "pending",
+        "gpu": "pending_if_applicable",
+        "browser": "pending_if_applicable",
+        "human_listening": "pending_if_applicable"
+      }
+    },
+    {
+      "id": "SA4",
+      "name": "Multi-persona scenarios and journeys",
+      "implementation_status": "not_started",
+      "contract_status": "authored",
+      "depends_on_implementation": [
+        "VT2",
+        "SA1",
+        "SA2",
+        "SA3"
+      ],
+      "deliverables": [
+        "Character knowledge and user agency",
+        "Bounded autonomous/interactive conversations",
+        "Declarative loops, transitions, branches and bookmarks"
+      ],
+      "verification": {
+        "automated_vm": "pending",
+        "real_backend_vm": "pending",
+        "gpu": "pending_if_applicable",
+        "browser": "pending_if_applicable",
+        "human_listening": "pending_if_applicable"
+      }
+    },
+    {
+      "id": "SA5",
+      "name": "Integration, rendered exports and acceptance",
+      "implementation_status": "not_started",
+      "contract_status": "authored",
+      "depends_on_implementation": [
+        "VT3",
+        "VT4",
+        "VT5",
+        "SA4"
+      ],
+      "deliverables": [
+        "Real local voice/scenes in test VM",
+        "Dry stems, scene recipe and attribution packs",
+        "Target GPU/browser plus user listening acceptance"
+      ],
+      "verification": {
+        "automated_vm": "pending",
+        "real_backend_vm": "pending",
+        "gpu": "pending_if_applicable",
+        "browser": "pending_if_applicable",
+        "human_listening": "pending_if_applicable"
+      }
+    }
+  ],
+  "first_slice": "Actual local LLM discovers voices, checks capabilities, selects a preset, auditions, then undoes the session selection.",
+  "release_gate": "No operation advertised as executable before handler/grants/runtime/resource qualification; no subjective or GPU claims from fixtures."
+}

@@ -238,6 +238,8 @@ def chat(config, message, history, token):
     messages.extend(history[-20:])
     messages.append({"role": "user", "content": message})
     payload = {"model": block["model"], "messages": messages, "stream": False, "max_tokens": block["max_tokens"]}
+    if block["reasoning_effort"]:
+        payload["reasoning_effort"] = block["reasoning_effort"]
     if block["json_response_format"]:
         payload["response_format"] = {"type": "json_object"}
     headers = {}

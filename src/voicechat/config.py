@@ -14,7 +14,7 @@ DEFAULTS = {
     "audio_dir": "/opt/models/voice-chat/voicechat-assets",
     "max_upload_bytes": 32 * 1024 * 1024, "max_audio_seconds": 600,
     "llm": {"base_url": "", "model": "", "api_key_env": "", "timeout_seconds": 120,
-            "json_response_format": False, "max_tokens": 1024},
+            "json_response_format": False, "max_tokens": 1024, "reasoning_effort": ""},
     "tts": {"base_url": "http://127.0.0.1:8080", "voice": "ryan", "language": "English",
             "sample_rate": 24000, "timeout_seconds": 120, "max_new_tokens": 2048,
             "supports_instructions": True},
@@ -95,4 +95,7 @@ def load(path: str | Path | None = None, *, require_token: bool = True) -> dict:
     for block, key in (("llm", "max_tokens"), ("tts", "max_new_tokens")):
         if type(config[block][key]) is not int or not 32 <= config[block][key] <= 8192:
             raise ValueError(f"{block}.{key} must be in 32..8192")
+    reasoning_effort = config["llm"]["reasoning_effort"]
+    if not isinstance(reasoning_effort, str) or reasoning_effort not in {"", "none", "low", "medium", "high"}:
+        raise ValueError("llm.reasoning_effort must be empty, none, low, medium or high")
     return config

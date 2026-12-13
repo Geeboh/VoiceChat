@@ -96,9 +96,15 @@ the original synthesis and transformation metadata for a saved master.
 ## Target failure and continuity policy
 
 This is the M3 policy. The foundation implements strict structural rejection and
-separate fields; it does not yet implement repair/neutral fallback or a semantic
-filter proving that otherwise valid `spoken_text` is free of reasoning/stage directions.
+separate fields; it does not yet implement repair/neutral fallback or semantic
+channel-separation checks for reasoning/stage directions inside otherwise valid `spoken_text`.
 That last boundary also needs prompt compliance and listening tests.
+
+All directors and repair/fallback models follow the [uncensored model policy](UNCENSORED-MODELS.md).
+Channel separation checks output roles and protocol; it is not topic moderation.
+Formatting repair preserves dialogue meaning and wording while repairing structure
+or escaping. Neutral delivery fallback preserves spoken words and reports the
+unsupported performance. Neither path may silently sanitize content.
 
 1. Validate the entire foundation JSON object before synthesizing it. Malformed JSON,
    huge directions, hidden reasoning, extra executable fields or missing speech are

@@ -1,0 +1,3260 @@
+{
+  "schema_version": 1,
+  "catalog_id": "voicechat.scene-audio-starter",
+  "reviewed_on": "2026-12-09",
+  "specification_only": true,
+  "execution_connected": false,
+  "status": "contract_only",
+  "purpose": "Curated optional recipe ideas for discovery and implementation; not executable definitions, installed assets, or an exhaustive style vocabulary.",
+  "counts": {
+    "environment": 28,
+    "atmosphere": 28,
+    "voice_effect": 32,
+    "special": 40
+  },
+  "methods": {
+    "room_response_recipe": "Select a qualified measured impulse response, algorithmic approximation, or explicit sparse-delay recipe. The chosen realization must be reported; no IR is bundled.",
+    "procedural_recipe": "Generate noise, tones, envelopes or event variation using bounded deterministic parameters after the required modules exist.",
+    "recorded_asset_recipe": "Use an imported and license-qualified recording/event set with explicit loop metadata; no audio is bundled or downloaded by this catalog.",
+    "dsp_recipe": "Apply an explicit qualified audio-processing chain to a preserved original; effects are not native TTS control claims.",
+    "hybrid_recipe": "Combine supported model instructions and qualified DSP. Every applied and unsupported component must be returned separately.",
+    "model_instruction_best_effort": "Send a natural-language request only to an adapter/checkpoint that supports it; realization needs audition.",
+    "voice_conversion_best_effort": "Create a versioned derivative through a separately qualified presentation/conversion adapter. Identity preservation is an evaluated goal, not a guarantee.",
+    "scene_recipe": "Compose bounded actors, sources, timeline events, routing and automation through installed scene operations.",
+    "listening_recipe": "Configure an explicit output presentation with subjective perception and headphone/speaker limitations stated."
+  },
+  "contract_notes": [
+    "All entries are contract_only. There is no evidence in this catalog that a preset is installed, renderable, or auditioned.",
+    "Capability and effect-module strings are logical design requirements, not an installed module registry or executable code identifiers.",
+    "adjustable_controls are semantic names. A qualified adapter must provide exact type, unit, range, default, resolution and implementation layer before accepting values.",
+    "Required capability lists must be satisfied for the chosen realization. Unsupported controls fail explicitly or require an explicitly reported alternative; they are never silently claimed as applied.",
+    "No recorded audio, impulse response, HRTF, model weight or private project source is bundled. Required asset kinds remain unbound until qualified import.",
+    "Environment responses and atmosphere sources are independent. A room impulse response does not itself supply rain, crowds or other ambient events.",
+    "These presets supplement open-ended delivery and scene descriptions; they do not become a closed list of allowable emotion/style values.",
+    "Requested younger/older/feminine/masculine/androgynous presentation does not estimate biological age or classify sex/gender, and does not guarantee identity preservation.",
+    "Binaural beats, monaural beats, amplitude pulses and HRTF spatialization are different operations. No preset promises a brain, sleep, focus or therapeutic state.",
+    "All builds, tests and qualification belong inside the dedicated VM; CT581 is historical preflight evidence only."
+  ],
+  "asset_provenance_required": [
+    "asset_id",
+    "sha256",
+    "source_url_or_user_import",
+    "author_or_provider",
+    "license_id_or_text",
+    "attribution_text",
+    "redistribution_permission",
+    "sample_rate",
+    "channels",
+    "duration_seconds",
+    "asset_role",
+    "imported_utc"
+  ],
+  "spatial_asset_metadata_required": [
+    "channel_order",
+    "coordinate_convention",
+    "measurement_or_design_method",
+    "source_listener_geometry_if_known",
+    "normalization_policy",
+    "qualified_renderer_ids"
+  ],
+  "sources": [
+    {
+      "id": "web_audio",
+      "url": "https://www.w3.org/TR/webaudio/",
+      "scope": "Panner, listener, convolution, gain and audio scheduling primitives; not proof of implemented VoiceChat features."
+    },
+    {
+      "id": "panner",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/PannerNode",
+      "scope": "Mono/stereo input, stereo output, position/orientation and distance/cone behavior."
+    },
+    {
+      "id": "convolver",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/ConvolverNode",
+      "scope": "Impulse-response convolution and normalization; not room geometry simulation."
+    },
+    {
+      "id": "rubberband",
+      "url": "https://ffmpeg.org/ffmpeg-filters.html#rubberband",
+      "scope": "Optional filter with tempo/pitch and shifted/preserved formants; build availability must be checked."
+    },
+    {
+      "id": "openair",
+      "url": "https://www.york.ac.uk/physics-engineering-technology/research/communication-technologies/projects/open-acoustic-impulse-response-library/",
+      "scope": "Candidate measured-room catalog. Qualify every selected dataset and file."
+    },
+    {
+      "id": "openair_example",
+      "url": "https://www.openair.hosted.york.ac.uk/?page_id=518",
+      "scope": "Hoffmann Lime Kiln example identifies CC-BY-4.0 and attribution; not a blanket license for all assets."
+    },
+    {
+      "id": "freesound",
+      "url": "https://freesound.org/help/faq/",
+      "scope": "Per-asset CC0, CC-BY, CC-BY-NC and legacy-license distinctions."
+    },
+    {
+      "id": "echothief",
+      "url": "https://www.echothief.com/",
+      "scope": "Candidate IR collection; homepage directs commercial licensing inquiries to SDSU. No unrestricted redistribution assumption."
+    },
+    {
+      "id": "sofa",
+      "url": "https://www.sofacoustics.org/mediawiki/index.php/Files",
+      "scope": "Candidate HRTF/BRIR catalogs with dataset-specific metadata and licensing."
+    },
+    {
+      "id": "binaural_review",
+      "url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0286023",
+      "scope": "Review finds inconsistent brainwave-entrainment evidence; no dependable state-control claims."
+    },
+    {
+      "id": "qwen",
+      "url": "https://github.com/QwenLM/Qwen3-TTS/blob/022e286b98fbec7e1e916cb940cdf532cd9f488e/README.md",
+      "scope": "Separate CustomVoice, VoiceDesign and Base capabilities."
+    },
+    {
+      "id": "qwentts_modes",
+      "url": "https://github.com/ServeurpersoCom/qwentts.cpp/blob/2edb35f87b709a070b2d5379f77e5c52a1daa585/src/qwen.cpp",
+      "scope": "Pinned Base mode rejects instructions; no arbitrary native presentation transformation is established."
+    }
+  ],
+  "presets": [
+    {
+      "id": "environment.blanket_fort",
+      "category": "environment",
+      "title": "Blanket fort",
+      "brief": "Close, heavily damped enclosure with soft boundaries and little reverberation.",
+      "adjustable_controls": [
+        "enclosure_scale",
+        "absorption",
+        "dry_wet",
+        "opening_fraction"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.bedroom",
+      "category": "environment",
+      "title": "Quiet bedroom",
+      "brief": "Small furnished room with restrained reflections and close speech.",
+      "adjustable_controls": [
+        "room_scale",
+        "decay_seconds",
+        "pre_delay_ms",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.living_room",
+      "category": "environment",
+      "title": "Furnished living room",
+      "brief": "A comfortable medium room with soft furniture and natural conversation distance.",
+      "adjustable_controls": [
+        "room_scale",
+        "absorption",
+        "source_distance_m",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.small_office",
+      "category": "environment",
+      "title": "Small office",
+      "brief": "A modest working room with short reflections and controlled background space.",
+      "adjustable_controls": [
+        "room_scale",
+        "decay_seconds",
+        "early_reflection_level",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.library",
+      "category": "environment",
+      "title": "Library reading room",
+      "brief": "Subdued public room with restrained tails; silence and room tone are separate layers.",
+      "adjustable_controls": [
+        "room_scale",
+        "absorption",
+        "early_reflection_level",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.recording_booth",
+      "category": "environment",
+      "title": "Recording booth",
+      "brief": "Very dry recording presentation for intelligible auditions and reference comparisons.",
+      "adjustable_controls": [
+        "absorption",
+        "early_reflection_level",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.bathroom",
+      "category": "environment",
+      "title": "Tiled bathroom",
+      "brief": "Small reflective room with bright early reflections.",
+      "adjustable_controls": [
+        "room_scale",
+        "decay_seconds",
+        "high_frequency_damping",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.kitchen",
+      "category": "environment",
+      "title": "Domestic kitchen",
+      "brief": "Hard surfaces and short, irregular reflections around a conversational source.",
+      "adjustable_controls": [
+        "room_scale",
+        "early_reflection_level",
+        "high_frequency_damping",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.stairwell",
+      "category": "environment",
+      "title": "Concrete stairwell",
+      "brief": "Vertical enclosed space with repeated reflections and a longer tail.",
+      "adjustable_controls": [
+        "height_scale",
+        "decay_seconds",
+        "reflection_spacing_ms",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.hallway",
+      "category": "environment",
+      "title": "Long hallway",
+      "brief": "Narrow interior with directional echo suggestions and distant voices.",
+      "adjustable_controls": [
+        "length_scale",
+        "reflection_spacing_ms",
+        "source_distance_m",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.classroom",
+      "category": "environment",
+      "title": "Classroom",
+      "brief": "Medium occupied room intended for several seated speakers.",
+      "adjustable_controls": [
+        "room_scale",
+        "occupancy_absorption",
+        "source_distance_m",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.cafe_room",
+      "category": "environment",
+      "title": "Cafe interior",
+      "brief": "An intimate public interior; cafe activity is an independently mixed atmosphere.",
+      "adjustable_controls": [
+        "room_scale",
+        "decay_seconds",
+        "occupancy_absorption",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.wooden_cabin",
+      "category": "environment",
+      "title": "Wooden cabin",
+      "brief": "Small timber interior with a warm, short response.",
+      "adjustable_controls": [
+        "room_scale",
+        "high_frequency_damping",
+        "early_reflection_level",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.tent",
+      "category": "environment",
+      "title": "Canvas tent",
+      "brief": "Soft, close enclosure with weather heard beyond its boundary.",
+      "adjustable_controls": [
+        "enclosure_scale",
+        "opening_fraction",
+        "occlusion_amount",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix",
+        "audio.filter",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet",
+        "filter.occlusion"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.car_cabin",
+      "category": "environment",
+      "title": "Parked car cabin",
+      "brief": "Compact damped interior with nearby surfaces; engine and road audio are optional.",
+      "adjustable_controls": [
+        "cabin_scale",
+        "window_open_fraction",
+        "occlusion_amount",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix",
+        "audio.filter",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet",
+        "filter.occlusion"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.train_carriage",
+      "category": "environment",
+      "title": "Train carriage",
+      "brief": "Elongated carriage acoustics; motion and passengers remain separate layers.",
+      "adjustable_controls": [
+        "carriage_scale",
+        "decay_seconds",
+        "source_distance_m",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.ship_cabin",
+      "category": "environment",
+      "title": "Ship cabin",
+      "brief": "Compact enclosed cabin with short reflections and adjustable damping.",
+      "adjustable_controls": [
+        "cabin_scale",
+        "decay_seconds",
+        "high_frequency_damping",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.submarine_compartment",
+      "category": "environment",
+      "title": "Submarine compartment",
+      "brief": "A confined metallic enclosure; machinery is an optional independent bed.",
+      "adjustable_controls": [
+        "enclosure_scale",
+        "resonance_amount",
+        "decay_seconds",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.cave",
+      "category": "environment",
+      "title": "Stone cave",
+      "brief": "Uneven reflective chamber with adjustable long-tail character.",
+      "adjustable_controls": [
+        "chamber_scale",
+        "decay_seconds",
+        "pre_delay_ms",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.cathedral",
+      "category": "environment",
+      "title": "Cathedral",
+      "brief": "Large reverberant space with speech clarity preserved through the direct path.",
+      "adjustable_controls": [
+        "hall_scale",
+        "decay_seconds",
+        "pre_delay_ms",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.theatre",
+      "category": "environment",
+      "title": "Theatre auditorium",
+      "brief": "Stage-to-seat perspective with an adjustable audience-absorption approximation.",
+      "adjustable_controls": [
+        "hall_scale",
+        "occupancy_absorption",
+        "source_distance_m",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.concert_hall",
+      "category": "environment",
+      "title": "Concert hall",
+      "brief": "Broad hall response with separately adjustable direct sound and late tail.",
+      "adjustable_controls": [
+        "hall_scale",
+        "decay_seconds",
+        "early_reflection_level",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.warehouse",
+      "category": "environment",
+      "title": "Empty warehouse",
+      "brief": "Large sparse interior with hard reflections and a long decay.",
+      "adjustable_controls": [
+        "room_scale",
+        "decay_seconds",
+        "reflection_spacing_ms",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.courtyard",
+      "category": "environment",
+      "title": "Open courtyard",
+      "brief": "Open overhead space with a few surrounding-wall reflections.",
+      "adjustable_controls": [
+        "courtyard_scale",
+        "reflection_spacing_ms",
+        "early_reflection_level",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.forest_clearing",
+      "category": "environment",
+      "title": "Forest clearing",
+      "brief": "Open-air direct sound with a subtle diffuse response; wildlife is a separate bed.",
+      "adjustable_controls": [
+        "source_distance_m",
+        "high_frequency_damping",
+        "early_reflection_level",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.mountain_valley",
+      "category": "environment",
+      "title": "Mountain valley",
+      "brief": "Sparse long-distance echo suggestions rather than a dense indoor reverb tail.",
+      "adjustable_controls": [
+        "echo_delay_ms",
+        "echo_feedback",
+        "source_distance_m",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.delay",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "delay.multitap",
+        "mix.direct_wet"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.beach_shelter",
+      "category": "environment",
+      "title": "Beach shelter",
+      "brief": "A small covered space facing an open shore with adjustable exposure.",
+      "adjustable_controls": [
+        "opening_fraction",
+        "occlusion_amount",
+        "early_reflection_level",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix",
+        "audio.filter",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet",
+        "filter.occlusion"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "environment.outside_club",
+      "category": "environment",
+      "title": "Outside a club",
+      "brief": "Exterior listener perspective with interior music and speech muffled through a wall or doorway.",
+      "adjustable_controls": [
+        "door_open_fraction",
+        "occlusion_amount",
+        "lowpass_hz",
+        "interior_send_level"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.reverb",
+        "audio.mix",
+        "audio.filter",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "reverb.room_response",
+        "mix.direct_wet",
+        "filter.occlusion"
+      ],
+      "method": "room_response_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.gentle_rain",
+      "category": "atmosphere",
+      "title": "Gentle rain",
+      "brief": "Soft continuous rain with a restrained texture.",
+      "adjustable_controls": [
+        "level_db",
+        "density",
+        "brightness",
+        "loop_crossfade_ms"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.heavy_rain",
+      "category": "atmosphere",
+      "title": "Heavy rain",
+      "brief": "Dense rainfall with adjustable intensity and spectral balance.",
+      "adjustable_controls": [
+        "level_db",
+        "density",
+        "brightness",
+        "variation_amount"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.rain_on_roof",
+      "category": "atmosphere",
+      "title": "Rain on a metal roof",
+      "brief": "Rain striking a resonant roof above the listener.",
+      "adjustable_controls": [
+        "level_db",
+        "density",
+        "resonance_amount",
+        "roof_send_level"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.rain_on_window",
+      "category": "atmosphere",
+      "title": "Rain on a window",
+      "brief": "Close droplets and a muffled outdoor bed beyond glass.",
+      "adjustable_controls": [
+        "level_db",
+        "droplet_density",
+        "exterior_level_db",
+        "occlusion_amount"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.distant_thunder",
+      "category": "atmosphere",
+      "title": "Distant thunder",
+      "brief": "Occasional low distant rumbles with a controllable event interval.",
+      "adjustable_controls": [
+        "level_db",
+        "event_interval_s",
+        "distance_m",
+        "transient_ceiling_db"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.storm_front",
+      "category": "atmosphere",
+      "title": "Storm front",
+      "brief": "Rain, wind and thunder that develop gradually over a scheduled period.",
+      "adjustable_controls": [
+        "intensity",
+        "progression_seconds",
+        "event_interval_s",
+        "transient_ceiling_db"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.light_breeze",
+      "category": "atmosphere",
+      "title": "Light breeze",
+      "brief": "A subtle broad noise texture with slow gust variation.",
+      "adjustable_controls": [
+        "level_db",
+        "gust_depth",
+        "gust_period_s",
+        "brightness"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation",
+        "audio.procedural"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation",
+        "generator.noise_or_tone"
+      ],
+      "method": "procedural_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.wind_in_trees",
+      "category": "atmosphere",
+      "title": "Wind in trees",
+      "brief": "Leaf movement with an independent low wind bed.",
+      "adjustable_controls": [
+        "level_db",
+        "gust_depth",
+        "leaf_texture_level",
+        "stereo_width"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.gale_outside",
+      "category": "atmosphere",
+      "title": "Gale outside shelter",
+      "brief": "Strong exterior wind, moderated by the chosen shelter boundary.",
+      "adjustable_controls": [
+        "level_db",
+        "gust_depth",
+        "occlusion_amount",
+        "opening_fraction"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.snow_wind",
+      "category": "atmosphere",
+      "title": "Snow and wind",
+      "brief": "Sparse wind with soft granular snow movement as an artistic soundscape.",
+      "adjustable_controls": [
+        "level_db",
+        "gust_depth",
+        "granular_density",
+        "brightness"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation",
+        "audio.procedural"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation",
+        "generator.noise_or_tone"
+      ],
+      "method": "procedural_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.forest_day",
+      "category": "atmosphere",
+      "title": "Forest by day",
+      "brief": "Birds, leaves and distant wildlife with bounded variation.",
+      "adjustable_controls": [
+        "level_db",
+        "bird_density",
+        "leaf_texture_level",
+        "event_interval_s"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.forest_night",
+      "category": "atmosphere",
+      "title": "Forest at night",
+      "brief": "Insects, sparse night calls and a quiet vegetation bed.",
+      "adjustable_controls": [
+        "level_db",
+        "insect_density",
+        "call_interval_s",
+        "stereo_width"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.jungle",
+      "category": "atmosphere",
+      "title": "Jungle canopy",
+      "brief": "A layered humid-forest soundscape with distinct near and distant events.",
+      "adjustable_controls": [
+        "level_db",
+        "event_density",
+        "distance_spread_m",
+        "stereo_width"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.ocean_shore",
+      "category": "atmosphere",
+      "title": "Ocean shore",
+      "brief": "Repeated surf with adjustable wave intensity and spacing.",
+      "adjustable_controls": [
+        "level_db",
+        "wave_period_s",
+        "wave_intensity",
+        "stereo_width"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.open_water",
+      "category": "atmosphere",
+      "title": "Open water",
+      "brief": "Open-water wash and occasional movement near an imagined vessel.",
+      "adjustable_controls": [
+        "level_db",
+        "wave_period_s",
+        "near_water_level",
+        "variation_amount"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.river",
+      "category": "atmosphere",
+      "title": "Flowing river",
+      "brief": "Broad flowing-water bed with adjustable apparent distance.",
+      "adjustable_controls": [
+        "level_db",
+        "flow_intensity",
+        "brightness",
+        "distance_m"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.creek",
+      "category": "atmosphere",
+      "title": "Small creek",
+      "brief": "Light irregular water movement and close small splashes.",
+      "adjustable_controls": [
+        "level_db",
+        "flow_intensity",
+        "splash_density",
+        "stereo_width"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.waterfall",
+      "category": "atmosphere",
+      "title": "Waterfall",
+      "brief": "Dense water noise with separately controllable directness and room/environment send.",
+      "adjustable_controls": [
+        "level_db",
+        "flow_intensity",
+        "distance_m",
+        "reverb_send_level"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.fireplace",
+      "category": "atmosphere",
+      "title": "Indoor fireplace",
+      "brief": "Close wood fire with a soft bed and sparse crackles.",
+      "adjustable_controls": [
+        "level_db",
+        "crackle_density",
+        "low_body_level",
+        "transient_ceiling_db"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.campfire",
+      "category": "atmosphere",
+      "title": "Outdoor campfire",
+      "brief": "Open-air fire with sparse sparks; surrounding nature is a separate layer.",
+      "adjustable_controls": [
+        "level_db",
+        "crackle_density",
+        "spark_density",
+        "stereo_width"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.crickets",
+      "category": "atmosphere",
+      "title": "Crickets",
+      "brief": "An insect pattern with controlled density and modest variation.",
+      "adjustable_controls": [
+        "level_db",
+        "event_density",
+        "pattern_variation",
+        "stereo_width"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.birdsong",
+      "category": "atmosphere",
+      "title": "Birdsong",
+      "brief": "Individually placed bird calls from licensed or user-supplied sources.",
+      "adjustable_controls": [
+        "level_db",
+        "call_interval_s",
+        "position_spread_m",
+        "variation_amount"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.city_day",
+      "category": "atmosphere",
+      "title": "City by day",
+      "brief": "Distant traffic and intermittent urban movement with speech-priority ducking.",
+      "adjustable_controls": [
+        "level_db",
+        "traffic_density",
+        "event_interval_s",
+        "ducking_amount"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation",
+        "audio.ducking"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation",
+        "mix.speech_ducker"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.city_night",
+      "category": "atmosphere",
+      "title": "City at night",
+      "brief": "Sparse urban activity, distant traffic and occasional footsteps.",
+      "adjustable_controls": [
+        "level_db",
+        "event_interval_s",
+        "distance_spread_m",
+        "ducking_amount"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation",
+        "audio.ducking"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation",
+        "mix.speech_ducker"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.cafe_activity",
+      "category": "atmosphere",
+      "title": "Cafe activity",
+      "brief": "Low chatter, cups and movement under the conversation.",
+      "adjustable_controls": [
+        "level_db",
+        "chatter_density",
+        "foley_density",
+        "ducking_amount"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation",
+        "audio.ducking"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation",
+        "mix.speech_ducker"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.train_motion",
+      "category": "atmosphere",
+      "title": "Train motion",
+      "brief": "Rhythmic rail movement and a stable carriage-motion bed.",
+      "adjustable_controls": [
+        "level_db",
+        "rhythm_rate",
+        "rumble_level",
+        "variation_amount"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation"
+      ],
+      "method": "recorded_asset_recipe",
+      "required_asset_kinds": [
+        "licensed_ambience_or_event_audio"
+      ],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.spaceship_hum",
+      "category": "atmosphere",
+      "title": "Spaceship hum",
+      "brief": "Procedural machinery tones and air movement for a fictional vessel.",
+      "adjustable_controls": [
+        "level_db",
+        "tonal_mix",
+        "modulation_depth",
+        "brightness"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation",
+        "audio.procedural"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation",
+        "generator.noise_or_tone"
+      ],
+      "method": "procedural_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "atmosphere.soft_room_tone",
+      "category": "atmosphere",
+      "title": "Soft room tone",
+      "brief": "A low unobtrusive bed that prevents an unnaturally empty recording feel.",
+      "adjustable_controls": [
+        "level_db",
+        "brightness",
+        "variation_amount",
+        "stereo_width"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "audio.loop",
+        "scene.automation",
+        "audio.procedural"
+      ],
+      "effect_modules": [
+        "mix.ambience_bus",
+        "loop.crossfade",
+        "event.seeded_variation",
+        "generator.noise_or_tone"
+      ],
+      "method": "procedural_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.robot_ringmod",
+      "category": "voice_effect",
+      "title": "Ring-modulated robot",
+      "brief": "A mechanical vocal texture from bounded ring modulation with a retained intelligible dry path.",
+      "adjustable_controls": [
+        "carrier_hz",
+        "modulation_depth",
+        "dry_wet",
+        "output_gain_db"
+      ],
+      "required_capabilities": [
+        "audio.modulation",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "modulation.ring",
+        "mix.parallel"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.robot_vocoder",
+      "category": "voice_effect",
+      "title": "Vocoder robot",
+      "brief": "Speech-shaped synthetic carrier for a recognizably robotic voice.",
+      "adjustable_controls": [
+        "carrier_timbre",
+        "band_count",
+        "articulation_amount",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "audio.vocoder",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "voice.vocoder",
+        "mix.parallel"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.clean_ai",
+      "category": "voice_effect",
+      "title": "Clean synthetic AI",
+      "brief": "Controlled diction and restrained synthetic texture, avoiding accidental glitches.",
+      "adjustable_controls": [
+        "delivery_instruction",
+        "texture_amount",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "voice.delivery_instruction",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "voice.delivery",
+        "mix.parallel"
+      ],
+      "method": "hybrid_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.glitch_ai",
+      "category": "voice_effect",
+      "title": "Glitching AI",
+      "brief": "Short scheduled stutters and spectral interruptions with an adjustable intelligibility floor.",
+      "adjustable_controls": [
+        "glitch_density",
+        "repeat_count",
+        "grain_ms",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "audio.granular",
+        "scene.automation",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "granular.stutter",
+        "mix.parallel"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.harmonic_alien",
+      "category": "voice_effect",
+      "title": "Harmonic alien",
+      "brief": "A voice with selected harmonic companions and restrained modulation.",
+      "adjustable_controls": [
+        "harmony_intervals",
+        "modulation_depth",
+        "layer_level_db",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "audio.pitch_shift",
+        "audio.modulation",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "pitch.harmonizer",
+        "modulation.slow",
+        "mix.parallel"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.chittering_alien",
+      "category": "voice_effect",
+      "title": "Chittering alien",
+      "brief": "A stylized vocal layer with brief granular/chitter textures alongside clear speech.",
+      "adjustable_controls": [
+        "grain_ms",
+        "event_density",
+        "texture_level_db",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "audio.granular",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "granular.texture",
+        "mix.parallel"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.deep_monster",
+      "category": "voice_effect",
+      "title": "Deep monster",
+      "brief": "A lower, resonant fictional character while preserving the original dry recording.",
+      "adjustable_controls": [
+        "pitch_semitones",
+        "resonance_amount",
+        "dry_wet",
+        "output_gain_db"
+      ],
+      "required_capabilities": [
+        "audio.pitch_shift",
+        "audio.filter",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "pitch.shift",
+        "filter.resonance",
+        "mix.parallel"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.layered_monster",
+      "category": "voice_effect",
+      "title": "Layered monster",
+      "brief": "A main voice plus independently tuned growl and double layers.",
+      "adjustable_controls": [
+        "layer_intervals",
+        "layer_level_db",
+        "roughness",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "audio.pitch_shift",
+        "audio.distortion",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "pitch.harmonizer",
+        "distortion.saturation",
+        "mix.parallel"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.underwater",
+      "category": "voice_effect",
+      "title": "Underwater voice",
+      "brief": "An artistic underwater impression using muffling and gentle modulation, not a physical underwater propagation model.",
+      "adjustable_controls": [
+        "lowpass_hz",
+        "modulation_depth",
+        "bubble_texture_level",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "audio.filter",
+        "audio.modulation",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "filter.lowpass",
+        "modulation.slow",
+        "mix.parallel"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.outside_club",
+      "category": "voice_effect",
+      "title": "Voice outside a club",
+      "brief": "Muffled speech as if transmitted through a club wall; club music belongs to a separate scene layer.",
+      "adjustable_controls": [
+        "lowpass_hz",
+        "occlusion_amount",
+        "door_open_fraction",
+        "output_gain_db"
+      ],
+      "required_capabilities": [
+        "audio.filter",
+        "scene.automation",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "filter.occlusion",
+        "mix.gain"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.field_radio",
+      "category": "voice_effect",
+      "title": "Field radio",
+      "brief": "Narrow-band speech with optional communication noise and push-to-talk cues.",
+      "adjustable_controls": [
+        "band_low_hz",
+        "band_high_hz",
+        "noise_level_db",
+        "distortion_amount"
+      ],
+      "required_capabilities": [
+        "audio.filter",
+        "audio.distortion",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "filter.bandpass",
+        "distortion.saturation",
+        "mix.parallel"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.telephone",
+      "category": "voice_effect",
+      "title": "Telephone voice",
+      "brief": "A restrained telephone-style band-limited voice for dialogue scenes.",
+      "adjustable_controls": [
+        "band_low_hz",
+        "band_high_hz",
+        "distortion_amount",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "audio.filter",
+        "audio.distortion",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "filter.bandpass",
+        "distortion.saturation",
+        "mix.parallel"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.vintage_recording",
+      "category": "voice_effect",
+      "title": "Vintage recording",
+      "brief": "Band limitation, light saturation and controlled wow/flutter around a preserved original.",
+      "adjustable_controls": [
+        "bandwidth",
+        "wow_depth",
+        "flutter_depth",
+        "noise_level_db"
+      ],
+      "required_capabilities": [
+        "audio.filter",
+        "audio.modulation",
+        "audio.distortion"
+      ],
+      "effect_modules": [
+        "filter.bandlimit",
+        "modulation.wow_flutter",
+        "distortion.saturation"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.megaphone",
+      "category": "voice_effect",
+      "title": "Megaphone",
+      "brief": "Directional PA-like speech with midrange emphasis and bounded saturation.",
+      "adjustable_controls": [
+        "bandwidth",
+        "mid_emphasis_db",
+        "distortion_amount",
+        "cone_width_deg"
+      ],
+      "required_capabilities": [
+        "audio.filter",
+        "audio.distortion",
+        "spatial.orientation"
+      ],
+      "effect_modules": [
+        "filter.eq",
+        "distortion.saturation",
+        "spatial.directional_cone"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.helmet_intercom",
+      "category": "voice_effect",
+      "title": "Helmet intercom",
+      "brief": "Close filtered voice with an optional breath/communications bed.",
+      "adjustable_controls": [
+        "bandwidth",
+        "breath_texture_level",
+        "noise_level_db",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "audio.filter",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "filter.eq",
+        "mix.parallel"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.airy_whisper",
+      "category": "voice_effect",
+      "title": "Airy whisper",
+      "brief": "Request a soft airy whisper from a qualified model; DSP alone does not create a natural whispered performance.",
+      "adjustable_controls": [
+        "delivery_instruction",
+        "intensity_request",
+        "pace_request"
+      ],
+      "required_capabilities": [
+        "voice.delivery_instruction"
+      ],
+      "effect_modules": [
+        "voice.delivery"
+      ],
+      "method": "model_instruction_best_effort",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.soft_spoken",
+      "category": "voice_effect",
+      "title": "Soft-spoken companion",
+      "brief": "Request gentle articulation, measured pacing and low intensity while preserving words.",
+      "adjustable_controls": [
+        "delivery_instruction",
+        "pace_request",
+        "intensity_request"
+      ],
+      "required_capabilities": [
+        "voice.delivery_instruction"
+      ],
+      "effect_modules": [
+        "voice.delivery"
+      ],
+      "method": "model_instruction_best_effort",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.authoritative",
+      "category": "voice_effect",
+      "title": "Authoritative delivery",
+      "brief": "Request confident clear phrasing and controlled emphasis without equating authority with loudness.",
+      "adjustable_controls": [
+        "delivery_instruction",
+        "pace_request",
+        "emphasis_request"
+      ],
+      "required_capabilities": [
+        "voice.delivery_instruction"
+      ],
+      "effect_modules": [
+        "voice.delivery"
+      ],
+      "method": "model_instruction_best_effort",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.laughing_delivery",
+      "category": "voice_effect",
+      "title": "Amused or laughing delivery",
+      "brief": "Request amusement and optional laughter from an engine that supports the behavior; word fidelity remains an audition gate.",
+      "adjustable_controls": [
+        "delivery_instruction",
+        "laughter_amount_request",
+        "pace_request"
+      ],
+      "required_capabilities": [
+        "voice.delivery_instruction"
+      ],
+      "effect_modules": [
+        "voice.delivery"
+      ],
+      "method": "model_instruction_best_effort",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.sad_delivery",
+      "category": "voice_effect",
+      "title": "Sad or tearful delivery",
+      "brief": "Request a subdued or tearful performance; exact emotional realization is not guaranteed.",
+      "adjustable_controls": [
+        "delivery_instruction",
+        "intensity_request",
+        "pace_request"
+      ],
+      "required_capabilities": [
+        "voice.delivery_instruction"
+      ],
+      "effect_modules": [
+        "voice.delivery"
+      ],
+      "method": "model_instruction_best_effort",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.younger_sounding",
+      "category": "voice_effect",
+      "title": "Younger-sounding variant",
+      "brief": "Create a requested younger-sounding presentation without estimating or asserting the source speaker's biological age.",
+      "adjustable_controls": [
+        "presentation_description",
+        "transformation_strength",
+        "identity_preservation_goal"
+      ],
+      "required_capabilities": [
+        "voice.presentation_transform"
+      ],
+      "effect_modules": [
+        "voice.presentation_transform"
+      ],
+      "method": "voice_conversion_best_effort",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.older_sounding",
+      "category": "voice_effect",
+      "title": "Older-sounding variant",
+      "brief": "Create a requested older-sounding presentation with auditioned pacing and texture; retain the original voice.",
+      "adjustable_controls": [
+        "presentation_description",
+        "transformation_strength",
+        "identity_preservation_goal"
+      ],
+      "required_capabilities": [
+        "voice.presentation_transform"
+      ],
+      "effect_modules": [
+        "voice.presentation_transform"
+      ],
+      "method": "voice_conversion_best_effort",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.feminine_presentation",
+      "category": "voice_effect",
+      "title": "Feminine-sounding variant",
+      "brief": "Create a requested feminine vocal presentation; this is not a sex classifier or an identity-preservation guarantee.",
+      "adjustable_controls": [
+        "presentation_description",
+        "transformation_strength",
+        "identity_preservation_goal"
+      ],
+      "required_capabilities": [
+        "voice.presentation_transform"
+      ],
+      "effect_modules": [
+        "voice.presentation_transform"
+      ],
+      "method": "voice_conversion_best_effort",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.masculine_presentation",
+      "category": "voice_effect",
+      "title": "Masculine-sounding variant",
+      "brief": "Create a requested masculine vocal presentation using a qualified adapter and an auditionable derivative.",
+      "adjustable_controls": [
+        "presentation_description",
+        "transformation_strength",
+        "identity_preservation_goal"
+      ],
+      "required_capabilities": [
+        "voice.presentation_transform"
+      ],
+      "effect_modules": [
+        "voice.presentation_transform"
+      ],
+      "method": "voice_conversion_best_effort",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.androgynous_presentation",
+      "category": "voice_effect",
+      "title": "Androgynous-sounding variant",
+      "brief": "Create a requested androgynous presentation without inferring personal identity from the recording.",
+      "adjustable_controls": [
+        "presentation_description",
+        "transformation_strength",
+        "identity_preservation_goal"
+      ],
+      "required_capabilities": [
+        "voice.presentation_transform"
+      ],
+      "effect_modules": [
+        "voice.presentation_transform"
+      ],
+      "method": "voice_conversion_best_effort",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.giant_character",
+      "category": "voice_effect",
+      "title": "Giant character",
+      "brief": "A stylized large character using bounded lowering, resonance and requested pacing.",
+      "adjustable_controls": [
+        "pitch_semitones",
+        "resonance_amount",
+        "pace_request",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "audio.pitch_shift",
+        "audio.filter",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "pitch.shift",
+        "filter.resonance",
+        "mix.parallel"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.tiny_character",
+      "category": "voice_effect",
+      "title": "Tiny character",
+      "brief": "A stylized small character with optional pitch lift and bright articulation; not an age estimate.",
+      "adjustable_controls": [
+        "pitch_semitones",
+        "brightness",
+        "dry_wet",
+        "output_gain_db"
+      ],
+      "required_capabilities": [
+        "audio.pitch_shift",
+        "audio.filter",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "pitch.shift",
+        "filter.eq",
+        "mix.parallel"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.spectral_ghost",
+      "category": "voice_effect",
+      "title": "Spectral ghost",
+      "brief": "A clear voice surrounded by a controlled delayed and diffuse ghost layer.",
+      "adjustable_controls": [
+        "echo_delay_ms",
+        "layer_level_db",
+        "decay_seconds",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "audio.delay",
+        "audio.reverb",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "delay.multitap",
+        "reverb.diffuse",
+        "mix.parallel"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.resonant_metal",
+      "category": "voice_effect",
+      "title": "Resonant metal character",
+      "brief": "Metallic ringing around speech using a bounded resonator bank.",
+      "adjustable_controls": [
+        "resonance_frequencies",
+        "resonance_decay_s",
+        "dry_wet",
+        "output_gain_db"
+      ],
+      "required_capabilities": [
+        "audio.resonator",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "filter.resonator_bank",
+        "mix.parallel"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.crystal_voice",
+      "category": "voice_effect",
+      "title": "Crystal voice",
+      "brief": "Sparse bright harmonic echoes around a retained intelligible voice.",
+      "adjustable_controls": [
+        "harmony_intervals",
+        "echo_delay_ms",
+        "brightness",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "audio.pitch_shift",
+        "audio.delay",
+        "audio.filter"
+      ],
+      "effect_modules": [
+        "pitch.harmonizer",
+        "delay.multitap",
+        "filter.eq"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.chorus_double",
+      "category": "voice_effect",
+      "title": "Chorus double",
+      "brief": "A small number of controlled doubles with bounded detune and delay.",
+      "adjustable_controls": [
+        "double_count",
+        "detune_cents",
+        "delay_ms",
+        "layer_level_db"
+      ],
+      "required_capabilities": [
+        "audio.pitch_shift",
+        "audio.delay",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "pitch.detune",
+        "delay.short",
+        "mix.parallel"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "voice_effect.musical_vocoder",
+      "category": "voice_effect",
+      "title": "Musical vocoder",
+      "brief": "A voiced carrier follows a supplied musical contour while retaining optional dry consonants.",
+      "adjustable_controls": [
+        "carrier_notes",
+        "band_count",
+        "articulation_amount",
+        "dry_wet"
+      ],
+      "required_capabilities": [
+        "audio.vocoder",
+        "scene.timeline",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "voice.vocoder",
+        "sequence.notes",
+        "mix.parallel"
+      ],
+      "method": "dsp_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.doorway_transition",
+      "category": "special",
+      "title": "Doorway transition",
+      "brief": "Blend acoustics and muffling as a door opens and a character crosses its boundary.",
+      "adjustable_controls": [
+        "duration_s",
+        "door_open_fraction",
+        "occlusion_amount",
+        "transition_curve"
+      ],
+      "required_capabilities": [
+        "scene.timeline",
+        "scene.automation",
+        "audio.filter",
+        "audio.reverb"
+      ],
+      "effect_modules": [
+        "scene.boundary",
+        "filter.occlusion",
+        "reverb.room_response"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.walking_dialogue",
+      "category": "special",
+      "title": "Walking dialogue",
+      "brief": "Move a speaking actor along a route with optional material-matched footsteps.",
+      "adjustable_controls": [
+        "path_id",
+        "walking_speed_m_s",
+        "footstep_level_db",
+        "voice_distance_m"
+      ],
+      "required_capabilities": [
+        "scene.timeline",
+        "spatial.position_3d",
+        "scene.events"
+      ],
+      "effect_modules": [
+        "spatial.trajectory",
+        "event.foley"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.following_companion",
+      "category": "special",
+      "title": "Following companion",
+      "brief": "Keep a voice at a chosen offset from the listener as the scene moves.",
+      "adjustable_controls": [
+        "offset_x_m",
+        "offset_y_m",
+        "offset_z_m",
+        "follow_smoothing_ms"
+      ],
+      "required_capabilities": [
+        "scene.listener_pose",
+        "spatial.position_3d"
+      ],
+      "effect_modules": [
+        "spatial.listener_relative_anchor"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.perspective_swap",
+      "category": "special",
+      "title": "Perspective swap",
+      "brief": "Change the listening viewpoint while preserving actor identities and timeline state.",
+      "adjustable_controls": [
+        "listener_anchor_id",
+        "transition_ms",
+        "orientation_mode"
+      ],
+      "required_capabilities": [
+        "scene.listener_pose",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "spatial.listener_pose",
+        "scene.crossfade"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.roundtable",
+      "category": "special",
+      "title": "Roundtable conversation",
+      "brief": "Place several characters around a shared space and schedule distinct turns.",
+      "adjustable_controls": [
+        "actor_positions",
+        "turn_gap_ms",
+        "overlap_policy",
+        "room_preset_id"
+      ],
+      "required_capabilities": [
+        "scene.actors",
+        "scene.timeline",
+        "spatial.position_3d"
+      ],
+      "effect_modules": [
+        "scene.dialogue_scheduler",
+        "spatial.actor_layout"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.call_response",
+      "category": "special",
+      "title": "Call and response",
+      "brief": "Schedule an intelligible lead phrase and a positioned reply.",
+      "adjustable_controls": [
+        "response_delay_ms",
+        "lead_actor_id",
+        "response_actor_ids",
+        "reply_level_db"
+      ],
+      "required_capabilities": [
+        "scene.actors",
+        "scene.timeline",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "scene.dialogue_scheduler",
+        "mix.actor_bus"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.crowd_murmur",
+      "category": "special",
+      "title": "Bounded crowd murmur",
+      "brief": "Create a low non-primary crowd layer from approved assets or generated clips.",
+      "adjustable_controls": [
+        "source_count",
+        "density",
+        "distance_spread_m",
+        "level_db"
+      ],
+      "required_capabilities": [
+        "scene.events",
+        "audio.mix",
+        "spatial.position_3d"
+      ],
+      "effect_modules": [
+        "event.seeded_variation",
+        "spatial.actor_layout",
+        "mix.ambience_bus"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.choral_reply",
+      "category": "special",
+      "title": "Choral reply",
+      "brief": "Render a coordinated reply from several defined actors without conflating them into one identity.",
+      "adjustable_controls": [
+        "actor_ids",
+        "entry_spread_ms",
+        "harmony_intervals",
+        "level_db"
+      ],
+      "required_capabilities": [
+        "scene.actors",
+        "scene.timeline",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "scene.dialogue_scheduler",
+        "mix.actor_bus"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.radio_network",
+      "category": "special",
+      "title": "Radio network",
+      "brief": "Separate radio channels, call signs and transmission cues within a conversation.",
+      "adjustable_controls": [
+        "channel_ids",
+        "bandwidth",
+        "noise_level_db",
+        "transmission_policy"
+      ],
+      "required_capabilities": [
+        "scene.actors",
+        "scene.events",
+        "audio.filter"
+      ],
+      "effect_modules": [
+        "scene.radio_router",
+        "filter.bandpass",
+        "event.cues"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.signal_handoff",
+      "category": "special",
+      "title": "Signal handoff",
+      "brief": "Blend a voice between communication channels with a visible transition recipe.",
+      "adjustable_controls": [
+        "source_channel",
+        "target_channel",
+        "handoff_ms",
+        "dropout_amount"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "scene.automation",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "scene.route_transition",
+        "mix.crossfade"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.pa_announcement",
+      "category": "special",
+      "title": "Public-address announcement",
+      "brief": "Deliver a timed announcement through positioned loudspeaker sources.",
+      "adjustable_controls": [
+        "speaker_positions",
+        "announcement_level_db",
+        "echo_delay_ms",
+        "ducking_amount"
+      ],
+      "required_capabilities": [
+        "scene.timeline",
+        "spatial.position_3d",
+        "audio.ducking"
+      ],
+      "effect_modules": [
+        "scene.announcement",
+        "spatial.actor_layout",
+        "mix.speech_ducker"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.spacesuit_scene",
+      "category": "special",
+      "title": "Spacesuit perspective",
+      "brief": "Separate close intercom speech from exterior impacts and interior machinery.",
+      "adjustable_controls": [
+        "intercom_level_db",
+        "interior_level_db",
+        "exterior_level_db",
+        "occlusion_amount"
+      ],
+      "required_capabilities": [
+        "scene.routing",
+        "audio.filter",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "scene.layered_perspective",
+        "filter.occlusion",
+        "mix.buses"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.memory_echo",
+      "category": "special",
+      "title": "Memory echo",
+      "brief": "Replay a clearly identified earlier phrase as a scene effect without presenting it as a new factual statement.",
+      "adjustable_controls": [
+        "source_asset_id",
+        "delay_s",
+        "echo_level_db",
+        "repeat_count"
+      ],
+      "required_capabilities": [
+        "scene.timeline",
+        "audio.delay",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "event.replay",
+        "delay.multitap",
+        "mix.parallel"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.dream_transition",
+      "category": "special",
+      "title": "Dream transition",
+      "brief": "Gradually change acoustics, spectral texture and spatial scale between scene states.",
+      "adjustable_controls": [
+        "duration_s",
+        "target_scene_id",
+        "spectral_mix",
+        "spatial_scale"
+      ],
+      "required_capabilities": [
+        "scene.automation",
+        "audio.filter",
+        "audio.reverb"
+      ],
+      "effect_modules": [
+        "scene.crossfade",
+        "filter.eq",
+        "reverb.room_response"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.time_dilation",
+      "category": "special",
+      "title": "Time dilation",
+      "brief": "Slow selected environmental layers while retaining intelligible foreground dialogue.",
+      "adjustable_controls": [
+        "target_bus_ids",
+        "tempo_ratio",
+        "transition_ms",
+        "voice_exclusion"
+      ],
+      "required_capabilities": [
+        "audio.time_stretch",
+        "scene.routing",
+        "scene.automation"
+      ],
+      "effect_modules": [
+        "time.tempo",
+        "scene.bus_selector"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.approaching_storm",
+      "category": "special",
+      "title": "Approaching storm",
+      "brief": "Schedule a seeded progression of rain, gusts and thunder distance.",
+      "adjustable_controls": [
+        "progression_s",
+        "start_intensity",
+        "end_intensity",
+        "transient_ceiling_db"
+      ],
+      "required_capabilities": [
+        "scene.timeline",
+        "scene.events",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "event.weather_scheduler",
+        "mix.ambience_bus"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.shelter_transition",
+      "category": "special",
+      "title": "Move into shelter",
+      "brief": "Contrast exposed weather with tent, cabin or vehicle acoustics over a smooth transition.",
+      "adjustable_controls": [
+        "shelter_preset_id",
+        "transition_ms",
+        "opening_fraction",
+        "exterior_level_db"
+      ],
+      "required_capabilities": [
+        "scene.automation",
+        "audio.filter",
+        "audio.reverb"
+      ],
+      "effect_modules": [
+        "scene.boundary",
+        "filter.occlusion",
+        "reverb.room_response"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.dawn_cycle",
+      "category": "special",
+      "title": "Dawn soundscape cycle",
+      "brief": "Move between night insects, dawn birds and daytime ambience using bounded event densities.",
+      "adjustable_controls": [
+        "cycle_duration_s",
+        "phase",
+        "event_density",
+        "variation_seed"
+      ],
+      "required_capabilities": [
+        "scene.timeline",
+        "scene.events",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "event.day_cycle",
+        "mix.crossfade"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.foley_cues",
+      "category": "special",
+      "title": "Synchronized Foley",
+      "brief": "Attach page turns, cups, fabric or other approved sounds to explicit scene cues.",
+      "adjustable_controls": [
+        "cue_ids",
+        "asset_ids",
+        "level_db",
+        "timing_offset_ms"
+      ],
+      "required_capabilities": [
+        "scene.timeline",
+        "scene.events",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "event.foley",
+        "mix.effects_bus"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.object_resonance",
+      "category": "special",
+      "title": "Resonant objects",
+      "brief": "Give selected object interactions a consistent material-inspired resonant response.",
+      "adjustable_controls": [
+        "material_profile_id",
+        "resonance_amount",
+        "decay_s",
+        "level_db"
+      ],
+      "required_capabilities": [
+        "scene.events",
+        "audio.resonator"
+      ],
+      "effect_modules": [
+        "event.object_interaction",
+        "filter.resonator_bank"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.audio_scavenger_hunt",
+      "category": "special",
+      "title": "Audio scavenger hunt",
+      "brief": "Present identifiable spatial clues with replay and hint controls.",
+      "adjustable_controls": [
+        "clue_ids",
+        "position_spread_m",
+        "hint_policy",
+        "replay_limit"
+      ],
+      "required_capabilities": [
+        "scene.events",
+        "spatial.position_3d",
+        "scene.interaction"
+      ],
+      "effect_modules": [
+        "scene.clue_sequence",
+        "spatial.actor_layout"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.audio_escape_room",
+      "category": "special",
+      "title": "Audio escape room",
+      "brief": "Run a branching audio scenario with explicit object state, checkpoints and discoverable clues.",
+      "adjustable_controls": [
+        "scenario_id",
+        "difficulty_profile",
+        "checkpoint_id",
+        "hint_policy"
+      ],
+      "required_capabilities": [
+        "scene.interaction",
+        "scene.state",
+        "scene.timeline"
+      ],
+      "effect_modules": [
+        "scene.state_machine",
+        "scene.clue_sequence"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.language_cafe",
+      "category": "special",
+      "title": "Language-practice cafe",
+      "brief": "Practice a conversation with distinct actors and adjustable room noise.",
+      "adjustable_controls": [
+        "language",
+        "actor_ids",
+        "noise_level_db",
+        "turn_gap_ms"
+      ],
+      "required_capabilities": [
+        "scene.actors",
+        "scene.timeline",
+        "audio.ducking"
+      ],
+      "effect_modules": [
+        "scene.dialogue_scheduler",
+        "mix.speech_ducker"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.interview_rehearsal",
+      "category": "special",
+      "title": "Interview rehearsal",
+      "brief": "Rehearse a timed multi-person conversation with named roles and replayable turns.",
+      "adjustable_controls": [
+        "role_ids",
+        "turn_gap_ms",
+        "interruption_policy",
+        "feedback_mode"
+      ],
+      "required_capabilities": [
+        "scene.actors",
+        "scene.timeline",
+        "scene.interaction"
+      ],
+      "effect_modules": [
+        "scene.dialogue_scheduler",
+        "scene.feedback"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.pronunciation_comparison",
+      "category": "special",
+      "title": "Pronunciation comparison",
+      "brief": "Replay the user recording and a reference utterance with clear labels and matched playback controls.",
+      "adjustable_controls": [
+        "recording_asset_id",
+        "reference_asset_id",
+        "tempo_ratio",
+        "comparison_gap_ms"
+      ],
+      "required_capabilities": [
+        "scene.timeline",
+        "audio.playback",
+        "audio.time_stretch"
+      ],
+      "effect_modules": [
+        "event.comparison",
+        "time.tempo"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.guided_exploration",
+      "category": "special",
+      "title": "Guided exploration",
+      "brief": "Explore a branching soundscape with a consistent guide and explicit listener movement.",
+      "adjustable_controls": [
+        "scene_id",
+        "guide_persona_id",
+        "route_id",
+        "event_density"
+      ],
+      "required_capabilities": [
+        "scene.interaction",
+        "scene.listener_pose",
+        "scene.actors"
+      ],
+      "effect_modules": [
+        "scene.route",
+        "scene.dialogue_scheduler"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.intelligibility_mix",
+      "category": "special",
+      "title": "Speech-priority mix",
+      "brief": "Lower competing buses smoothly when a foreground voice speaks.",
+      "adjustable_controls": [
+        "ducking_db",
+        "attack_ms",
+        "release_ms",
+        "target_bus_ids"
+      ],
+      "required_capabilities": [
+        "audio.ducking",
+        "scene.routing"
+      ],
+      "effect_modules": [
+        "mix.speech_ducker",
+        "mix.buses"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.accessible_center",
+      "category": "special",
+      "title": "Accessible centered dialogue",
+      "brief": "Keep dialogue centered and movement modest while retaining captions and optional ambience.",
+      "adjustable_controls": [
+        "dialogue_level_db",
+        "ambience_level_db",
+        "motion_limit",
+        "mono_mode"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "scene.routing",
+        "scene.captions"
+      ],
+      "effect_modules": [
+        "mix.center_dialogue",
+        "mix.mono_compatibility"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.scene_bookmark",
+      "category": "special",
+      "title": "Scene bookmark",
+      "brief": "Save a versioned scene state and resume with a short reacclimation fade.",
+      "adjustable_controls": [
+        "bookmark_name",
+        "resume_fade_ms",
+        "include_playhead",
+        "include_random_state"
+      ],
+      "required_capabilities": [
+        "scene.state",
+        "scene.timeline"
+      ],
+      "effect_modules": [
+        "scene.snapshot",
+        "scene.resume"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.deterministic_replay",
+      "category": "special",
+      "title": "Deterministic replay",
+      "brief": "Replay a stored schedule and random seed for repeatable comparison; live model determinism remains backend-specific.",
+      "adjustable_controls": [
+        "scene_revision",
+        "variation_seed",
+        "start_time_s",
+        "end_time_s"
+      ],
+      "required_capabilities": [
+        "scene.state",
+        "scene.timeline",
+        "scene.events"
+      ],
+      "effect_modules": [
+        "scene.replay",
+        "event.seeded_variation"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.voice_ab_in_context",
+      "category": "special",
+      "title": "Voice A/B in context",
+      "brief": "Compare two voices using the same text, room, scene and loudness policy.",
+      "adjustable_controls": [
+        "candidate_voice_ids",
+        "text_asset_id",
+        "scene_revision",
+        "comparison_gap_ms"
+      ],
+      "required_capabilities": [
+        "scene.timeline",
+        "scene.actors",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "scene.audition",
+        "mix.level_match"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.dry_wet_comparison",
+      "category": "special",
+      "title": "Dry/wet comparison",
+      "brief": "Compare the retained original speech with the complete processing recipe at matched subjective audition settings.",
+      "adjustable_controls": [
+        "source_asset_id",
+        "effect_recipe_id",
+        "comparison_gap_ms",
+        "level_match_mode"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "scene.timeline"
+      ],
+      "effect_modules": [
+        "mix.parallel",
+        "event.comparison"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.stem_export",
+      "category": "special",
+      "title": "Stem export",
+      "brief": "Export dialogue, ambience, music, effects and a final mix with a versioned scene recipe.",
+      "adjustable_controls": [
+        "bus_ids",
+        "export_format",
+        "include_recipe",
+        "include_attribution"
+      ],
+      "required_capabilities": [
+        "scene.offline_render",
+        "audio.export",
+        "scene.routing"
+      ],
+      "effect_modules": [
+        "render.stems",
+        "export.package"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.scene_macro",
+      "category": "special",
+      "title": "Inspectable scene macro",
+      "brief": "Expand a named high-level action into bounded inspectable scene operations.",
+      "adjustable_controls": [
+        "macro_id",
+        "arguments",
+        "start_time_s",
+        "operation_budget"
+      ],
+      "required_capabilities": [
+        "scene.timeline",
+        "scene.interaction"
+      ],
+      "effect_modules": [
+        "scene.macro_expander"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.journey_chapters",
+      "category": "special",
+      "title": "Chaptered listening journey",
+      "brief": "Sequence narration, ambience and transitions into a timed journey with pause, skip and resume.",
+      "adjustable_controls": [
+        "chapter_ids",
+        "duration_s",
+        "transition_ms",
+        "loop_policy"
+      ],
+      "required_capabilities": [
+        "scene.timeline",
+        "scene.state",
+        "scene.actors"
+      ],
+      "effect_modules": [
+        "scene.chapter_scheduler",
+        "scene.resume"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.procedural_loop_variation",
+      "category": "special",
+      "title": "Non-repeating ambience loop",
+      "brief": "Vary qualified loop layers within a saved seed and bounded parameter ranges.",
+      "adjustable_controls": [
+        "layer_ids",
+        "variation_seed",
+        "event_density",
+        "crossfade_ms"
+      ],
+      "required_capabilities": [
+        "audio.loop",
+        "scene.events",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "loop.crossfade",
+        "event.seeded_variation",
+        "mix.ambience_bus"
+      ],
+      "method": "scene_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.inner_narration",
+      "category": "special",
+      "title": "Dry inner narration",
+      "brief": "A dry listener-relative centered presentation; subjective inside-the-head placement is not guaranteed.",
+      "adjustable_controls": [
+        "level_db",
+        "stereo_width",
+        "dry_wet",
+        "listener_relative"
+      ],
+      "required_capabilities": [
+        "audio.mix",
+        "scene.routing"
+      ],
+      "effect_modules": [
+        "mix.center_dialogue",
+        "spatial.listener_relative_anchor"
+      ],
+      "method": "listening_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.binaural_beat",
+      "category": "special",
+      "title": "Binaural beat texture",
+      "brief": "Two different tones remain separated by ear; the frequency difference is an audio design parameter, not a promised brain state.",
+      "adjustable_controls": [
+        "carrier_hz",
+        "difference_hz",
+        "level_db",
+        "fade_ms"
+      ],
+      "required_capabilities": [
+        "audio.oscillator",
+        "scene.ear_separated_routing"
+      ],
+      "effect_modules": [
+        "generator.paired_oscillators",
+        "mix.ear_separation"
+      ],
+      "method": "procedural_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.monaural_beat",
+      "category": "special",
+      "title": "Monaural beat texture",
+      "brief": "Two tones are summed to create physical amplitude beating; this is distinct from ear-separated binaural beats.",
+      "adjustable_controls": [
+        "carrier_hz",
+        "difference_hz",
+        "level_db",
+        "fade_ms"
+      ],
+      "required_capabilities": [
+        "audio.oscillator",
+        "audio.mix"
+      ],
+      "effect_modules": [
+        "generator.paired_oscillators",
+        "mix.sum"
+      ],
+      "method": "procedural_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    },
+    {
+      "id": "special.isochronic_pulse",
+      "category": "special",
+      "title": "Isochronic pulse texture",
+      "brief": "A smoothly amplitude-modulated carrier with explicit pulse rate and depth; no physiological state is asserted.",
+      "adjustable_controls": [
+        "carrier_hz",
+        "pulse_hz",
+        "modulation_depth",
+        "fade_ms"
+      ],
+      "required_capabilities": [
+        "audio.oscillator",
+        "audio.modulation"
+      ],
+      "effect_modules": [
+        "generator.oscillator",
+        "modulation.amplitude"
+      ],
+      "method": "procedural_recipe",
+      "required_asset_kinds": [],
+      "status": "contract_only"
+    }
+  ]
+}
