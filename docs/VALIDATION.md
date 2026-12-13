@@ -578,3 +578,4 @@ The VM regression reproduced HTTP 413 on `/api/chat` and `/api/generations` with
 
 The isolated VM package validator passed 430 tests, with 2 skipped. It verified 88 Python files, 4 Bash scripts, 15 JavaScript files, 14 JSON files, 48 Markdown link sets, and an 181-file manifest.
 The full test output remains in the private VM diagnostics directory.
+The changes are published in [draft PR #4](https://github.com/Geeboh/VoiceChat/pull/4).

@@ -297,4 +297,4 @@ The isolated Ubuntu VM passed 429 tests with 2 skips and validated a 183-file ma
 ## Unicode request-size correction, 2026-12-15
 
 The focused Unicode-history regression passed in the isolated VM. Package validation passed 430 tests, with 2 skipped, and verified an 181-file manifest. It checked 88 Python files, 4 Bash scripts, 15 JavaScript files, 14 JSON files, and 48 Markdown link sets. See [validation evidence](docs/VALIDATION.md).
-Publication of this revision remains pending. M1 remains open because CT582 has no configured production LLM endpoint or model, and the VM's only advertised model, `qwen3:4b`, is not C11-qualified.
+The reviewed changes are published on [draft PR #4](https://github.com/Geeboh/VoiceChat/pull/4), which remains open. M1 remains open because CT582 has no configured production LLM endpoint, and the VM's only advertised model, `qwen3:4b`, is not C11-qualified.
