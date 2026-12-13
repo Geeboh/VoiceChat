@@ -296,4 +296,5 @@ The isolated Ubuntu VM passed 429 tests with 2 skips and validated a 183-file ma
 
 ## Unicode request-size correction, 2026-12-15
 
-The VM regression used 20 history messages with 2,000 emoji each. Its 160,796-byte UTF-8 body returned 413 on `/api/chat` and `/api/generations`. Those routes now allow bodies up to 512 KiB. Other JSON routes retain the 128 KiB limit. The focused regression passed in the VM. Full package validation and publication of this revision remain pending. M1 remains open because CT582 has no configured LLM endpoint or model, and the VM's only advertised model, `qwen3:4b`, is not C11-qualified.
+The focused Unicode-history regression passed in the isolated VM. Package validation passed 430 tests, with 2 skipped, and verified an 181-file manifest. It checked 88 Python files, 4 Bash scripts, 15 JavaScript files, 14 JSON files, and 48 Markdown link sets. See [validation evidence](docs/VALIDATION.md).
+Publication of this revision remains pending. M1 remains open because CT582 has no configured production LLM endpoint or model, and the VM's only advertised model, `qwen3:4b`, is not C11-qualified.

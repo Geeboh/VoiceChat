@@ -134,7 +134,7 @@ scope; the merge does not repeat their runtime checks:
 | Published feature `13ccba2d60a4ca4568f247e55fb1c7d7c31ec4ec` | [GitHub VM run](https://github.com/Geeboh/VoiceChat/actions/runs/48260519427): 144 tests passed, zero skips; catalog/manual check, complete 108-entry manifest and source archive passed | Source/fixture validation in an isolated Ubuntu VM; no native speech/GPU or physical browser claim |
 | Owner-reported OMP `90484be`, `7d84de9`, `aca8127` | 2026-12-09 report: 133 tests passed, 92-file manifest, trusted-HTTPS Chromium with synthetic microphone, actual local Qwen3:4b chat, fixture STT/TTS and audio save/export/Trash/restore | Reported T6 browser checkpoint; commits and underlying evidence not independently reviewed in this published tree |
 
-GitHub did not resolve `aca8127` in Geeboh/VoiceChat at the handoff check. Do not add these counts, overwrite the active OMP work, or treat a fixture-backed browser pass as native speech/listening acceptance. The reported QEMU VM was deliberately left running; inspect its actual state before reusing it. See [the continuation prompt](../prompts/RECONCILE-M1-VM.md).
+GitHub did not resolve `aca8127` in Geeboh/VoiceChat at the handoff check. Do not add these counts, overwrite the active OMP work, or treat a fixture-backed browser pass as native speech/listening acceptance. The reported QEMU VM was deliberately left running; inspect its actual state before reuse.
 
 M1 remains open. Actual application install/update/rollback/uninstall and CPU STT can proceed in the isolated VM without the Radeon. Physical GPU exposure must be observed; Windows/Firefox LAN, physical audio, and listening remain separate gates. The reported Qwen3:4b endpoint is not automatically qualified under C11.
 
@@ -576,4 +576,5 @@ The VM regression reproduced HTTP 413 on `/api/chat` and `/api/generations` with
 
 `Handler.post` now allows 512 KiB only for `/api/chat` and `/api/generations`. Other JSON routes retain the 128 KiB cap. The focused regression confirmed that `/api/chat` returned 200, `/api/generations` reached its strict-schema check and returned the expected 409, and `/api/retention/preview` still returned 413.
 
-The regression passed in `voicechat-test` with `PYTHONPATH=tests python3 -m unittest test_app.HTTPTests.test_chat_routes_accept_large_utf8_history_without_widening_json_limit`. It ran 1 test in 1.004 seconds. The log is `/home/ubuntu/.runtime/diagnostics/T202-candidate-check/history-body-cap-final.log`. Full package validation remains pending.
+The isolated VM package validator passed 430 tests, with 2 skipped. It verified 88 Python files, 4 Bash scripts, 15 JavaScript files, 14 JSON files, 48 Markdown link sets, and an 181-file manifest.
+The run used `python3 scripts/package.py --manifest`, `python3 scripts/package.py --check-manifest`, and `python3 scripts/validate_package.py --run-tests`. The private log is `/home/ubuntu/.runtime/diagnostics/T202-final-20261213T211218Z/validation.log`.
