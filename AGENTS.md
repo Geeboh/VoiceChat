@@ -20,10 +20,10 @@ the active OMP history and completing available VM acceptance work.
 
 ## Working rules
 
-- **2026-12-10 authorized GPU target:** the owner now explicitly requests a new
-  unprivileged LXC with shared Radeon access and SSH for OMP. Follow
-  `docs/GPU-TEST-LXC.md` and `prompts/GPU-LXC-OMP.md`. Native preparation, necessary
-  compilation and GPU inference/integration tests may run in that named new guest.
+- **2026-12-10 authorized GPU target:** reuse the provisioned unprivileged CT582.
+  Do not create a replacement for testing. Follow `docs/GPU-TEST-LXC.md` and
+  `prompts/GPU-LXC-OMP.md`. Native preparation, necessary compilation and
+  GPU inference/integration tests may run in that guest.
   This limited exception supersedes earlier blanket external-LXC prohibitions.
   Source/unit/package checks and destructive lifecycle tests remain in the isolated
   VM. The request does not authorize replacing an occupied CT, deleting array data,

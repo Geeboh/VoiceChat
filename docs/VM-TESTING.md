@@ -194,6 +194,12 @@ certificate validation; do not ignore TLS errors or disable browser security.
 Fixture STT/TTS services can exercise UI flow, but do not count as real inference
 or physical microphone, speaker, or audio-quality evidence.
 
+For the segmented-turn regression, run `python tests/browser_generation.py --browser
+firefox --diagnostics-dir <private-directory>` using the VM's Playwright Python
+environment. Use a working audio output; a simulated PulseAudio null sink is enough
+to verify scheduling, not listening. The harness also accepts `--browser chromium`
+and requires Chromium's sandbox. Do not disable the sandbox to obtain a pass.
+
 ## Evidence boundaries
 
 VM results cover the VM's guest, services, and automated browser only. Use simulated microphone input for repeatable browser tests. They do not establish physical Windows/Firefox microphone or speaker behavior, listening quality, Radeon performance, production model-array access, or actual Proxmox LXC behavior. Record simulated nested-Proxmox tests separately from real Proxmox acceptance.

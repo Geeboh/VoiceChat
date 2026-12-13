@@ -104,6 +104,7 @@ into the analysis. It never reads or decodes the audio.
 | `explicitly_labelled_warm` | Completed requests explicitly labelled `warm_*`; no inferred warm labels |
 | `other_completed` | Other completed requests, such as delivery comparisons, long replies or recovery requests |
 | `completion_unspecified` | Numeric records that did not declare completion; retained without inventing a success state |
+| `whole_gpu_peak_vram_bytes`, `whole_gpu_peak_gtt_bytes` | Separate sampled peaks for dedicated VRAM and GTT across the device. A missing counter is null, not zero. Neither value measures worker allocation. |
 | Cancelled count | Explicit client-disconnected/cancelled/aborted records; their partial output is excluded from completed-request RTF |
 | Human rating summaries | Only supplied numeric scores from 1 to 5; missing ratings remain null with sample count zero |
 | Conflicting records | Duplicate request identities with inconsistent evidence; excluded from completed aggregate statistics |

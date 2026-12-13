@@ -1820,7 +1820,7 @@
     {
       "name": "voice_reference_inspect",
       "category": "references",
-      "description": "Inspect reference duration, format, clipping/silence and transcript alignment; do not infer personal sex/gender or hidden emotions.",
+      "description": "Measure duration, format, peak and silence for the reference explicitly granted in this session. Read inspection_reference_id with voice_session_get. No transcript, listening judgment or clone is produced.",
       "execution_status": "contract_only",
       "required_capabilities": [
         "reference_inspection"
