@@ -1,6 +1,6 @@
 # Project state
 
-Last consolidated: 2026-12-12. Package version: `0.1.0-bootstrap`.
+Last consolidated: 2026-12-15. Package version: `0.1.0-bootstrap`.
 
 ## CT582 native inference evidence
 
@@ -293,3 +293,8 @@ cloned voice. Continue the separate clone, tool, scene and physical listening ga
 ## Continuation checkpoint, 2026-12-12
 
 The isolated Ubuntu VM passed 429 tests with 2 skips and validated a 183-file manifest. `scripts/package.py` excludes `.audit/`, which contains private acceptance evidence. A test now waits for asynchronous generation cleanup before asserting release. Two intermittent Firefox tests passed on rerun, but the full suite still has unexplained flakes. See [validation evidence](docs/VALIDATION.md). Production LLM qualification, GPU cleanup across lifecycle operations, Windows/Firefox trust, physical audio and listening remain open.
+
+## Unicode request-size correction, 2026-12-15
+
+The focused Unicode-history regression passed in the isolated VM. Package validation passed 430 tests, with 2 skipped, and verified an 181-file manifest. It checked 88 Python files, 4 Bash scripts, 15 JavaScript files, 14 JSON files, and 48 Markdown link sets. See [validation evidence](docs/VALIDATION.md).
+The reviewed changes are published on [draft PR #4](https://github.com/Geeboh/VoiceChat/pull/4), which remains open. M1 remains open because CT582 has no configured production LLM endpoint, and the VM's only advertised model, `qwen3:4b`, is not C11-qualified.

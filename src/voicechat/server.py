@@ -731,7 +731,7 @@ class Handler(CloneStudioRouteMixin, BaseHTTPRequestHandler):
             if path == "/api/conversations/delete" and set(data) == {"conversation_id", "expected_revision", "confirmed"}:
                 return self.json_response(store.delete("local-owner", **data))
             raise APIError("Invalid conversation operation or fields")
-        data = self.json_body()
+        data = self.json_body(512 * 1024 if path in {"/api/chat", "/api/generations"} else 128 * 1024)
         if path == "/api/references/trim":
             required = {"reference_id", "source_sha256", "start_sample", "end_sample", "consent"}
             if set(data) not in (required, required | {"transcript"}):

@@ -568,6 +568,40 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(payload["instructions"], "Warm, composed and unhurried.")
         self.assertNotIn("Warm", payload["input"])
 
+    def test_chat_routes_accept_large_utf8_history_without_widening_json_limit(self):
+        history = [{"role": "user", "content": "🙂" * 2000} for _ in range(20)]
+        body = json.dumps({"generation_id": uuid.uuid4().hex, "message": "Hello",
+                           "history": history}, ensure_ascii=False).encode()
+        self.assertGreater(len(body), 128 * 1024)
+        auth = {"Authorization": "Bearer " + self.application.config["access_token"],
+                "Content-Type": "application/json"}
+
+        def post(path, payload):
+            connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=30)
+            try:
+                connection.request("POST", path, payload, auth)
+                response = connection.getresponse()
+                return response.status, response.read()
+            finally:
+                connection.close()
+
+        with patch("voicechat.server.chat", return_value={"spoken_text": "ok", "delivery": "Warm."}):
+            status, _ = post("/api/chat", body)
+        self.assertEqual(status, 200)
+
+        block = self.application.config["llm"]
+        previous = block["strict_json_schema"]
+        block["strict_json_schema"] = False
+        try:
+            status, raw = post("/api/generations", body)
+            self.assertEqual(status, 409)
+            self.assertIn(b"strict JSON-schema LLM", raw)
+        finally:
+            block["strict_json_schema"] = previous
+
+        status, _ = post("/api/retention/preview", body)
+        self.assertEqual(status, 413)
+
     def test_generation_rejects_without_strict_schema(self):
         block = self.application.config["llm"]
         previous = block["strict_json_schema"]
