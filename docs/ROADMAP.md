@@ -208,3 +208,11 @@ Every completed task updates `PROJECT_STATE.md`, the relevant requirement states
 `VALIDATION.md`. An unfinished hardware/browser gate remains visible across agent
 handoffs. Do not repeatedly recreate the guest or re-download unchanged model files
 as a substitute for diagnosing a failing stage.
+
+## M2 regression checkpoint, 2026-12-16
+
+The standalone continuous-turn suite exposed an over-limit utterance being
+sent as a partial turn. The controller now discards the segment until the
+configured end-of-silence interval completes. All 3 continuous-turn Firefox
+tests passed on the integrated revision. Physical pauses, long utterances,
+double-talk and upstream compute-stop latency remain open.

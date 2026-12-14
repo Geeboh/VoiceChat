@@ -298,3 +298,16 @@ The isolated Ubuntu VM passed 429 tests with 2 skips and validated a 183-file ma
 
 The focused Unicode-history regression passed in the isolated VM. Package validation passed 430 tests, with 2 skipped, and verified an 181-file manifest. It checked 88 Python files, 4 Bash scripts, 15 JavaScript files, 14 JSON files, and 48 Markdown link sets. See [validation evidence](docs/VALIDATION.md).
 The reviewed changes are published on [draft PR #4](https://github.com/Geeboh/VoiceChat/pull/4), which remains open. M1 remains open because CT582 has no configured production LLM endpoint, and the VM's only advertised model, `qwen3:4b`, is not C11-qualified.
+
+## Continuous-turn over-limit regression, 2026-12-16
+
+The integrated Firefox regression found that an utterance exceeding the PCM
+segment limit was incorrectly dispatched as a partial turn. The controller now
+discards buffered audio until end-of-silence before accepting another turn.
+Three continuous-turn browser tests passed in the Ubuntu 24.04 VM on
+`4919bdbca8c4aa402cb715c4ba44542f897c25ae`. The focused STT and package privacy
+tests also passed. The final Ubuntu VM validator passed 435 tests, with 2 skips,
+and verified a regenerated 181-file manifest. Production-model qualification,
+full cancellation, physical audio, Windows/Firefox trust and target GPU lifecycle
+gates remain open.
+See [validation evidence](docs/VALIDATION.md).

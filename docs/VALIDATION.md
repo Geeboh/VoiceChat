@@ -579,3 +579,26 @@ The VM regression reproduced HTTP 413 on `/api/chat` and `/api/generations` with
 The isolated VM package validator passed 430 tests, with 2 skipped. It verified 88 Python files, 4 Bash scripts, 15 JavaScript files, 14 JSON files, 48 Markdown link sets, and an 181-file manifest.
 The full test output remains in the private VM diagnostics directory.
 The changes are published in [draft PR #4](https://github.com/Geeboh/VoiceChat/pull/4).
+
+## Continuous-turn regression and integrated package validation, 2026-12-16
+
+On integrated revision `4919bdbca8c4aa402cb715c4ba44542f897c25ae`, Firefox
+reproduced an oversized utterance being sent as one partial turn instead of
+discarded. The pre-fix case dispatched one turn where zero was expected. The
+controller now rejects audio until the configured end-silence interval clears
+the discarded-segment marker.
+
+The Ubuntu 24.04 VM passed all 3 tests in `tests/continuous_turn_browser.py`
+(`69.079 s`, exit 0). Controller SHA256 is
+`17206e5ef26006ee20d0d9a028ac2cd97e205d17acc147b8af74e05d5d81bb27`; test SHA256
+is `54bd50b9c27cc289544d401350d13a127d230bc827703fc88391dc8da4f1cfb2`. The
+pre-fix and fixed logs are
+`/home/ubuntu/.runtime/diagnostics/T237/overflow-test-before-fix-clean.log` and
+`/home/ubuntu/.runtime/diagnostics/T237/continuous-turn-firefox-fixed.log`.
+
+Focused STT and package privacy tests passed 10 and 14 tests respectively. The
+final reviewed-source validator passed 435 tests, with 2 skipped. Manifest
+generation and verification each reported 181 source files. The log is
+`/home/ubuntu/voicechat-integration-review-T237/.runtime/diagnostics/T237/review-package-validation-final.log`.
+The existing fixture and source tests do not qualify the production LLM,
+physical audio, target GPU lifecycle or Windows/Firefox trust.
