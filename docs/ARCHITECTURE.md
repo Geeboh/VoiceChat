@@ -31,9 +31,9 @@ listening acceptance remain separate target gates.
 
 Earlier workspace and VM observations are recorded in [project state](../PROJECT_STATE.md)
 and [validation](VALIDATION.md); inspect current access before running native tests.
-The owner has reported the new CT582 ready for OMP with physical render/Vulkan access,
-while native GPU inference remains pending. Historical RX 5700 XT measurements remain
-in `VERIFIED-BASELINE.md` and are not results from the current VM or new GPU guest.
+CT582 runs native Radeon synthesis through its managed render device and CPU speech
+recognition. The VM has no verified physical GPU. See [validation](VALIDATION.md)
+for the runtime pins and timings; the older preflight remains a separate baseline.
 
 ```mermaid
 flowchart TD

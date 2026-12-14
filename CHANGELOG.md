@@ -2,6 +2,18 @@
 
 ## Unreleased — LLM voice tools and interactive audio scenes
 
+- Preserve full-length Unicode transcripts and delivery notes across library
+  restarts and audio-pack exports. Reject oversized manifests without replacing
+  the last valid copy.
+- Keep the playback indicator on the current turn until its last segment finishes.
+- Report unavailable Vulkan enumeration and unknown backend configuration in
+  diagnostic ZIP analysis instead of treating missing observations as evidence.
+- Support LAN HTTPS clients that connect by IPv4 address without sending a TLS
+  server name. Keep certificate, authentication and origin checks enabled.
+- Add opt-in read-only LLM tools for runtime voice discovery and manual lookup.
+  Keep tool exchanges separate from spoken output.
+- Add hands-free input, generation-scoped Stop and bounded segment playback.
+  Keep explicit turns available when the backend cannot return the strict schema.
 - Prompt for the GPU test container number when `--ctid` is omitted. Enter accepts
   Proxmox's next free cluster VM/LXC ID; explicit IDs support automation. Resume
   requires the original explicit ID and never allocates a new target.

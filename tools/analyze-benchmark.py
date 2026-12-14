@@ -6,7 +6,6 @@ import argparse
 import datetime as dt
 import hashlib
 import json
-import math
 from pathlib import Path, PurePosixPath
 import re
 import stat
@@ -156,7 +155,7 @@ def load_input(path):
 
 
 def number(value, minimum=0, maximum=10_000_000):
-    if type(value) not in (int, float) or not math.isfinite(value) or not minimum <= value <= maximum:
+    if type(value) not in (int, float) or not minimum <= value <= maximum:
         return None
     return float(value)
 
@@ -202,10 +201,10 @@ def normalize(row, fallback_label):
               "largest_inter_chunk_gap_ms": number(row.get("largest_inter_chunk_gap_ms")),
               "human_ratings": {name: number(ratings.get(name), 1, 5) for name in RATING_FIELDS}}
     memory = row.get("gpu_memory", {})
-    try:
-        result["whole_gpu_peak_vram_bytes"] = number(memory["mem_info_vram_used"]["peak_observed_bytes"], maximum=1024 ** 5)
-    except (KeyError, TypeError):
-        result["whole_gpu_peak_vram_bytes"] = None
+    for pool in ("vram", "gtt"):
+        samples = memory.get(f"mem_info_{pool}_used") if isinstance(memory, dict) else None
+        peak = samples.get("peak_observed_bytes") if isinstance(samples, dict) else None
+        result[f"whole_gpu_peak_{pool}_bytes"] = number(peak, maximum=1024 ** 5)
     return result
 
 

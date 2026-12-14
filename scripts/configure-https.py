@@ -70,11 +70,13 @@ def caddy_text(host, port, upstream_port, custom=False, cert_dir=None, upstream_
     cert_dir = cert_dir or DIRECTORY
     tls = f"tls {cert_dir}/server.crt {cert_dir}/server.key" if custom else "tls internal"
     upstream = "[::1]" if upstream_host == "::1" else "127.0.0.1"
+    # IP clients omit SNI, including the readiness check through loopback.
+    default_sni = f"\n    default_sni {host}" if re.fullmatch(r"[0-9.]+", host) else ""
     return f"""{MARKER}
 {{
     admin off
     auto_https disable_redirects
-    skip_install_trust
+    skip_install_trust{default_sni}
 }}
 https://{host}:{port} {{
     {tls}
@@ -179,20 +181,27 @@ def probe_https(host, port, custom, timeout=25):
     else:
         context = ssl.create_default_context(cafile=str(DIRECTORY / "root-ca.crt"))
     deadline = time.monotonic() + timeout
+    last_error = "no response received"
     while time.monotonic() < deadline:
+        phase = "TCP connection"
         try:
             with socket.create_connection(("127.0.0.1", port), timeout=2) as raw:
+                phase = "TLS handshake"
                 with context.wrap_socket(raw, server_hostname=host) as tls:
+                    phase = "HTTP request"
                     tls.sendall(f"GET /health HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n".encode("ascii"))
+                    phase = "HTTP response"
                     response = http.client.HTTPResponse(tls)
                     response.begin()
                     body = json.loads(response.read(65536))
-                    if response.status == 200 and body.get("application") == "voicechat" and body.get("status") == "ok":
+                    if response.status == 200 and isinstance(body, dict) and body.get("application") == "voicechat" and body.get("status") == "ok":
                         return
-        except (OSError, ValueError, http.client.HTTPException):
-            pass
+                    detail = "invalid health payload" if response.status == 200 else f"unexpected HTTP status {response.status}"
+                    last_error = f"unexpected health response ({detail})"
+        except (OSError, ValueError, http.client.HTTPException) as exc:
+            last_error = f"{phase} failed ({type(exc).__name__})"
         time.sleep(0.5)
-    raise RuntimeError("HTTPS did not successfully reach VoiceChat web health")
+    raise RuntimeError(f"HTTPS did not successfully reach VoiceChat web health: {last_error}")
 
 
 def apply_settings(args):

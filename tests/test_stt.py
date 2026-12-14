@@ -34,6 +34,51 @@ class STTTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_prepare_rejects_unmounted_model_store_before_package_changes(self):
+        args = prepare.argparse.Namespace(local_test_model_store=False)
+        with mock.patch.object(prepare.os, "geteuid", return_value=0), \
+                mock.patch.object(prepare.Path, "exists", return_value=False), \
+                mock.patch.object(prepare.os.path, "ismount", return_value=False), \
+                mock.patch.object(prepare.subprocess, "run") as run, \
+                mock.patch.object(prepare, "real_directory") as real_directory:
+            with self.assertRaisesRegex(RuntimeError, "Mount the shared model array"):
+                prepare.prepare(args)
+        run.assert_not_called()
+        real_directory.assert_not_called()
+
+    def test_local_model_store_requires_kvm_or_qemu_outside_containers(self):
+        for vm in ("kvm", "qemu"):
+            with self.subTest(vm=vm), mock.patch.object(
+                    prepare.subprocess, "run",
+                    side_effect=[subprocess.CompletedProcess([], 0, vm + "\n"),
+                                 subprocess.CompletedProcess([], 1, "none\n")]) as run:
+                prepare.validate_model_store(True)
+            self.assertEqual([call.args[0] for call in run.call_args_list],
+                             [["systemd-detect-virt", "--vm"],
+                              ["systemd-detect-virt", "--container"]])
+        for vm, container in (("xen", "none"), ("kvm", "docker")):
+            with self.subTest(vm=vm, container=container), mock.patch.object(
+                    prepare.subprocess, "run",
+                    side_effect=[subprocess.CompletedProcess([], 0, vm),
+                                 subprocess.CompletedProcess([], 0, container)]):
+                with self.assertRaisesRegex(RuntimeError, "requires a KVM/QEMU VM"):
+                    prepare.validate_model_store(True)
+
+    def test_local_model_store_rejects_unexpected_container_detector_status(self):
+        with mock.patch.object(
+                prepare.subprocess, "run",
+                side_effect=[subprocess.CompletedProcess([], 0, "kvm\n"),
+                             subprocess.CompletedProcess([], 2, "none\n")]):
+            with self.assertRaisesRegex(RuntimeError, "requires a KVM/QEMU VM"):
+                prepare.validate_model_store(True)
+
+
+    def test_local_model_store_rejects_virtualization_detection_failure(self):
+        with mock.patch.object(prepare.subprocess, "run",
+                               side_effect=subprocess.CalledProcessError(1, "systemd-detect-virt")):
+            with self.assertRaisesRegex(RuntimeError, "Cannot verify local-test VM storage safety"):
+                prepare.validate_model_store(True)
+
     def test_installer_and_launcher_share_exact_source_and_weight_pins(self):
         self.assertEqual(prepare.SOURCE_REV, launch.SOURCE_REV)
         self.assertEqual(prepare.MODEL_REV, launch.MODEL_REV)

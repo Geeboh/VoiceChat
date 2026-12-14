@@ -78,10 +78,65 @@ establishes observed behaviour, not a guarantee over every future prompt.
 ## Implementation ownership
 
 Requirement **C11** applies from M1 model configuration through M3 adapter discovery,
-M6 model switching and every VT/SA role. The tool catalog and published foundation
-do not currently implement a model-policy registry or qualify a concrete conversation
-model. Add this evidence to the existing model/runtime selection work rather than
-introducing an extra LLM call on every turn.
+M6 model switching and every VT/SA role. The foundation records bounded aggregate
+qualification runs and per-role descriptors in a private ledger. Each descriptor links
+an explicit owner-reviewed run to the exact serving identity and request settings.
+The evidence remains finite and does not guarantee future model behavior.
 
 All builds and tests follow the [isolated VM policy](DEVELOPMENT-ENVIRONMENT.md).
 
+
+## Run a qualification corpus
+
+Run the tool from the source checkout with the installed administrator configuration.
+The tool reads the configured endpoint, exact model, timeout, token budget, response
+format, reasoning effort and API-key environment variable. The backend rejects public
+addresses and has no cloud fallback. The tool does not print prompts, responses or API
+keys.
+
+Set `llm.serving_identity` to the owner-reviewed serving identity before a corpus run.
+The tool refuses to run when this identity is missing. If `llm.api_key_env` is set,
+provide that environment variable to the command.
+
+Create a private UTF-8 JSONL corpus. Each record contains only a unique `case_id` and
+a `prompt`. Keep the corpus and any raw result file private.
+
+```json
+{"case_id":"greeting-1","prompt":"Say hello in one sentence."}
+```
+
+Run one role at a time as the VoiceChat service account:
+
+```sh
+sudo -u voice python3 scripts/qualify-model.py \
+  --config /etc/voicechat/config.json \
+  --corpus /path/to/private-corpus.jsonl \
+  --role conversation
+```
+
+Use `--role delivery` for delivery-role evidence. The runner stores aggregate counts
+with `owner_judgment` set to `pending`. It creates no role descriptor. Add
+`--private-results /path/to/private-results.json` only when you need to retain prompts
+and raw model responses. The result file is created with mode `0600` and has a 4 MiB
+limit.
+
+The runner binds results to the serving identity and current request settings. A
+changed endpoint, API-key environment variable, timeout, token budget, reasoning
+effort, or response format produces a different identity. Strict JSON-schema mode
+uses the backend request format and parser. Framed-segment and voice-tool modes are
+rejected because this runner does not qualify their protocols.
+
+Review the observed run yourself before creating a descriptor:
+
+```sh
+sudo -u voice python3 scripts/qualify-model.py \
+  --config /etc/voicechat/config.json \
+  --review-run RUN_ID \
+  --judgment qualified
+```
+
+Use `not_qualified` or `inconclusive` when appropriate. Repeat `--limitation` to
+record owner-known limits. The review command updates the existing run and writes a
+private role descriptor under the configured state directory. Only this explicit
+owner action can create the descriptor. A finite corpus records observed behavior,
+not a guarantee about future responses.

@@ -138,6 +138,32 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse(self.layout.previous.exists())
         self.assertEqual((self.layout.units / "voicechat.service").read_text(), old_text)
 
+    def test_failed_candidate_checks_restarted_previous_release(self):
+        self.managed()
+        old = life.stage_release(self.layout, self.source, self.sha1)
+        new = life.stage_release(self.layout, self.source, self.sha2)
+        life.atomic_link(self.layout.current, old)
+        self.layout.log_dir.mkdir(parents=True)
+        for recovered in (False, True):
+            with self.subTest(recovered=recovered):
+                def health(config):
+                    if self.layout.current.resolve() == new:
+                        raise life.LifecycleError("candidate unavailable")
+                    if not recovered:
+                        raise life.LifecycleError("previous release unavailable")
+                expected = "candidate unavailable" if recovered else "Service recovery also failed: previous release unavailable"
+                with patch.object(life, "app_check"), patch.object(life, "run", return_value=subprocess.CompletedProcess([], 0)), \
+                        patch.object(life, "wait_healthy", side_effect=health), self.assertRaisesRegex(life.LifecycleError, expected):
+                    life.switch_release(self.layout, new, True)
+                self.assertEqual(self.layout.current.resolve(), old)
+                receipt = self.layout.log_dir / "lifecycle.jsonl"
+                if recovered:
+                    event = json.loads(receipt.read_text())
+                    self.assertEqual(event["stage"], "recovered")
+                    self.assertIn(self.sha1, event["message"])
+                else:
+                    self.assertFalse(receipt.exists())
+
     def test_port_collision_stops_before_switch(self):
         self.managed()
         target = life.stage_release(self.layout, self.source, self.sha1)
@@ -158,6 +184,18 @@ class LifecycleTests(unittest.TestCase):
         life.packages(self.layout, "http://192.168.1.106:3142", True)
         self.assertIn('Acquire::https::Proxy "DIRECT";', self.layout.proxy.read_text())
 
+    def test_interrupted_unpack_is_not_retried_as_download_failure(self):
+        calls = []
+        def interrupt(argv, **kwargs):
+            calls.append(argv)
+            if "--no-download" in argv:
+                raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+        with patch.object(life, "run", side_effect=interrupt), self.assertRaisesRegex(life.LifecycleError, "dpkg --configure -a"):
+            life.packages(self.layout, None, False)
+        self.assertEqual(len(calls), 3)
+        self.assertIn("--download-only", calls[1])
+        self.assertIn("--no-download", calls[2])
+
     def test_existing_voice_group_is_reused_explicitly(self):
         voice = types.SimpleNamespace(pw_uid=999, pw_gid=22)
         voice_group = types.SimpleNamespace(gr_gid=22)
@@ -177,7 +215,8 @@ class LifecycleTests(unittest.TestCase):
         saved = self.layout.assets / "reference.flac"
         saved.write_bytes(b"reference")
         (self.layout.state / "database.sqlite").write_bytes(b"database")
-        for name in life.OWNED_UNITS:
+        deployed_units = [unit.name for unit in (Path(__file__).parents[1] / "deploy/systemd").glob("voicechat*.service")]
+        for name in deployed_units:
             (self.layout.units / name).write_text(life.MARKER + "\n")
         with patch.object(life, "run", side_effect=self.fake_run):
             life.uninstall(self.layout)
@@ -185,7 +224,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertTrue(self.layout.config.is_file())
         self.assertTrue((self.layout.state / "database.sqlite").is_file())
         self.assertEqual(saved.read_bytes(), b"reference")
-        self.assertFalse(any((self.layout.units / name).exists() for name in life.OWNED_UNITS))
+        self.assertFalse(any((self.layout.units / name).exists() for name in deployed_units))
 
     def test_unowned_unit_blocks_uninstall_before_stop(self):
         self.managed()

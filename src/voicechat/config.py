@@ -4,8 +4,12 @@ from __future__ import annotations
 import copy
 import ipaddress
 import json
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
+
+from .clone_studio import validate_clone_config
+from .model_qualification import validate_identity
 
 
 DEFAULTS = {
@@ -14,10 +18,16 @@ DEFAULTS = {
     "audio_dir": "/opt/models/voice-chat/voicechat-assets",
     "max_upload_bytes": 32 * 1024 * 1024, "max_audio_seconds": 600,
     "llm": {"base_url": "", "model": "", "api_key_env": "", "timeout_seconds": 120,
-            "json_response_format": False, "max_tokens": 1024, "reasoning_effort": ""},
+            "json_response_format": False, "strict_json_schema": False, "read_only_voice_tools": False,
+            "allow_session_voice_writes": False,
+            "framed_segments": False,
+            "max_tokens": 1024, "reasoning_effort": "", "serving_identity": None},
     "tts": {"base_url": "http://127.0.0.1:8080", "voice": "ryan", "language": "English",
+            "runtime_id": "", "model_revision": "",
             "sample_rate": 24000, "timeout_seconds": 120, "max_new_tokens": 2048,
-            "supports_instructions": True},
+            "supports_instructions": True, "normalize_pronunciation": False},
+    "clone_studio": {"enabled": False, "base_url": "http://127.0.0.1:8082", "model_id": "",
+                     "max_reference_seconds": 30, "timeout_seconds": 30},
     "stt": {"base_url": "", "language": "en", "timeout_seconds": 120},
 }
 
@@ -43,7 +53,7 @@ def load(path: str | Path | None = None, *, require_token: bool = True) -> dict:
         if unknown:
             raise ValueError("Unknown configuration keys: " + ", ".join(sorted(unknown)))
         for key, value in incoming.items():
-            if key in {"llm", "tts", "stt"}:
+            if key in {"llm", "tts", "stt", "clone_studio"}:
                 if not isinstance(value, dict) or set(value) - set(DEFAULTS[key]):
                     raise ValueError(f"Unknown or invalid {key} configuration")
                 config[key].update(value)
@@ -82,12 +92,32 @@ def load(path: str | Path | None = None, *, require_token: bool = True) -> dict:
         validate_url(block["base_url"])
         if type(block["timeout_seconds"]) is not int or not 5 <= block["timeout_seconds"] <= 600:
             raise ValueError(f"{name}.timeout_seconds must be in 5..600")
+    pins = [config["tts"][key] for key in ("runtime_id", "model_revision")]
+    if (any(not isinstance(pin, str) or len(pin) > 160 or pin != pin.strip() or
+            (pin and not pin.isprintable()) for pin in pins) or bool(pins[0]) != bool(pins[1])):
+        raise ValueError("Set both tts.runtime_id and tts.model_revision to bounded printable identifiers, or leave both empty")
+    if pins[0] and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", pins[0]):
+        raise ValueError("tts.runtime_id must be a voice-library identifier (letters, digits, '.', '_', ':' or '-')")
     if config["tts"]["sample_rate"] != 24000:
         raise ValueError("This qwentts adapter requires 24000 Hz mono PCM")
     if type(config["tts"]["supports_instructions"]) is not bool:
         raise ValueError("tts.supports_instructions must be boolean")
+    if type(config["tts"]["normalize_pronunciation"]) is not bool:
+        raise ValueError("tts.normalize_pronunciation must be boolean")
     if type(config["llm"]["json_response_format"]) is not bool:
         raise ValueError("llm.json_response_format must be boolean")
+    if type(config["llm"]["strict_json_schema"]) is not bool:
+        raise ValueError("llm.strict_json_schema must be boolean")
+    if type(config["llm"]["framed_segments"]) is not bool:
+        raise ValueError("llm.framed_segments must be boolean")
+    if config["llm"]["framed_segments"] and not config["llm"]["strict_json_schema"]:
+        raise ValueError("llm.framed_segments requires strict_json_schema")
+    if type(config["llm"]["read_only_voice_tools"]) is not bool:
+        raise ValueError("llm.read_only_voice_tools must be boolean")
+    if type(config["llm"]["allow_session_voice_writes"]) is not bool:
+        raise ValueError("llm.allow_session_voice_writes must be boolean")
+    if config["llm"]["allow_session_voice_writes"] and not config["llm"]["read_only_voice_tools"]:
+        raise ValueError("llm.allow_session_voice_writes requires read_only_voice_tools")
     for block, key in (("llm", "model"), ("llm", "api_key_env"), ("tts", "voice"),
                        ("tts", "language"), ("stt", "language")):
         if not isinstance(config[block][key], str) or len(config[block][key]) > 256:
@@ -98,4 +128,12 @@ def load(path: str | Path | None = None, *, require_token: bool = True) -> dict:
     reasoning_effort = config["llm"]["reasoning_effort"]
     if not isinstance(reasoning_effort, str) or reasoning_effort not in {"", "none", "low", "medium", "high"}:
         raise ValueError("llm.reasoning_effort must be empty, none, low, medium or high")
+    identity = config["llm"]["serving_identity"]
+    if identity is not None:
+        if not isinstance(identity, dict) or set(identity) & {"role", "system_prompt_sha256"}:
+            raise ValueError("llm.serving_identity must contain only the administrative serving identity")
+        validate_identity({**identity, "role": "conversation", "system_prompt_sha256": "0" * 64})
+        if identity["checkpoint"] != config["llm"]["model"]:
+            raise ValueError("llm.serving_identity checkpoint must match llm.model")
+    validate_clone_config(config)
     return config

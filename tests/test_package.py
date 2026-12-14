@@ -31,13 +31,33 @@ class PackageTests(unittest.TestCase):
         self.assertNotIn("MANIFEST.sha256\n", (self.root / packaging.MANIFEST).read_text())
 
     def test_private_assets_caches_and_local_config_excluded(self):
-        private = [".env", "reference.flac", "conversation.opus", "model.gguf", "recording.wav", "secret.key", "secret.pem", "config/config.json", "secrets.env", ".voicechat-source-revision", "dist/old.provenance.json", "__pycache__/cache.pyc", "local/my-notes.md"]
+        private = [".audit/private-evidence.tsv", ".env", "reference.flac", "conversation.opus", "model.gguf", "recording.wav", "secret.key", "secret.pem", "config/config.json", "secrets.env", ".voicechat-source-revision", "dist/old.provenance.json", "__pycache__/cache.pyc", "local/my-notes.md", ".runtime/diagnostics/run/report.json"]
+        private.extend(["tts-base-runtime.json", "tts-base-runtime-receipt.json"])
         for name in private:
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("private fixture")
         files = packaging.source_files(self.root)
         self.assertEqual(files, ["README.md", "VERSION", "hello.py"])
+
+    def test_runtime_diagnostics_are_excluded_from_source_archive(self):
+        diagnostics = self.root / ".runtime" / "diagnostics"
+        diagnostics.mkdir(parents=True)
+        checksum = diagnostics / "private.sha256"
+        note = diagnostics / "private.txt"
+        checksum.write_text("private hash")
+        note.write_text("private evidence")
+        output = self.root / "dist"
+        packaging.write_manifest(self.root)
+        receipt = packaging.package(self.root, output)
+        archive_path = output / "VoiceChat-0.1.0-bootstrap.zip"
+        with zipfile.ZipFile(archive_path) as archive:
+            names = archive.namelist()
+        self.assertEqual(receipt["manifest_files"], 3)
+        self.assertIn("VoiceChat-0.1.0-bootstrap/hello.py", names)
+        self.assertFalse(any("/.runtime/" in name for name in names))
+        self.assertEqual(checksum.read_text(), "private hash")
+        self.assertEqual(note.read_text(), "private evidence")
 
     def test_simple_gitignore_rules_are_honored(self):
         (self.root / ".gitignore").write_text("scratch/\n*.private.json\n")

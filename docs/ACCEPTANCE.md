@@ -60,10 +60,12 @@ Source upgrade must keep all resources/key identities frozen and refuse any run 
 guest foundation installation has started.
 
 Fixture tests and simulated nested-Proxmox results do not satisfy actual Proxmox
-acceptance. The owner-reported CT582 handoff after compatibility recovery covers its
-reported access checks; it does not establish fresh corrected-launcher creation,
-client authentication or native inference. The former preflight deployment is not
-active or required, even if a future fresh guest is assigned the same unused number.
+acceptance. CT582 now has authenticated OMP access, verified Radeon TTS inference,
+known-speech CPU STT, and concurrent STT/TTS evidence. This does not prove a fresh
+run of the corrected provisioner or a complete VoiceChat application path. The guest
+has no configured production LLM endpoint. The dedicated HTTPS proxy passed health,
+authentication and origin checks from another LAN guest. Windows trust and physical
+audio still need a client test. Preserve CT582 and the parent's GPU binding.
 
 ## B. Inference and GPU matrix
 
@@ -123,10 +125,16 @@ with a fixture result or external LXC deployment.
 3. Record, locally transcribe, correct, submit, receive text and hear intended voice.
 4. Spoken text excludes directions, JSON keys, reasoning and special control metadata.
 5. Stop silences playback, closes old request and prevents late replay. For M2, prove
-   cancellation of LLM, queued segments, active synthesis and scheduled pauses.
+   cancellation of LLM, queued segments, active synthesis and scheduled pauses. An SSE
+   stream that ends without `[DONE]` must fail, even if it already emitted a segment.
 6. Ten ordinary turns plus technical text and long answer; no queue growth or dropout.
 7. Backend timeout/restart, temporary network loss, tab backgrounding and reconnect
    produce recovery without automatically resuming an old microphone.
+   The Ubuntu Firefox fixture covers network loss during a pending capture request.
+   It does not cover recovery on a physical input or backend compute-stop latency.
+   The continuous-app Firefox fixture suite passed 9 tests on 2026-12-12. It does
+   not satisfy physical input, production model and serving qualification, or
+   upstream compute-stop gates.
 8. For hands-free acceptance, pauses, interrupted speech, double-talk and speaker echo
    do not trigger unbounded false conversations.
 
@@ -148,6 +156,20 @@ input normalization, runtime registry restoration and model-specific control lim
 The CustomVoice preset test cannot satisfy the Base/clone gate. Do not claim arbitrary
 emotional control when the active model rejects instruction input.
 
+### D1. Execution targets and nonverbal vocal events
+
+For each bounded operation, record the capability snapshot and selected target. Test
+browser CPU and WebGPU paths only when their real capability probes pass; test the
+optional native worker separately when installed. Unsupported targets must remain
+unavailable or use an explicitly authorized fallback. No silent CPU/GPU, local/remote
+or model/voice substitution is acceptable.
+
+Exercise typed cough, sigh, laughter, sneeze, groan, yell and additional declared vocal
+events separately from dialogue. Verify the selected voice palette, generated versus
+cached path, exact runtime/asset provenance, queue limits, cancellation, playback
+acknowledgement and Stop. Listening evidence is required for claims about audible
+identity or event quality.
+
 ## E. Data safety and formats
 
 Verify actual decoded audio from FLAC/Opus/WAV exports, integer lossless conversion
@@ -159,6 +181,11 @@ Pin a reference, attach it to a voice/job once that feature exists, and ensure c
 cannot remove it silently. Trash/restore must preserve media and metadata. Purge must
 remove only the exact reviewed scope. Restore a backup into a separate location and
 reconstruct the application registry. Array bind mounts need their own backup evidence.
+
+For age-based retention, preview an old Studio output and verify its job receipt
+and actual media checksum. Add a pin or reference after preview; the reviewed
+move must refuse the entire stale plan. A fresh, confirmed move must remain
+recoverable from Trash without changing the media checksum.
 
 ## F. Privacy and diagnostics
 
