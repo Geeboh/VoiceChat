@@ -36,6 +36,15 @@ window.emitTone = milliseconds => {
   oscillator.connect(gain); gain.connect(destination);
   oscillator.start(); setTimeout(() => oscillator.stop(), milliseconds);
 };
+window.feedFrames = (count, amplitude) => {
+  const channel = new Float32Array(2048).fill(amplitude);
+  for (let i = 0; i < count; i++) window.testProcessor.onaudioprocess({inputBuffer: {getChannelData: () => channel}});
+};
+const createProcessor = AudioContext.prototype.createScriptProcessor;
+AudioContext.prototype.createScriptProcessor = function (...args) {
+  window.testProcessor = createProcessor.apply(this, args);
+  return window.testProcessor;
+};
 window.turns = []; window.interrupts = 0; window.stops = [];
 </script><script src=/continuous-turn.js></script><script>
 window.capture = mountContinuousTurn({
@@ -131,6 +140,38 @@ class ContinuousTurnBrowserTests(unittest.TestCase):
                 finally:
                     browser.close()
         finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+
+    def test_oversized_utterance_is_discarded_until_silence(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        browser = None
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.firefox.launch(headless=True)
+                page = browser.new_page()
+                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.locator("input[type=checkbox]").check()
+                page.locator("button", has_text="Start hands-free").click()
+                page.wait_for_function("window.lastState === 'listening'", timeout=5000)
+                page.evaluate("sourceContext.resume()")
+                page.evaluate("window.feedFrames(6, 0.2); window.feedFrames(520, 0.2)")
+                self.assertEqual(page.evaluate("window.turns.length"), 0)
+                page.evaluate("window.feedFrames(16, 0)")
+                self.assertEqual(page.evaluate("window.turns.length"), 0)
+
+                page.evaluate("window.feedFrames(7, 0.2); window.feedFrames(20, 0)")
+                page.wait_for_function("window.turns.length === 1", timeout=5000)
+                page.locator("button", has_text="Stop listening").click()
+                page.wait_for_function("window.lastState === 'stopped'")
+                self.assertEqual(page.evaluate("window.stops"), ["user-stop"])
+        finally:
+            if browser:
+                browser.close()
             server.shutdown()
             server.server_close()
             thread.join(timeout=2)
