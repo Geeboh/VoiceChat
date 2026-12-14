@@ -40,6 +40,25 @@ class PackageTests(unittest.TestCase):
         files = packaging.source_files(self.root)
         self.assertEqual(files, ["README.md", "VERSION", "hello.py"])
 
+    def test_runtime_diagnostics_are_excluded_from_source_archive(self):
+        diagnostics = self.root / ".runtime" / "diagnostics"
+        diagnostics.mkdir(parents=True)
+        checksum = diagnostics / "private.sha256"
+        note = diagnostics / "private.txt"
+        checksum.write_text("private hash")
+        note.write_text("private evidence")
+        output = self.root / "dist"
+        packaging.write_manifest(self.root)
+        receipt = packaging.package(self.root, output)
+        archive_path = output / "VoiceChat-0.1.0-bootstrap.zip"
+        with zipfile.ZipFile(archive_path) as archive:
+            names = archive.namelist()
+        self.assertEqual(receipt["manifest_files"], 3)
+        self.assertIn("VoiceChat-0.1.0-bootstrap/hello.py", names)
+        self.assertFalse(any("/.runtime/" in name for name in names))
+        self.assertEqual(checksum.read_text(), "private hash")
+        self.assertEqual(note.read_text(), "private evidence")
+
     def test_simple_gitignore_rules_are_honored(self):
         (self.root / ".gitignore").write_text("scratch/\n*.private.json\n")
         for name in ("scratch/notes.md", "config.private.json"):

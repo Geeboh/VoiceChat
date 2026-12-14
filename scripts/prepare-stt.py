@@ -154,9 +154,30 @@ def configure_app(gid):
         raise
 
 
+def validate_model_store(local_test):
+    if not local_test:
+        if not os.path.ismount("/opt/models"):
+            raise RuntimeError("Mount the shared model array at /opt/models before downloading")
+        return
+    try:
+        vm = subprocess.run(["systemd-detect-virt", "--vm"], capture_output=True,
+                            text=True, timeout=10)
+        container = subprocess.run(["systemd-detect-virt", "--container"], capture_output=True,
+                                   text=True, timeout=10)
+        vm_kind, container_kind = vm.stdout.strip(), container.stdout.strip()
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError(f"Cannot verify local-test VM storage safety: {exc}") from exc
+    if vm.returncode != 0 or vm_kind not in ("kvm", "qemu") or vm.stderr \
+            or container.returncode != 1 or container_kind != "none" or container.stderr:
+        raise RuntimeError("Local-test model storage requires a KVM/QEMU VM outside containers")
+
+
 def prepare(args):
     if os.geteuid() != 0 or Path("/etc/pve").exists():
         raise RuntimeError("Run as root inside the Ubuntu guest; never on the Proxmox host")
+    validate_model_store(args.local_test_model_store)
+    if args.local_test_model_store:
+        print("Local rootfs model storage is for isolated testing and does not validate shared storage.")
     release = Path("/etc/os-release").read_text()
     if 'ID=ubuntu' not in release or 'VERSION_ID="24.04"' not in release:
         raise RuntimeError("The CPU STT bootstrap profile targets Ubuntu 24.04")
@@ -188,12 +209,10 @@ def prepare(args):
         subprocess.run(["apt-get", "install", "-y", "--no-install-recommends", "build-essential", "cmake", "ninja-build",
                         "git", "ca-certificates", "binutils", "iproute2"], timeout=900, **run_args)
     real_directory("/opt/models")
-    if not os.path.ismount("/opt/models"):
-        raise RuntimeError("Mount the shared model array at /opt/models before downloading")
     for path in [Path("/opt/models/voice-chat"), Path("/opt/models/voice-chat/stt"), MODEL_DIR.parent, MODEL_DIR]:
         real_directory(path, create=True, uid=account.pw_uid, gid=1000, mode=0o2770)
         if path.stat().st_gid != 1000:
-            raise RuntimeError(f"Existing shared directory has wrong GID; unchanged: {path}")
+            raise RuntimeError(f"Existing model directory has wrong GID; unchanged: {path}")
     for path in [Path("/var/lib/voicechat/build"), BUILD_ROOT.parent, BUILD_ROOT]:
         real_directory(path, create=True, uid=account.pw_uid, gid=account.pw_gid)
     run([sys.executable, Path(__file__).resolve(), "--download-only", "--model", args.model], user=True, timeout=3600)
@@ -255,6 +274,8 @@ def main():
     parser.add_argument("--model", choices=tuple(MODELS), default="base.en")
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--local-test-model-store", action="store_true",
+                        help="Use /opt/models on rootfs only inside a verified KVM/QEMU VM")
     parser.add_argument("--install-service", action="store_true")
     parser.add_argument("--skip-packages", action="store_true")
     parser.add_argument("--download-only", action="store_true", help=argparse.SUPPRESS)
