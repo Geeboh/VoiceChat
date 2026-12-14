@@ -149,7 +149,6 @@ class ContinuousTurnBrowserTests(unittest.TestCase):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        browser = None
         try:
             with sync_playwright() as playwright:
                 browser = playwright.firefox.launch(headless=True)
@@ -170,8 +169,6 @@ class ContinuousTurnBrowserTests(unittest.TestCase):
                 page.wait_for_function("window.lastState === 'stopped'")
                 self.assertEqual(page.evaluate("window.stops"), ["user-stop"])
         finally:
-            if browser:
-                browser.close()
             server.shutdown()
             server.server_close()
             thread.join(timeout=2)

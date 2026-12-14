@@ -100,13 +100,19 @@ window.mountContinuousTurn = function (options) {
       const sample = input[i]; energy += sample * sample; ring[ringWrite] = sample; ringWrite = (ringWrite + 1) % capacity;
     }
     const rms = Math.sqrt(energy / input.length), blockMs = input.length * 1000 / context.sampleRate;
-    if (!segment) {
+    if (segment?.discarded) {
+      silenceMs = rms < threshold ? silenceMs + blockMs : 0;
+      if (silenceMs >= silenceLimit()) { segment = null; silenceMs = 0; }
+    } else if (!segment) {
       candidateMs = rms >= threshold ? candidateMs + blockMs : 0;
       if (candidateMs >= speechMs) { beginSegment(); candidateMs = 0; }
     } else {
       const block = new Float32Array(input);
       const maxSamples = Math.floor((maxTurnBytes - 44) / 2);
-      if (segment.length + block.length > maxSamples) { finishSegment(); return; }
+      if (segment.length + block.length > maxSamples) {
+        segment = {discarded: true}; silenceMs = 0;
+        setState("listening", "turn-too-large"); return;
+      }
       segment.parts.push(block); segment.length += block.length;
       silenceMs = rms < threshold ? silenceMs + blockMs : 0;
       if (rms >= threshold) resetIdle();
