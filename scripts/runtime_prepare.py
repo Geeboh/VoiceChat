@@ -154,6 +154,93 @@ def owned_service_running():
     return set(re.findall(r"pid=(\d+)", sockets)) == {str(pid)}
 
 
+def retained_model_candidates(target, digest):
+    """Only the exact CAS address and historical revisions in the same model family."""
+    cache = Path(os.environ.get("EMBERCACHE_RESOURCE_ROOT",
+        str(Path.home() / ".cache/embercache/resources")))
+    if cache.is_absolute():
+        yield cache / "objects" / digest[:2] / digest
+    for revision in sorted(target.parent.parent.iterdir()):
+        if revision == target.parent or revision.is_symlink() or not revision.is_dir():
+            continue
+        if re.fullmatch(r"[0-9a-f]{40}", revision.name):
+            yield revision / target.name
+
+
+def adopt_retained_model(target, size, digest, *, magic=None):
+    """Reflink where supported, otherwise stream once; do not mutate retained input."""
+    if target.exists() or target.is_symlink():
+        return False
+    for candidate in retained_model_candidates(target, digest):
+        stage = None
+        try:
+            if candidate.resolve(strict=True) != candidate:
+                continue
+            if candidate.stat().st_size != size:
+                continue
+            source_fd = os.open(candidate, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(source_fd, "rb") as source:
+                before = os.fstat(source.fileno())
+                if not stat.S_ISREG(before.st_mode) or before.st_size != size:
+                    continue
+                with tempfile.NamedTemporaryFile(prefix=".retained-model-", dir=target.parent, delete=False) as dest:
+                    stage = Path(dest.name)
+                    # Linux FICLONE is copy-on-write, never a mutable hard-link alias.
+                    cloned = False
+                    try:
+                        fcntl.ioctl(dest.fileno(), 0x40049409, source.fileno())
+                        cloned = True
+                    except OSError:
+                        dest.seek(0)
+                        dest.truncate()
+                    h = hashlib.sha256()
+                    count = 0
+                    first = b""
+                    if cloned:
+                        dest.flush()
+                        with stage.open("rb") as reader:
+                            while block := reader.read(4 * 1024 * 1024):
+                                if not count:
+                                    first = block[:4]
+                                count += len(block)
+                                if count > size:
+                                    break
+                                h.update(block)
+                    else:
+                        while block := source.read(4 * 1024 * 1024):
+                            if not count:
+                                first = block[:4]
+                            count += len(block)
+                            if count > size:
+                                break
+                            h.update(block)
+                            dest.write(block)
+                    after = os.fstat(source.fileno())
+                    def identity(info):
+                        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+                    if (count != size or h.hexdigest() != digest or (magic is not None and first != magic)
+                            or identity(before) != identity(after) or identity(after) != identity(candidate.lstat())):
+                        continue
+                    dest.flush()
+                    os.fchmod(dest.fileno(), 0o660)
+                    os.fsync(dest.fileno())
+                os.link(stage, target, follow_symlinks=False)
+                dfd = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    os.fsync(dfd)
+                finally:
+                    os.close(dfd)
+                print(f"STD-REUSE-01: reused retained model {target.name} "
+                      f"({count} bytes; {'reflink' if cloned else 'verified stream'}; no download)", flush=True)
+                return True
+        except (FileNotFoundError, PermissionError):
+            continue
+        finally:
+            if stage is not None:
+                stage.unlink(missing_ok=True)
+    return False
+
+
 def download_models():
     """Executed as voice. Publish only complete, verified, immutable files."""
     if os.geteuid() == 0:
@@ -167,6 +254,8 @@ def download_models():
             if dest.exists() or dest.is_symlink():
                 verify_model(dest, size, sha)
                 print(f"Verified cached model: {name}", flush=True)
+                continue
+            if adopt_retained_model(dest, size, sha, magic=b"GGUF"):
                 continue
             url = f"https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/{MODEL_REV}/{name}"
             temporary = None
@@ -398,3 +487,4 @@ if __name__ == "__main__":
     except (OSError, ValueError, KeyError, subprocess.SubprocessError, RuntimeError) as exc:
         print(f"Runtime preparation failed: {exc}. Existing models and build checkpoints were retained.", file=sys.stderr)
         sys.exit(1)
+

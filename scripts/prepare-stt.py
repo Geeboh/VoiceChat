@@ -18,7 +18,7 @@ import time
 import urllib.request
 
 from lifecycle import install_lock
-from runtime_prepare import (checkout_clean, copy_binary_unprivileged, hash_file,
+from runtime_prepare import (adopt_retained_model, checkout_clean, copy_binary_unprivileged, hash_file,
                              port_available, real_directory, run, trusted_file,
                              trusted_root_directory, write_json_atomic)
 
@@ -58,6 +58,8 @@ def download_weight(model):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if target.exists() or target.is_symlink():
             verify_weight(target, size, sha)
+            return
+        if adopt_retained_model(target, size, sha):
             return
         staged = None
         try:
@@ -276,3 +278,4 @@ if __name__ == "__main__":
     except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
         print(f"STT preparation failed: {exc}. Existing model and build files were retained.", file=sys.stderr)
         sys.exit(1)
+
