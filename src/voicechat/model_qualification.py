@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 from contextlib import ExitStack
-from .platform_storage import (WINDOWS, open_regular_fd, private_mode, private_directory_scope,
+from .platform_storage import (private_mkdir, WINDOWS, open_regular_fd, private_mode, private_directory_scope,
                                replace_file, plain_path)
 import re
 import stat
@@ -313,7 +313,7 @@ def _store_run(path: str | Path, run: dict, *, owner_reviewed: bool) -> dict:
     encoded = (json.dumps(ledger, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode()
     if len(encoded) > MAX_LEDGER_BYTES:
         raise QualificationError("Qualification ledger exceeds size limit")
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    private_mkdir(path.parent, parents=True, exist_ok=True)
     if WINDOWS:
         with private_directory_scope(path.parent):
             pass
@@ -365,7 +365,7 @@ def write_role_descriptor(ledger_path: str | Path, reviewed: dict) -> Path:
             any(not isinstance(item, str) or len(item) > 256 for item in clean["limitations"])):
         raise QualificationError("Invalid reviewed run descriptor")
     descriptor = Path(ledger_path).parent / f"{clean['identity']['role']}.json"
-    descriptor.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    private_mkdir(descriptor.parent, parents=True, exist_ok=True)
     scope = ExitStack()
     try:
         if WINDOWS:

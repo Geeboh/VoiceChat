@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from voicechat import backends
 from voicechat.config import load as load_config
-from voicechat.platform_storage import WINDOWS, plain_path, private_directory, private_mode
+from voicechat.platform_storage import WINDOWS, plain_path, private_directory, private_mode, private_mkdir
 from voicechat.model_qualification import (
     MAX_CASES, MAX_PRIVATE_RESULTS_BYTES, MAX_TEXT_BYTES, QualificationError,
     append_run, effective_middleware_sha256, read_bounded_file, record_owner_judgment,
@@ -109,7 +109,7 @@ def _request(config: dict, prompt: str) -> str:
 def _write_private_results(path: Path, results: list):
     if WINDOWS:
         plain_path(path)
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    private_mkdir(path.parent, parents=True, exist_ok=True)
     if WINDOWS:
         private_directory(path.parent)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0), 0o600)

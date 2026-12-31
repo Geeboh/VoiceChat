@@ -5,7 +5,7 @@ import copy
 import json
 import os
 from pathlib import Path
-from .platform_storage import (WINDOWS, linked, plain_path, open_regular_fd, private_mode,
+from .platform_storage import (private_mkdir, WINDOWS, linked, plain_path, open_regular_fd, private_mode,
                                private_directory, replace_file, sync_directory, lock_open,
                                lock_exclusive, lock_release)
 import re
@@ -41,7 +41,7 @@ class PersonaStore:
         self.lock = threading.RLock()
         if WINDOWS:
             plain_path(self.path.parent)
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        private_mkdir(self.path.parent, parents=True, exist_ok=True)
         if WINDOWS:
             private_directory(self.path.parent)
         if not self.path.exists():
@@ -113,7 +113,7 @@ class PersonaStore:
             raise PersonaError("Persona store size limit reached", 413)
         if WINDOWS:
             plain_path(self.path.parent)
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        private_mkdir(self.path.parent, parents=True, exist_ok=True)
         if WINDOWS:
             private_directory(self.path.parent)
         fd, temporary = tempfile.mkstemp(prefix=".personas-", dir=self.path.parent)

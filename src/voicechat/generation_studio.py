@@ -5,7 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from .platform_storage import WINDOWS, linked, plain_path, private_directory, replace_file
+from .platform_storage import private_mkdir, WINDOWS, linked, plain_path, private_directory, replace_file
 import re
 import shutil
 import threading
@@ -113,7 +113,7 @@ class GenerationStudio:
         self.root = Path(config["state_dir"]) / "generation-studio"
         if WINDOWS:
             plain_path(self.root)
-        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        private_mkdir(self.root, parents=True, exist_ok=True)
         private_directory(self.root)
         self.lock = threading.RLock()
         self.tokens = {}
@@ -238,7 +238,7 @@ class GenerationStudio:
             if len(list(self.root.iterdir())) >= MAX_JOBS:
                 raise StudioError("Generation Studio job limit reached", 429)
             job_id = uuid.uuid4().hex
-            (self.root / job_id).mkdir(mode=0o700)
+            private_mkdir(self.root / job_id)
             state = {"schema_version": SCHEMA_VERSION, "job_id": job_id, "text": text,
                      "segments": segments, "total_segments": len(segments), "voice": voice.strip(),
                      "delivery": delivery.strip(), "recipe": _recipe(self.config, voice.strip(), delivery.strip()),

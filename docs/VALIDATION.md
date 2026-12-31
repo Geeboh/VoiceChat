@@ -646,3 +646,9 @@ path chains with reparse-point refusal and compares the deepest existing
 ancestor by filesystem identity, while matching any nonexistent suffix. Fixtures
 cover a new child of a plain Windows directory, existing junction refusal, and
 clone/palette/application store startup. Linux path checks are unchanged.
+
+Windows CI then identified an additional CPython/NTFS mismatch when creating
+mode-0700 directories with the Windows-specific generated ACL. State-directory
+creation now inherits exclusively from a verified private parent and verifies
+the resulting child DACL before writing content. The junction and untrusted
+ACL tests remain fail-closed; no extra trustees have been admitted.

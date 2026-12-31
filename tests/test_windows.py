@@ -305,16 +305,19 @@ class NativeWindowsTests(unittest.TestCase):
                 assets.purge("a"*32, "PURGE")
 
     def test_untrusted_acl_refused(self):
-        from voicechat.platform_storage import private_directory, UnsafeFileError
+        from voicechat.platform_storage import private_directory, private_mkdir, UnsafeFileError
         with private_temp() as root:
             child = root / "acl-test"
-            child.mkdir()
+            private_mkdir(child)
             private_directory(child)
             # Explicitly grant Everyone read permission on a disposable fixture.
             subprocess.run(["icacls.exe", str(child), "/grant", "*S-1-1-0:(R)"],
                            check=True, capture_output=True)
             with self.assertRaises(UnsafeFileError):
                 private_directory(child)
+            with self.assertRaises(UnsafeFileError):
+                private_mkdir(child / "must-not-create")
+            self.assertFalse((child / "must-not-create").exists())
 
     def test_owned_job_closes_child(self):
         from windows_job import Job

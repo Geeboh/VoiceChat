@@ -109,6 +109,33 @@ def private_directory_scope(path):
             os.close(fd)
 
 
+def private_mkdir(path, *, parents=False, exist_ok=False):
+    """Create private state using the native platform's ownership contract.
+
+    Recent CPython gives Windows mode=0o700 special ACL semantics. Use NTFS
+    inheritance from a verified private parent instead of Python's synthetic
+    DACL; verify the new child before any content is written.
+    """
+    if not WINDOWS:
+        Path(path).mkdir(mode=0o700, parents=parents, exist_ok=exist_ok)
+        return
+    path = plain_path(path)
+    if path.exists():
+        if not exist_ok:
+            raise FileExistsError(errno.EEXIST, "Private directory already exists", str(path))
+        private_directory(path)
+        return
+    if parents and not path.parent.exists():
+        private_mkdir(path.parent, parents=True, exist_ok=True)
+    with private_directory_scope(path.parent):
+        try:
+            path.mkdir(mode=0o777)
+        except FileExistsError:
+            if not exist_ok:
+                raise
+        private_directory(path)
+
+
 def replace_file(source, destination):
     if WINDOWS:
         from .windows_storage import move_write_through

@@ -8,7 +8,7 @@ import ipaddress
 import json
 import os
 from pathlib import Path
-from .platform_storage import (WINDOWS, linked, plain_path, canonical_plain_path, private_directory, replace_file,
+from .platform_storage import (private_mkdir, WINDOWS, linked, plain_path, canonical_plain_path, private_directory, replace_file,
                                sync_directory, open_regular_fd)
 import re
 import tempfile
@@ -134,12 +134,12 @@ class CloneStudio:
             self.root = canonical_plain_path(self.root)
         if not WINDOWS and self.root.resolve() != self.root:
             raise ValueError("Clone state directory and ancestors must not be symlinks")
-        self.root.mkdir(parents=True, mode=0o700, exist_ok=True)
+        private_mkdir(self.root, parents=True, exist_ok=True)
         if linked(self.root) or not self.root.is_dir():
             raise ValueError("Clone state directory must be a real directory")
         private_directory(self.root)
         self.reference_dir = self.root / "references"
-        self.reference_dir.mkdir(mode=0o700, exist_ok=True)
+        private_mkdir(self.reference_dir, exist_ok=True)
         if linked(self.reference_dir) or not self.reference_dir.is_dir():
             raise ValueError("Clone reference directory must be a real directory")
         private_directory(self.reference_dir)

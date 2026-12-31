@@ -10,7 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from .platform_storage import (WINDOWS, linked, plain_path, open_regular_fd, private_mode,
+from .platform_storage import (private_mkdir, WINDOWS, linked, plain_path, open_regular_fd, private_mode,
                                private_directory, replace_file, sync_directory, lock_open,
                                lock_exclusive, lock_release)
 import re
@@ -57,6 +57,12 @@ class ConversationStore:
 
     @staticmethod
     def _private_directory(path):
+        if WINDOWS:
+            try:
+                private_mkdir(path, parents=True, exist_ok=True)
+            except OSError as exc:
+                raise ConversationError("Conversation directory is not private or safe", 500) from exc
+            return path
         current = Path(path.anchor)
         for component in path.parts[1:]:
             current = current / component
