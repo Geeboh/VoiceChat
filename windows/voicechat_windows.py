@@ -222,6 +222,37 @@ def get_source(root, name, url, revision, submodule=False):
     return path
 
 
+def probe_runtime_cli(binary, role):
+    """Check the pinned CLI contract, not just a process's return code.
+
+    Qwen tools/tts-server.cpp treats --help as an unrecognised option:
+    print_usage writes to stderr and main returns 1. Whisper's pinned
+    examples/server/server.cpp explicitly handles --help and exits 0.
+    This is only a loader/CLI probe; model and audio readiness follow.
+    """
+    expected = {"tts": 1, "stt": 0}[role]
+    try:
+        result = subprocess.run([str(binary), "--help"], cwd=binary.parent,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, check=False, text=True,
+                                encoding="utf-8", errors="replace", timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise RuntimeError(f"{binary.name} CLI probe could not run: {error}") from error
+    output = result.stdout or ""
+    if role == "tts":
+        usage = re.search(r"^Usage: .+ --model <gguf> --codec <gguf> \[options\]\s*$", output, re.M)
+        markers = ("qwentts.cpp ", "--device <name>", "--host <ip>", "--port <n>")
+    else:
+        usage = re.search(r"^usage: .+ \[options\]\s*$", output, re.M)
+        markers = ("--help", "--threads", "--model", "--host", "--port")
+    if result.returncode != expected or not usage or not all(marker in output for marker in markers):
+        raise RuntimeError(
+            f"{binary.name} CLI probe failed (exit {result.returncode}; "
+            f"expected {expected} with pinned usage output). "
+            f"Combined stdout/stderr:\n{output[-4000:] or '(no output)'}")
+    say(f"Verified {binary.name} CLI (expected help exit {expected}); service readiness still required")
+
+
 def build_runtime(root, name, backend, jobs):
     qwen = name == "tts"
     revision = QWEN_REV if qwen else WHISPER_REV
@@ -243,7 +274,10 @@ def build_runtime(root, name, backend, jobs):
     if not qwen:
         opts += ["-DWHISPER_BUILD_TESTS=OFF", "-DWHISPER_BUILD_EXAMPLES=ON",
                  "-DWHISPER_BUILD_SERVER=ON", "-DWHISPER_CURL=OFF", "-DWHISPER_COMMON_FFMPEG=OFF"]
-    say(f"Building {target} ({profile}) from exact revision {revision}")
+    if (build / "CMakeCache.txt").is_file():
+        say(f"Checking cached {target} ({profile}) build incrementally at {revision}")
+    else:
+        say(f"Building {target} ({profile}) from exact revision {revision}")
     command(["cmake", "-S", source, "-B", build, "-G", "Visual Studio 17 2022", "-A", "x64", *opts])
     command(["cmake", "--build", build, "--config", "Release", "--target", target, "--parallel", str(jobs)])
     matches = [x for x in build.rglob(target + ".exe") if x.is_file() and "Release" in x.parts]
@@ -251,7 +285,7 @@ def build_runtime(root, name, backend, jobs):
         raise RuntimeError(f"Expected one native Release executable, got {matches}")
     binary = plain_path(matches[0])
     digest = sha(binary)
-    destination = mkdir(runtime_base / digest) / binary.name
+    destination = plain_path(mkdir(runtime_base / digest) / binary.name)
     if destination.exists():
         if sha(destination) != digest:
             raise RuntimeError("Existing runtime bytes changed")
@@ -268,7 +302,7 @@ def build_runtime(root, name, backend, jobs):
         raise RuntimeError("Runtime copy verification failed")
     # Static build should require no private DLLs. Probe from the promoted
     # directory, not from the compiler's build tree.
-    command([destination, "--help"], cwd=destination.parent, capture=True, timeout=30)
+    probe_runtime_cli(destination, name)
     record = {"binary": str(destination), "sha256": digest, "revision": revision, "backend": profile}
     atomic_json(receipt, record)
     return record

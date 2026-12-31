@@ -108,6 +108,15 @@ No test reference is fabricated. This does not qualify real clone synthesis. It 
 inference-related package download or network access is required by normal Start;
 normal backend calls use configured local/private endpoints.
 
+An interrupted native build or post-build probe can be retried with the same
+Install command. The existing CMake build directory is checked incrementally,
+not wiped; an identical content-addressed executable is reused, and models are
+checksum-verified rather than reacquired. The pinned Qwen server prints usage
+to stderr and returns 1 for `--help`; Whisper prints usage and returns 0.
+Both the expected exit and the matching usage signature are required. Real
+loader/CLI failures report combined stdout/stderr and never receive a runtime
+receipt. This probe alone does not qualify inference or activate a release.
+
 Start opens `http://127.0.0.1:8765`; use the separately displayed bearer token
 in the login field (not the URL). Firefox localhost is a potentially trustworthy
 origin for microphone APIs; confirm `window.isSecureContext` and microphone

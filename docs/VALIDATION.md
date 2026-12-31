@@ -652,3 +652,19 @@ mode-0700 directories with the Windows-specific generated ACL. State-directory
 creation now inherits exclusively from a verified private parent and verifies
 the resulting child DACL before writing content. The junction and untrusted
 ACL tests remain fail-closed; no extra trustees have been admitted.
+
+## Windows runtime CLI probe (2027-01-01)
+
+The owner's desktop completed the Vulkan Qwen build, including
+`tts-server.exe`, then the installer rejected its help command's exit code 1.
+At the pinned Qwen revision `2edb35f87b709a070b2d5379f77e5c52a1daa585`,
+`tools/tts-server.cpp` calls `print_usage` (stderr) and returns 1 for the
+unrecognised `--help`. At the pinned Whisper revision
+`45acbbae461c975622bdb6093176b6ddabd1b9ff`, `examples/server/server.cpp`
+explicitly prints help and exits 0. The installer now requires each role's
+exact exit and expected usage signature, retains diagnostic output, and
+refuses a receipt on unexpected output, error, timeout or corrupt staged
+bytes. Regression fixtures exercise both roles, failure paths, and retry of
+the existing incremental build and identical promoted executable. The
+observed compilation is not evidence of Vulkan inference, model readiness,
+clone synthesis or desktop acceptance; all activation checks remain mandatory.

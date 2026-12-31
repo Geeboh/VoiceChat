@@ -64,6 +64,102 @@ class FakeResponse(io.BytesIO):
 
 
 class WindowsPortableTests(unittest.TestCase):
+    # Minimal signatures from the exact pinned upstream CLI source. The
+    # executable's argv[0] may include spaces and Windows path separators.
+    QWEN_HELP = ("qwentts.cpp fixture\n\n"
+                 "Usage: C:\\Program Files\\VoiceChat\\tts-server.exe --model <gguf> --codec <gguf> [options]\n\n"
+                 "  --device <name>\n  --host <ip>\n  --port <n>\n")
+    WHISPER_HELP = ("\nusage: whisper-server.exe [options] \n\n"
+                    "  --help\n  --threads\n  --model\n  --host\n  --port\n")
+
+    def test_cli_probe_accepts_exact_pinned_exit_and_usage(self):
+        for role, code, output in (("tts", 1, self.QWEN_HELP),
+                                    ("stt", 0, self.WHISPER_HELP)):
+            with self.subTest(role=role), patch.object(win.subprocess, "run",
+                         return_value=subprocess.CompletedProcess([], code, output)) as run:
+                binary = Path("runtime") / ("tts-server.exe" if role == "tts" else "whisper-server.exe")
+                win.probe_runtime_cli(binary, role)
+                self.assertEqual(run.call_args.args[0], [str(binary), "--help"])
+                self.assertEqual(run.call_args.kwargs["cwd"], binary.parent)
+                self.assertEqual(run.call_args.kwargs["stderr"], subprocess.STDOUT)
+                self.assertEqual(run.call_args.kwargs["timeout"], 30)
+                self.assertFalse(run.call_args.kwargs["check"])
+
+    def test_cli_probe_rejects_missing_help_wrong_exit_and_loader_failure(self):
+        cases = (
+            ("tts", 1, "DLL not found"),
+            ("tts", 1, "Usage: other [options]"),
+            ("tts", 0, self.QWEN_HELP),
+            ("tts", 3221225781, ""),
+            ("tts", 1, self.WHISPER_HELP),
+            ("tts", 1, self.QWEN_HELP.replace("--device <name>", "")),
+            ("stt", 1, self.WHISPER_HELP),
+            ("stt", 0, "unexpected output"),
+        )
+        for role, code, output in cases:
+            with self.subTest(role=role, code=code, output=output), patch.object(
+                    win.subprocess, "run", return_value=subprocess.CompletedProcess([], code, output)):
+                with self.assertRaisesRegex(RuntimeError, f"exit {code};"):
+                    win.probe_runtime_cli(Path("runtime/server.exe"), role)
+        for error in (OSError("loader unavailable"), subprocess.TimeoutExpired(["server"], 30)):
+            with patch.object(win.subprocess, "run", side_effect=error):
+                with self.assertRaisesRegex(RuntimeError, "CLI probe could not run"):
+                    win.probe_runtime_cli(Path("runtime/server.exe"), "tts")
+
+    def test_interrupted_runtime_promotion_reuses_identical_bytes_and_cache(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            build = root / "build" / "tts" / (win.QWEN_REV + "-Vulkan")
+            binary = build / "Release" / "tts-server.exe"
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(b"native runtime fixture")
+            (build / "CMakeCache.txt").write_text("already configured")
+            source = root / "sources" / "pinned"
+            digest = win.sha(binary)
+            base = root / "runtimes" / "tts" / (win.QWEN_REV + "-Vulkan")
+            promoted = base / digest / binary.name
+            record = base / "receipt.json"
+            with patch.object(win, "get_source", return_value=source), \
+                 patch.object(win, "command") as cmake, \
+                 patch.object(win, "probe_runtime_cli", side_effect=RuntimeError("bad help")):
+                with self.assertRaisesRegex(RuntimeError, "bad help"):
+                    win.build_runtime(root, "tts", "Vulkan", 6)
+            self.assertFalse(record.exists())
+            self.assertEqual(promoted.read_bytes(), binary.read_bytes())
+            before = promoted.stat().st_mtime_ns
+            with patch.object(win, "get_source", return_value=source), \
+                 patch.object(win, "command") as cmake, \
+                 patch.object(win, "probe_runtime_cli") as probe:
+                runtime = win.build_runtime(root, "tts", "Vulkan", 6)
+                # Keep the pinned source and incremental CMake validation;
+                # no --clean-first, deletion, or re-copy of verified bytes.
+                self.assertEqual(cmake.call_count, 2)
+                self.assertIn("--build", cmake.call_args.args[0])
+                self.assertNotIn("--clean-first", cmake.call_args.args[0])
+                probe.assert_called_once_with(promoted, "tts")
+            self.assertEqual(promoted.stat().st_mtime_ns, before)
+            self.assertEqual(win.read_json(record), runtime)
+            self.assertEqual(runtime["sha256"], digest)
+            self.assertEqual(win.verify_runtime(root, runtime, "tts"), promoted)
+
+    def test_corrupt_staged_runtime_never_receives_receipt(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            binary = root / "build" / "tts" / (win.QWEN_REV + "-Vulkan") / "Release" / "tts-server.exe"
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(b"good")
+            base = root / "runtimes" / "tts" / (win.QWEN_REV + "-Vulkan")
+            staged = base / win.sha(binary) / binary.name
+            staged.parent.mkdir(parents=True)
+            staged.write_bytes(b"bad")
+            with patch.object(win, "get_source", return_value=root / "source"), \
+                 patch.object(win, "command"), patch.object(win, "probe_runtime_cli") as probe:
+                with self.assertRaisesRegex(RuntimeError, "Existing runtime bytes changed"):
+                    win.build_runtime(root, "tts", "Vulkan", 6)
+                probe.assert_not_called()
+            self.assertFalse((base / "receipt.json").exists())
+            self.assertEqual(staged.read_bytes(), b"bad")
+
     def test_model_pins_reuse_shared_baseline(self):
         pins = win.model_specs()
         self.assertEqual(len(pins), 3)
