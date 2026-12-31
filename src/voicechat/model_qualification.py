@@ -5,6 +5,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from contextlib import ExitStack
+from .platform_storage import (WINDOWS, open_regular_fd, private_mode, private_directory_scope,
+                               replace_file, plain_path)
 import re
 import stat
 import tempfile
@@ -107,7 +110,7 @@ def read_bounded_file(path: str | Path, limit: int) -> bytes:
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
     flags |= getattr(os, "O_NONBLOCK", 0)
     try:
-        fd = os.open(path, flags)
+        fd = open_regular_fd(path) if WINDOWS else os.open(path, flags)
     except OSError as exc:
         raise QualificationError("Qualification input could not be safely opened") from exc
     try:
@@ -118,14 +121,15 @@ def read_bounded_file(path: str | Path, limit: int) -> bytes:
 
 def _read_ledger(path: Path) -> dict:
     try:
-        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) |
-                     getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0))
+        fd = (open_regular_fd(path, private=True) if WINDOWS else
+              os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) |
+                      getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)))
     except FileNotFoundError:
         return {"version": 1, "runs": []}
     except OSError as exc:
         raise QualificationError("Qualification ledger could not be safely opened") from exc
     info = os.fstat(fd)
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+    if not stat.S_ISREG(info.st_mode) or (not WINDOWS and (info.st_uid != os.geteuid() or info.st_mode & 0o077)):
         os.close(fd)
         raise QualificationError("Qualification ledger is not owner-only")
     try:
@@ -147,14 +151,15 @@ def _read_ledger(path: Path) -> dict:
 
 def _private_json_at(directory_fd: int, name: str, limit: int):
     try:
-        fd = os.open(name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) |
-                     getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0),
-                     dir_fd=directory_fd)
+        fd = (open_regular_fd(directory_fd / name, private=True) if WINDOWS else
+              os.open(name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) |
+                      getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0),
+                      dir_fd=directory_fd))
     except OSError:
         return None
     try:
         info = os.fstat(fd)
-        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077):
+        if (not stat.S_ISREG(info.st_mode) or (not WINDOWS and (info.st_uid != os.geteuid() or info.st_mode & 0o077))):
             os.close(fd)
             return None
         raw = _read_limited(fd, limit)
@@ -195,13 +200,19 @@ def public_deployment_status(state_dir: str | Path, configured_model: str | None
                                      "role": "conversation"})
     except QualificationError:
         return {role: dict(missing) for role in role_prompts}
+    stack = ExitStack()
     try:
-        state_fd = _owner_directory(state_dir)
-        try:
+        if WINDOWS:
+            state = plain_path(state_dir)
+            stack.enter_context(private_directory_scope(state))
+            qualification_fd = stack.enter_context(private_directory_scope(state / "model-qualification"))
+        else:
+            state_fd = _owner_directory(state_dir)
+            stack.callback(os.close, state_fd)
             qualification_fd = _owner_directory("model-qualification", dir_fd=state_fd)
-        finally:
-            os.close(state_fd)
+            stack.callback(os.close, qualification_fd)
     except (OSError, QualificationError, TypeError):
+        stack.close()
         return {role: dict(missing) for role in role_prompts}
     try:
         ledger = _private_json_at(qualification_fd, "ledger.json", MAX_LEDGER_BYTES)
@@ -230,7 +241,7 @@ def public_deployment_status(state_dir: str | Path, configured_model: str | None
                 reports[role] = declaration_status(descriptor, current, ledger["runs"])
         return reports
     finally:
-        os.close(qualification_fd)
+        stack.close()
 
 
 def configured_qualification(config: dict) -> dict:
@@ -303,16 +314,20 @@ def _store_run(path: str | Path, run: dict, *, owner_reviewed: bool) -> dict:
     if len(encoded) > MAX_LEDGER_BYTES:
         raise QualificationError("Qualification ledger exceeds size limit")
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    parent_fd = _owner_directory(path.parent)
-    os.close(parent_fd)
+    if WINDOWS:
+        with private_directory_scope(path.parent):
+            pass
+    else:
+        parent_fd = _owner_directory(path.parent)
+        os.close(parent_fd)
     fd, temporary = tempfile.mkstemp(prefix=".qualification-", dir=path.parent)
     try:
-        os.fchmod(fd, 0o600)
+        private_mode(fd, 0o600)
         with os.fdopen(fd, "wb") as stream:
             stream.write(encoded)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        replace_file(temporary, path)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -351,22 +366,27 @@ def write_role_descriptor(ledger_path: str | Path, reviewed: dict) -> Path:
         raise QualificationError("Invalid reviewed run descriptor")
     descriptor = Path(ledger_path).parent / f"{clean['identity']['role']}.json"
     descriptor.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    directory_fd = _owner_directory(descriptor.parent)
+    scope = ExitStack()
     try:
+        if WINDOWS:
+            scope.enter_context(private_directory_scope(descriptor.parent))
+        else:
+            directory_fd = _owner_directory(descriptor.parent)
+            scope.callback(os.close, directory_fd)
         encoded = (json.dumps(clean, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode()
         fd, temporary = tempfile.mkstemp(prefix=".qualification-", dir=descriptor.parent)
         try:
-            os.fchmod(fd, 0o600)
+            private_mode(fd, 0o600)
             with os.fdopen(fd, "wb") as stream:
                 stream.write(encoded)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary, descriptor)
+            replace_file(temporary, descriptor)
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
     finally:
-        os.close(directory_fd)
+        scope.close()
     return descriptor
 
 

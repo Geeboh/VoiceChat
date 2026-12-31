@@ -8,6 +8,8 @@ import ipaddress
 import json
 import os
 from pathlib import Path
+from .platform_storage import (WINDOWS, linked, plain_path, private_directory, replace_file,
+                               sync_directory, open_regular_fd)
 import re
 import tempfile
 import threading
@@ -128,17 +130,19 @@ class CloneStudio:
         if not state_dir.is_absolute() or state_dir == Path("/"):
             raise ValueError("state_dir must be a dedicated absolute directory")
         self.root = state_dir / "clone-studio"
+        if WINDOWS:
+            plain_path(self.root)
         if self.root.resolve() != self.root:
             raise ValueError("Clone state directory and ancestors must not be symlinks")
         self.root.mkdir(parents=True, mode=0o700, exist_ok=True)
-        if self.root.is_symlink() or not self.root.is_dir():
+        if linked(self.root) or not self.root.is_dir():
             raise ValueError("Clone state directory must be a real directory")
-        os.chmod(self.root, 0o700)
+        private_directory(self.root)
         self.reference_dir = self.root / "references"
         self.reference_dir.mkdir(mode=0o700, exist_ok=True)
-        if self.reference_dir.is_symlink() or not self.reference_dir.is_dir():
+        if linked(self.reference_dir) or not self.reference_dir.is_dir():
             raise ValueError("Clone reference directory must be a real directory")
-        os.chmod(self.reference_dir, 0o700)
+        private_directory(self.reference_dir)
         self.state_path = self.root / "registry.json"
         self.backup_path = self.root / "registry.json.bak"
         self.entries = self._load_state()
@@ -208,11 +212,7 @@ class CloneStudio:
                            indent=2, allow_nan=False) + "\n").encode("utf-8")
 
     def _fsync_directory(self, path):
-        directory = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+        sync_directory(path)
 
     def _atomic_write(self, path, payload):
         fd, temporary = tempfile.mkstemp(prefix=".registry-", dir=self.root)
@@ -222,7 +222,7 @@ class CloneStudio:
                 stream.flush()
                 os.fsync(stream.fileno())
             os.chmod(temporary, 0o600)
-            os.replace(temporary, path)
+            replace_file(temporary, path)
             self._fsync_directory(self.root)
         finally:
             if os.path.exists(temporary):
@@ -235,13 +235,14 @@ class CloneStudio:
                 stream.write(data)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.chmod(temporary, 0o400)
-            fd = os.open(temporary, os.O_RDONLY | os.O_NOFOLLOW)
-            try:
-                os.fsync(fd)
-            finally:
-                os.close(fd)
-            os.replace(temporary, self.reference_dir / reference)
+            if not WINDOWS:
+                os.chmod(temporary, 0o400)
+                fd = open_regular_fd(temporary)
+                try:
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+            replace_file(temporary, self.reference_dir / reference)
             self._fsync_directory(self.reference_dir)
         finally:
             if os.path.exists(temporary):
@@ -272,13 +273,16 @@ class CloneStudio:
         return names
 
     def _remove_unreferenced(self):
+        if WINDOWS:
+            # Retain orphan references pending Windows-native destructive qualification.
+            return
         retained = self._referenced_files()
         removed = False
         for index, path in enumerate(self.reference_dir.iterdir()):
             if index >= MAX_REFERENCE_CLEANUP:
                 break
             if (REFERENCE_NAME.fullmatch(path.name) and path.name not in retained
-                    and not path.is_symlink() and path.is_file()):
+                    and not linked(path) and path.is_file()):
                 path.unlink()
                 removed = True
         if removed:
@@ -492,7 +496,7 @@ class CloneStudio:
         protected = {entry["asset_id"] for entry in self.entries}
         if root is None:
             return protected
-        if root.is_symlink() or root.resolve() != root:
+        if linked(root) or root.resolve() != root:
             raise CloneStudioError("Clone registry cannot be checked safely")
         if not root.exists():
             return protected

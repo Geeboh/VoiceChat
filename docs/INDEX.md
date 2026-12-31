@@ -4,6 +4,7 @@
 | --- | --- |
 | [Project state](../PROJECT_STATE.md) | Actual state, decisions, missing deployment inputs |
 | [Install](INSTALL.md) | Ubuntu VM installation, optional production Proxmox path, runtimes and LAN HTTPS |
+| [Windows](WINDOWS.md) | Native Windows shared backend, model workers, cloning and qualification gates |
 | [GPU test LXC](GPU-TEST-LXC.md) | Next-free-ID prompt, authorized Radeon target, automatic OMP keys, guarded recovery and handoff |
 | [VM testing](VM-TESTING.md) | QEMU setup, snapshots, GPU limits, and VM evidence boundaries |
 | [Lifecycle](LIFECYCLE.md) | Install/update/rollback/uninstall implementation and scope |

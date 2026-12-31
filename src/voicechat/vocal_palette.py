@@ -12,6 +12,9 @@ import json
 import math
 import os
 from pathlib import Path
+from .platform_storage import (WINDOWS, linked, plain_path, open_regular_fd, private_mode,
+                               private_directory, replace_file, sync_directory, lock_open,
+                               lock_exclusive, lock_release)
 import re
 import stat
 import tempfile
@@ -48,15 +51,19 @@ class VocalPaletteStore:
         self.backup = self.path.with_name(self.path.name + ".bak")
         self.assets = assets
         self.lock = threading.RLock()
+        if WINDOWS:
+            plain_path(self.path.parent)
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if self.path.parent.resolve() != self.path.parent or self.path.is_symlink():
+        if WINDOWS:
+            private_directory(self.path.parent)
+        if self.path.parent.resolve() != self.path.parent or linked(self.path):
             raise VocalPaletteError("Vocal palette store path must not be a symlink", 500)
         if not self.path.exists():
             self._write({"schema_version": SCHEMA_VERSION, "associations": {}})
 
     @staticmethod
     def _read_file(path):
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = open_regular_fd(path)
         with os.fdopen(fd, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
                 raise VocalPaletteError("Vocal palette store is not a regular file", 500)
@@ -134,7 +141,7 @@ class VocalPaletteStore:
             raise VocalPaletteError("Vocal palette store size limit reached", 413)
         fd, temporary = tempfile.mkstemp(prefix=".vocal-palette-", dir=self.path.parent)
         try:
-            os.fchmod(fd, 0o600)
+            private_mode(fd, 0o600)
             with os.fdopen(fd, "wb") as stream:
                 stream.write(raw)
                 stream.flush()
@@ -147,21 +154,17 @@ class VocalPaletteStore:
                 if previous is not None:
                     backup_fd, backup_temp = tempfile.mkstemp(prefix=".vocal-palette-backup-", dir=self.path.parent)
                     try:
-                        os.fchmod(backup_fd, 0o600)
+                        private_mode(backup_fd, 0o600)
                         with os.fdopen(backup_fd, "wb") as stream:
                             stream.write(previous)
                             stream.flush()
                             os.fsync(stream.fileno())
-                        os.replace(backup_temp, self.backup)
+                        replace_file(backup_temp, self.backup)
                     finally:
                         if os.path.exists(backup_temp):
                             os.unlink(backup_temp)
-            os.replace(temporary, self.path)
-            directory = os.open(self.path.parent, os.O_RDONLY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
+            replace_file(temporary, self.path)
+            sync_directory(self.path.parent)
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)

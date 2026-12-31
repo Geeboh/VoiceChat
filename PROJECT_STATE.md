@@ -2,6 +2,14 @@
 
 Last consolidated: 2026-12-15. Package version: `0.1.0-bootstrap`.
 
+## Windows integrated backend candidate (2026-12-31)
+
+Based on published integration commit `3d1a6a3d9b694554843145250f7b09d0fa70405f`.
+The shared backend now has Windows NTFS storage and lifecycle adapters and an
+optional managed Base cloning worker. See [Windows](docs/WINDOWS.md) for
+qualification boundaries. Native Windows hardware testing and unpublished OMP
+changes remain outstanding; Linux deployment history below is unchanged.
+
 ## CT582 native inference evidence
 
 Authenticated to the authorized CT582 guest as `omp`. The account has the `render`

@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from collections import OrderedDict
 from functools import lru_cache
 from pathlib import Path
+from .platform_storage import linked
 
 from .backends import BackendError, runtime_voices
 
@@ -301,7 +302,7 @@ def _preset_id(name):
 
 def _read(path: Path, maximum: int) -> bytes:
     try:
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > maximum:
+        if linked(path) or not path.is_file() or path.stat().st_size > maximum:
             raise BackendError("Voice tool source is not a bounded regular file")
         data = path.read_bytes()
     except OSError as exc:

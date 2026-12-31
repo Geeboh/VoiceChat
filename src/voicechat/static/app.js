@@ -326,6 +326,8 @@ $("login-form").addEventListener("submit", async event => {
     $("version").textContent = state.status.version;
     $("record").disabled = $("hands-free").disabled = !state.status.capabilities.stt_configured || !window.isSecureContext;
     $("record-status").textContent = !window.isSecureContext ? "Microphone needs a trusted HTTPS connection." : !state.status.capabilities.stt_configured ? "Configure local speech recognition to record." : "";
+    $("preview-purge").disabled = state.status.capabilities.permanent_removal === false;
+    if ($("preview-purge").disabled) $("preview-purge").title = "Permanent removal is unavailable on Windows; Trash can be restored.";
     showCapabilities();
     await refreshSessionVoice();
     window.mountCloneStudio($("clone-studio"), {api, notify,
@@ -920,7 +922,7 @@ function showCapabilities() {
     stt_configured: "Recognition endpoint configured", audio_tools: "Audio conversion tools installed",
     streaming_pcm_playback: "Streaming audio playback", streaming_llm_segments: "Incremental speech (strict-schema LLM configured)",
     automatic_turn_detection: "Hands-free voice activity detection",
-    full_duplex: "Continuous full-duplex conversation", voice_cloning: "Voice cloning", automatic_cleanup: "Automatic archive removal"};
+    full_duplex: "Continuous full-duplex conversation", voice_cloning: "Voice cloning", automatic_cleanup: "Automatic archive removal", permanent_removal: "Reviewed permanent removal"};
   $("capabilities").replaceChildren();
   for (const [key, label] of Object.entries(names)) {
     const row = document.createElement("div"); row.className = "status-row";

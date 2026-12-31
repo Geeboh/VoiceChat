@@ -39,3 +39,26 @@ jobs:
         run: python3 tools/voice-tools.py validate
       - name: Build source-only bootstrap archive
         run: python3 scripts/package.py --output-dir dist
+
+  windows-backend:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Check exact portable manifest and Windows launcher
+        shell: pwsh
+        run: |
+          python -X utf8 scripts/package.py --check-manifest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -X utf8 windows/voicechat_windows.py selftest --root H:\VoiceChatWindows --vault X:\VoiceChatVault
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tokens = $null
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/voicechat.ps1'), [ref]$tokens, [ref]$errors)
+          if ($errors.Count) { throw ($errors | Out-String) }
+      - name: Native Windows kernel and backend fixtures (no GPU claim)
+        shell: pwsh
+        run: python -X utf8 -m unittest discover -s tests -p test_windows.py -v

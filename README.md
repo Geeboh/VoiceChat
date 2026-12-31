@@ -45,6 +45,13 @@ moderation or silent sanitization; actual model qualification remains pending.
 Read [the current state](PROJECT_STATE.md) and [foundation scope](docs/APP-FOUNDATION.md)
 before treating any planned feature as available.
 
+## Native Windows integrated backend pilot
+
+See [Windows installation and backend scope](docs/WINDOWS.md) for the native
+Windows candidate with optional Qwen Base cloning, CPU Whisper and existing
+PolyStrata integration. This is source/fixture-qualified only; target-machine
+Windows deployment, audio and GPU acceptance remain pending.
+
 ## Create the authorized GPU test LXC
 
 Run [create-voicechat-gpu-lxc.sh](create-voicechat-gpu-lxc.sh) as root on Proxmox.

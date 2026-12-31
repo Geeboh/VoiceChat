@@ -602,3 +602,24 @@ generation and verification each reported 181 source files. The log is
 `/home/ubuntu/voicechat-integration-review-T237/.runtime/diagnostics/T237/review-package-validation-final.log`.
 The existing fixture and source tests do not qualify the production LLM,
 physical audio, target GPU lifecycle or Windows/Firefox trust.
+
+## Windows integrated backend candidate
+
+The Windows port is based on published integration commit
+`3d1a6a3d9b694554843145250f7b09d0fa70405f`. Dedicated Windows launcher
+fixtures cover pinned downloads, rollback isolation, cloning profile, private
+store persistence and authenticated backend routes. Native Windows tests
+cover handle/reparse refusal, purge refusal and Job Object ownership; these require
+a Windows runner. No native Windows compiler, driver, microphone, consented
+clone synthesis or listening qualification has been performed in the hosted
+Linux workspace. See [Windows](WINDOWS.md) for actual PC acceptance gates.
+
+Hosted Linux regression: 444 tests passed, four Windows-only tests were skipped
+in that run, and two Firefox DOM fixtures were excluded because the browser
+binary is unavailable. An additional native ACL rejection fixture was added
+after the run. Static source validation and manifest verification passed.
+
+The attempted Chromium fallback also could not launch because its installed wrapper
+points to a missing browser executable; neither browser test was executed.
+After adding the fifth native Windows fixture, the focused suite ran 16 tests:
+11 passed, five skipped on Linux.

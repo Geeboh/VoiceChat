@@ -1,0 +1,311 @@
+"""Platform-neutral lifecycle fixtures plus Windows-only native handle tests."""
+from argparse import Namespace
+from contextlib import contextmanager
+import threading
+import http.client
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "windows"))
+sys.path.insert(0, str(ROOT / "src"))
+import voicechat_windows as win
+from voicechat.assets import Assets, AssetError, open_regular
+
+@contextmanager
+def private_temp():
+    with tempfile.TemporaryDirectory() as work:
+        if os.name == "nt":
+            # Use the same owner/SYSTEM/Administrators trust domain as the launcher.
+            script = r"""
+$ErrorActionPreference = 'Stop'
+$owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+$security = [System.Security.AccessControl.DirectorySecurity]::new()
+$security.SetAccessRuleProtection($true, $false)
+$security.SetOwner($owner)
+foreach ($sid in @($owner.Value,'S-1-5-18','S-1-5-32-544')) {
+    $rule = [System.Security.AccessControl.FileSystemAccessRule]::new(
+        [System.Security.Principal.SecurityIdentifier]::new($sid),
+        [System.Security.AccessControl.FileSystemRights]::FullControl,
+        [System.Security.AccessControl.InheritanceFlags]3,
+        [System.Security.AccessControl.PropagationFlags]::None,
+        [System.Security.AccessControl.AccessControlType]::Allow)
+    $security.AddAccessRule($rule)
+}
+Set-Acl -LiteralPath $env:VOICECHAT_TEST_TEMP -AclObject $security
+"""
+            subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+                           env={**os.environ, "VOICECHAT_TEST_TEMP": work}, check=True)
+        yield Path(work)
+
+
+class FakeResponse(io.BytesIO):
+    def __init__(self, body, status=200, headers=None):
+        super().__init__(body)
+        self.status, self.headers = status, headers or {}
+
+    def geturl(self):
+        return "https://model.example/file"
+
+
+class WindowsPortableTests(unittest.TestCase):
+    def test_model_pins_reuse_shared_baseline(self):
+        pins = win.model_specs()
+        self.assertEqual(len(pins), 3)
+        self.assertEqual(pins[0][2], "b7ee2e8c7459c3bea99da23e3d178125a7d1713c")
+        self.assertEqual(pins[2][3], "ggml-base.en.bin")
+        self.assertTrue(all(len(item[-1]) == 64 for item in pins))
+        full = win.model_specs(True)
+        self.assertEqual(len(full), 4)
+        self.assertEqual(len({item[3] for item in full}), 4)
+        self.assertIn(win.BASE_MODEL, [item[3:] for item in full])
+        self.assertEqual([item for item in full if "tokenizer" in item[3]],
+                         [item for item in pins if "tokenizer" in item[3]])
+
+    def test_resume_download_verifies_exact_range_and_digest(self):
+        body = b"voicedata"
+        digest = hashlib.sha256(body).hexdigest()
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "model.gguf"
+            partial = path.with_suffix(".gguf.partial")
+            partial.write_bytes(body[:3])
+            with patch("urllib.request.urlopen", return_value=FakeResponse(body[3:], 206,
+                       {"Content-Range": f"bytes 3-{len(body)-1}/{len(body)}"})) as fetch:
+                win.download("https://model.example/file", path, len(body), digest)
+                self.assertEqual(fetch.call_args.args[0].get_header("Range"), "bytes=3-")
+            self.assertEqual(path.read_bytes(), body)
+            self.assertFalse(partial.exists())
+            with patch("urllib.request.urlopen", side_effect=AssertionError("network reused")):
+                win.download("https://model.example/file", path, len(body), digest)
+
+    def test_refuse_range_ignored_and_preserve_partial(self):
+        body = b"voicedata"
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "model.gguf"
+            partial = path.with_suffix(".gguf.partial")
+            partial.write_bytes(body[:3])
+            with patch("urllib.request.urlopen", return_value=FakeResponse(body)):
+                with self.assertRaises(RuntimeError):
+                    win.download("https://model.example/file", path, len(body), hashlib.sha256(body).hexdigest())
+            self.assertEqual(partial.read_bytes(), body[:3])
+            self.assertFalse(path.exists())
+
+    def test_bad_digest_remains_partial_never_active(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "model.gguf"
+            with patch("urllib.request.urlopen", return_value=FakeResponse(b"xxxxxxxx")):
+                with self.assertRaises(RuntimeError):
+                    win.download("https://model.example/file", path, 8, hashlib.sha256(b"original").hexdigest())
+            self.assertFalse(path.exists())
+            self.assertEqual(path.with_suffix(".gguf.partial").read_bytes(), b"xxxxxxxx")
+
+    def test_polystrata_discovery_uses_exact_model_not_guessed(self):
+        cfg = {"llm": {"api_key_env": ""}}
+        args = Namespace(polystrata=True, llm_url=None, llm_model=None, llm_key_env=None)
+        with patch.object(win, "local_get", return_value={"data": [{"id": "psw-aggressive"}]}):
+            win.configure_llm(cfg, args)
+        self.assertEqual(cfg["llm"]["model"], "psw-aggressive")
+        self.assertEqual(cfg["llm"]["base_url"], win.POLYSTRATA)
+        with patch.object(win, "local_get", return_value={"data": [{"id": "a"}, {"id": "b"}]}):
+            with self.assertRaises(RuntimeError):
+                win.configure_llm(cfg, args)
+
+    def test_listener_must_be_exact_owned_loopback(self):
+        sample = "  TCP 127.0.0.1:8080 0.0.0.0:0 LISTENING 42"
+        with patch.object(win.subprocess, "check_output", return_value=sample):
+            self.assertTrue(win.owned_listener(8080, 42))
+            self.assertFalse(win.owned_listener(8080, 43))
+        with patch.object(win.subprocess, "check_output", return_value=sample+"\n  TCP 0.0.0.0:8080 0.0.0.0:0 LISTENING 99"):
+            self.assertFalse(win.owned_listener(8080, 42))
+
+    def test_config_pointer_refuses_path_traversal(self):
+        with self.assertRaises(RuntimeError):
+            win.config_path(Path.cwd(), {"config_id": "../outside"})
+
+    def test_failed_install_leaves_active_receipt_untouched(self):
+        args = Namespace(app_only=True, polystrata=False, llm_url=None, llm_model=None, llm_key_env=None,
+                         tts_url=None, stt_url=None, backend="Vulkan", jobs=6, stt_threads=4)
+        with private_temp() as work:
+            root, vault = Path(work) / "root", Path(work) / "vault"
+            root.mkdir(); vault.mkdir()
+            cfg = win.load(require_token=False)
+            cfg.update(access_token="fixture-" + "x" * 48, state_dir=str(root / "state"), audio_dir=str(vault / "assets"))
+            previous = {"release": "a"*64, "config_id": win.stage_config(root, cfg), "runtime": None}
+            win.atomic_json(root / "active.json", previous)
+            before = (root / "active.json").read_bytes()
+            with patch.object(win, "tools_available"), patch.object(win, "port_free"), \
+                 patch.object(win, "stage_release", return_value=("b"*64, ROOT)), \
+                 patch.object(win, "command"), patch.object(win, "start", side_effect=RuntimeError("failed readiness")), \
+                 patch.object(win.shutil, "disk_usage", return_value=Namespace(free=20*win.GIB)), \
+                 patch.dict(os.environ), patch.object(tempfile, "tempdir", tempfile.tempdir):
+                with self.assertRaisesRegex(RuntimeError, "failed readiness"):
+                    win.install(args, root, vault)
+            self.assertEqual((root / "active.json").read_bytes(), before)
+            self.assertFalse((root / "previous.json").exists())
+
+    def test_successful_install_switches_single_pointer_after_probe(self):
+        args = Namespace(app_only=True, polystrata=False, llm_url=None, llm_model=None, llm_key_env=None,
+                         tts_url=None, stt_url=None, backend="Vulkan", jobs=6, stt_threads=4)
+        with private_temp() as work:
+            root, vault = Path(work) / "root", Path(work) / "vault"
+            root.mkdir(); vault.mkdir()
+            cfg = win.load(require_token=False)
+            cfg.update(access_token="fixture-" + "x" * 48, state_dir=str(root / "state"), audio_dir=str(vault / "assets"))
+            old = {"release": "a"*64, "config_id": win.stage_config(root, cfg), "runtime": None}
+            win.atomic_json(root / "active.json", old)
+            def probe(*_, **kw):
+                self.assertEqual(win.read_json(root / "active.json"), old)
+                self.assertTrue(kw["probe_only"])
+            with patch.object(win, "tools_available"), patch.object(win, "port_free"), \
+                 patch.object(win, "stage_release", return_value=("b"*64, ROOT)), \
+                 patch.object(win, "command"), patch.object(win, "start", side_effect=probe), \
+                 patch.object(win.shutil, "disk_usage", return_value=Namespace(free=20*win.GIB)), \
+                 patch.dict(os.environ), patch.object(tempfile, "tempdir", tempfile.tempdir):
+                win.install(args, root, vault)
+            self.assertEqual(win.read_json(root / "previous.json"), old)
+            new = win.read_json(root / "active.json")
+            self.assertEqual(new["release"], "b"*64)
+            self.assertEqual(win.load(win.config_path(root, new))["access_token"], cfg["access_token"])
+
+
+    def test_native_clone_install_keeps_pinned_runtime_config(self):
+        args = Namespace(app_only=False, polystrata=False, llm_url=None, llm_model=None,
+                         llm_key_env=None, tts_url=None, stt_url=None, backend="Vulkan",
+                         enable_cloning=True, clone_backend="CPU", jobs=6, stt_threads=4)
+        with private_temp() as work:
+            root, vault = work / "root", work / "vault"
+            root.mkdir(); vault.mkdir()
+            def build(_root, role, backend, jobs):
+                return {"role": role, "backend": backend}
+            with patch.object(win, "native_prerequisites"), patch.object(win, "port_free") as port, \
+                 patch.object(win, "stage_release", return_value=("b"*64, ROOT)), \
+                 patch.object(win, "command"), patch.object(win, "start"), \
+                 patch.object(win, "model_paths") as models, patch.object(win, "build_runtime", side_effect=build), \
+                 patch.object(win.shutil, "disk_usage", return_value=Namespace(free=20*win.GIB)), \
+                 patch.dict(os.environ), patch.object(tempfile, "tempdir", tempfile.tempdir):
+                win.install(args, root, vault)
+            config = win.load(win.config_path(root, win.read_json(root / "active.json")))
+            active = win.read_json(root / "active.json")
+            self.assertEqual(active["runtime"]["clone"]["backend"], "CPU")
+            self.assertEqual(active["runtime"]["tts"]["backend"], "Vulkan")
+            self.assertTrue(config["clone_studio"]["enabled"])
+            self.assertEqual(config["clone_studio"]["model_id"], "qwen3-tts-base")
+            self.assertTrue(config["tts"]["runtime_id"].endswith(win.QWEN_REV))
+            models.assert_called_once_with(vault, acquire=True, include_clone=True)
+            self.assertIn(unittest.mock.call(8082), port.call_args_list)
+
+    def test_integrated_backend_private_stores_and_http(self):
+        from voicechat.server import Application, Server
+        from voicechat.pronunciation_lexicon import PronunciationLexicon
+        from voicechat.profiles import ProfileStore
+        from voicechat.personas import PersonaStore
+        with private_temp() as work:
+            config = win.load(require_token=False)
+            state, assets = work / "state", work / "assets"
+            state.mkdir()
+            config.update(access_token="x"*48, audio_dir=str(assets), state_dir=str(state))
+            config["tts"].update(runtime_id="fixture-runtime", model_revision="fixture-model")
+            app = Application(config)
+            lexicon = app.lexicon
+            lexicon.add("example", "ex ample", 0)
+            self.assertEqual(PronunciationLexicon(state / "pronunciation.json").get()["revision"], 1)
+            profile = app.profiles.create("Aster", "Saved voice", ["Aster"])
+            persona = app.personas.create(profile["item_id"], profile["revision"], "Rowan",
+                                           personality="Friendly")
+            profiles = ProfileStore(state / "voice-profiles.json", runtime_id="fixture-runtime",
+                                    model_revision="fixture-model")
+            self.assertEqual(PersonaStore(state / "personas.json", profiles)
+                             .get(persona["persona_id"])["personality"], "Friendly")
+            conv = app.conversations.create("local-owner", {"turns": [{"role": "user", "text": "Hi"}]})
+            self.assertEqual(app.conversations.list("local-owner")["conversations"][0]["conversation_id"],
+                             conv["conversation_id"])
+            srv = Server(("127.0.0.1", 0), app)
+            thread = threading.Thread(target=srv.serve_forever, daemon=True)
+            thread.start()
+            try:
+                for route in ("/api/status", "/api/assets", "/api/conversations", "/api/pronunciation",
+                              "/api/vocal-palette", "/api/studio", "/api/clone-studio/status", "/api/voice-personas"):
+                    conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10)
+                    try:
+                        conn.request("GET", route, headers={"Authorization": "Bearer " + config["access_token"]})
+                        response = conn.getresponse()
+                        self.assertEqual(response.status, 200, (route, response.read()))
+                    finally:
+                        conn.close()
+            finally:
+                srv.shutdown(); srv.server_close(); thread.join(10)
+
+
+@unittest.skipUnless(os.name == "nt", "requires actual Windows kernel")
+class NativeWindowsTests(unittest.TestCase):
+    def test_open_regular_native_handle(self):
+        with private_temp() as work:
+            path = Path(work) / "file"
+            path.write_bytes(b"private")
+            with open_regular(path) as file:
+                self.assertEqual(file.read(), b"private")
+            with self.assertRaises((OSError, AssetError)):
+                open_regular(Path(work))
+
+    def test_junction_rejected_and_outside_preserved(self):
+        with private_temp() as work:
+            root = Path(work)
+            outside = root / "outside"; outside.mkdir()
+            marker = outside / "keep"; marker.write_bytes(b"keep")
+            junction = root / "junction"
+            result = subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(junction), str(outside)],
+                                    capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            try:
+                with self.assertRaises(AssetError):
+                    Assets(junction / "new-assets")
+                self.assertFalse((outside / "new-assets").exists())
+                self.assertEqual(marker.read_bytes(), b"keep")
+            finally:
+                junction.rmdir()
+
+    def test_purge_fails_closed(self):
+        with private_temp() as work:
+            assets = Assets(Path(work) / "assets")
+            self.assertFalse(assets.permanent_removal_supported)
+            with self.assertRaises(AssetError):
+                assets.preview_purge(["a"*32])
+            with self.assertRaises(AssetError):
+                assets.purge("a"*32, "PURGE")
+
+    def test_untrusted_acl_refused(self):
+        from voicechat.platform_storage import private_directory, UnsafeFileError
+        with private_temp() as root:
+            child = root / "acl-test"
+            child.mkdir()
+            private_directory(child)
+            # Explicitly grant Everyone read permission on a disposable fixture.
+            subprocess.run(["icacls.exe", str(child), "/grant", "*S-1-1-0:(R)"],
+                           check=True, capture_output=True)
+            with self.assertRaises(UnsafeFileError):
+                private_directory(child)
+
+    def test_owned_job_closes_child(self):
+        from windows_job import Job
+        with Job() as job:
+            proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
+                                    creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+            try:
+                job.assign(proc)
+            except BaseException:
+                proc.terminate()
+                proc.wait(timeout=10)
+                raise
+        self.assertIsNotNone(proc.wait(timeout=10))
+
+
+if __name__ == "__main__":
+    unittest.main()

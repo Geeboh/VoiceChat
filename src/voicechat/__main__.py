@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
 
 from . import __version__
 from .config import load
+from .platform_storage import WINDOWS, plain_path, private_directory_scope
 from .server import Application, Server, STATIC, STATIC_ROUTES
 
 
@@ -23,7 +25,20 @@ def main(argv=None):
                     raise ValueError(f"Missing static asset: {name}")
             print(json.dumps({"application": "voicechat", "status": "ok", "version": __version__, "scope": "static self-check; no backend or hardware validation"}))
             return 0
-        config = load(args.config or "/etc/voicechat/config.json")
+        if WINDOWS:
+            if not args.config:
+                raise ValueError("Windows requires --config; use the Windows launcher")
+            config_file = plain_path(args.config)
+            with private_directory_scope(config_file.parent):
+                config = load(config_file)
+            for key in ("state_dir", "audio_dir"):
+                root = plain_path(config[key])
+                if not root.is_dir():
+                    raise ValueError(f"Windows {key} must be created in a private NTFS root by the launcher")
+                with private_directory_scope(root):
+                    pass
+        else:
+            config = load(args.config or "/etc/voicechat/config.json")
         app = Application(config)
         server = Server((config["listen_host"], config["listen_port"]), app)
     except (OSError, ValueError) as exc:

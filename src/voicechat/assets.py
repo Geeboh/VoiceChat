@@ -7,6 +7,8 @@ import json
 import math
 import os
 from pathlib import Path
+from .platform_storage import (WINDOWS, UnsafeFileError, linked, plain_path, open_regular_fd,
+                               private_directory, replace_file)
 import re
 import stat
 import shutil
@@ -41,11 +43,10 @@ def digest(path):
 
 
 def open_regular(path):
-    import stat
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    if not stat.S_ISREG(os.fstat(fd).st_mode):
-        os.close(fd)
-        raise AssetError("Expected a regular asset file")
+    try:
+        fd = open_regular_fd(path)
+    except UnsafeFileError as exc:
+        raise AssetError("Expected a regular asset file") from exc
     return os.fdopen(fd, "rb")
 
 
@@ -147,21 +148,28 @@ def convert(source, destination, fmt, info, max_seconds):
 class Assets:
     def __init__(self, root, max_seconds=600):
         self.root = Path(root).absolute()
+        if WINDOWS:
+            try:
+                plain_path(self.root)
+            except OSError as exc:
+                raise AssetError("Managed asset root contains a reparse point") from exc
         self.max_seconds = max_seconds
         self.lock = threading.RLock()
         self.plans = {}
         if self.root.resolve() != self.root:
             raise AssetError("The managed asset root and its ancestors must not be symlinks")
         self.root.mkdir(parents=True, mode=0o770, exist_ok=True)
+        if WINDOWS:
+            private_directory(self.root)
         for name in ("active", "trash", "tmp"):
             child = self.root / name
             child.mkdir(mode=0o770, exist_ok=True)
-            if child.is_symlink() or not child.is_dir():
+            if linked(child) or not child.is_dir():
                 raise AssetError("A managed asset directory is not a real directory")
 
     def area_directory(self, name):
         path = self.root / name
-        if path.resolve() != path or not path.is_dir():
+        if linked(path) or path.resolve() != path or not path.is_dir():
             raise AssetError("A managed asset directory changed or became a symlink")
         return path
 
@@ -169,7 +177,7 @@ class Assets:
         if not isinstance(identifier, str) or not ID.fullmatch(identifier):
             raise AssetError("Invalid asset ID")
         path = self.area_directory("trash" if trash else "active") / identifier
-        if path.is_symlink() or not path.is_dir():
+        if linked(path) or not path.is_dir():
             raise AssetError("Asset does not exist")
         return path
 
@@ -204,7 +212,7 @@ class Assets:
                 or info.get("channels") not in (1, 2)
                 or not isinstance(data.get("created_at"), (int, float)) or not math.isfinite(data["created_at"])):
             raise AssetError("Asset audio metadata is invalid; retain it for inspection")
-        if (path / filename).is_symlink() or not (path / filename).is_file():
+        if linked(path / filename) or not (path / filename).is_file():
             raise AssetError("Asset audio is missing or is a symlink")
         return data
 
@@ -221,7 +229,7 @@ class Assets:
                     raise AssetError("Asset metadata is too large; the previous version was retained")
                 os.fsync(stream.fileno())
             os.chmod(name, 0o660)
-            os.replace(name, target)
+            replace_file(name, target)
         finally:
             if os.path.exists(name):
                 os.unlink(name)
@@ -412,7 +420,7 @@ class Assets:
                     os.chmod(stage / "manifest.json", 0o660)
                     active = self.area_directory("active") / identifier
                     trash = self.area_directory("trash") / identifier
-                    if active.exists() or active.is_symlink() or trash.exists() or trash.is_symlink():
+                    if active.exists() or linked(active) or trash.exists() or linked(trash):
                         raise AssetError("An asset with this ID already exists; existing files were left untouched")
                     os.rename(stage, active)
                     return data
@@ -444,7 +452,7 @@ class Assets:
             if data.get("pinned") or data.get("in_use"):
                 raise AssetError("Pinned or referenced assets cannot be moved to Trash")
             destination = self.area_directory("trash") / identifier
-            if destination.exists() or destination.is_symlink():
+            if destination.exists() or linked(destination):
                 raise AssetError("A conflicting Trash entry exists")
             os.rename(self.directory(identifier), destination)
             return {"id": identifier, "trashed": True}
@@ -453,12 +461,18 @@ class Assets:
         with self.lock:
             self.read(identifier, True)
             destination = self.area_directory("active") / identifier
-            if destination.exists() or destination.is_symlink():
+            if destination.exists() or linked(destination):
                 raise AssetError("An active entry with this ID already exists")
             os.rename(self.directory(identifier, True), destination)
             return {"id": identifier, "restored": True}
 
+    @property
+    def permanent_removal_supported(self):
+        return not WINDOWS
+
     def preview_purge(self, identifiers):
+        if not self.permanent_removal_supported:
+            raise AssetError("Permanent Trash removal is disabled on Windows; restore remains available")
         if not isinstance(identifiers, list) or not 1 <= len(identifiers) <= 100 or any(not isinstance(x, str) for x in identifiers) or len(set(identifiers)) != len(identifiers):
             raise AssetError("Select between 1 and 100 distinct Trash asset IDs")
         with self.lock:
@@ -480,6 +494,8 @@ class Assets:
                     "total_bytes": sum(x["bytes"] for x in entries), "confirmation": "PURGE"}
 
     def purge(self, plan_id, confirmation):
+        if not self.permanent_removal_supported:
+            raise AssetError("Permanent Trash removal is disabled on Windows; data retained")
         with self.lock:
             plan = self.plans.get(plan_id)
             if confirmation != "PURGE" or not plan or plan["expires"] < time.monotonic():

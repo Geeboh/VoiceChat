@@ -1,10 +1,12 @@
 """Private, literal-only pronunciation rules for TTS input."""
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 from pathlib import Path
+from .platform_storage import (WINDOWS, linked, plain_path, open_regular_fd, private_mode,
+                               private_directory, replace_file, sync_directory, lock_open,
+                               lock_exclusive, lock_release)
 import re
 import stat
 import tempfile
@@ -132,7 +134,11 @@ class PronunciationLexicon:
         self.path = Path(path)
         self.lock_path = self.path.with_name(self.path.name + ".lock")
         self._thread_lock = threading.RLock()
+        if WINDOWS:
+            plain_path(self.path.parent)
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if WINDOWS:
+            private_directory(self.path.parent)
         with self._locked():
             if not self.path.exists():
                 self._write({"schema_version": SCHEMA_VERSION, "revision": 0, "enabled": False, "rules": []})
@@ -143,7 +149,7 @@ class PronunciationLexicon:
 
     @staticmethod
     def _read_file(path: Path) -> bytes:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = open_regular_fd(path)
         with os.fdopen(fd, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
                 raise PronunciationError("Pronunciation lexicon path is not a regular file", 500)
@@ -189,17 +195,13 @@ class PronunciationLexicon:
             raise PronunciationError("Pronunciation lexicon size limit reached", 413)
         fd, temporary = tempfile.mkstemp(prefix=".pronunciation-", dir=self.path.parent)
         try:
-            os.fchmod(fd, 0o600)
+            private_mode(fd, 0o600)
             with os.fdopen(fd, "wb") as stream:
                 stream.write(raw)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary, self.path)
-            directory = os.open(self.path.parent, os.O_RDONLY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
+            replace_file(temporary, self.path)
+            sync_directory(self.path.parent)
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
@@ -286,11 +288,11 @@ class _FileLock:
     def __enter__(self):
         self.thread_lock.acquire()
         try:
-            self.fd = os.open(self.path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+            self.fd = lock_open(self.path)
             if not stat.S_ISREG(os.fstat(self.fd).st_mode):
                 raise PronunciationError("Pronunciation lock path is not a regular file", 500)
-            os.fchmod(self.fd, 0o600)
-            fcntl.flock(self.fd, fcntl.LOCK_EX)
+            private_mode(self.fd, 0o600)
+            lock_exclusive(self.fd)
             return self
         except Exception:
             if self.fd is not None:
@@ -301,7 +303,7 @@ class _FileLock:
 
     def __exit__(self, *_):
         try:
-            fcntl.flock(self.fd, fcntl.LOCK_UN)
+            lock_release(self.fd)
             os.close(self.fd)
         finally:
             self.thread_lock.release()

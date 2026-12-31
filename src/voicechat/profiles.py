@@ -6,6 +6,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from .platform_storage import (WINDOWS, linked, plain_path, open_regular_fd, private_mode, UnsafeFileError,
+                               private_directory, replace_file, sync_directory, lock_open,
+                               lock_exclusive, lock_release)
 import stat
 import re
 import tempfile
@@ -43,7 +46,11 @@ class ProfileStore:
         self.runtime_id = self._provenance(runtime_id, "runtime_id")
         self.model_revision = self._provenance(model_revision, "model_revision")
         self.lock = threading.RLock()
+        if WINDOWS:
+            plain_path(self.path.parent)
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if WINDOWS:
+            private_directory(self.path.parent)
         if not self.path.exists():
             self._write({"schema_version": SCHEMA_VERSION, "profiles": {}})
         self._read()
@@ -71,7 +78,10 @@ class ProfileStore:
 
     @staticmethod
     def _read_file(path):
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            fd = open_regular_fd(path)
+        except UnsafeFileError as exc:
+            raise ProfileError("Private voice profile path is not a regular file", 500) from exc
         with os.fdopen(fd, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
                 raise ProfileError("Private voice profile path is not a regular file", 500)
@@ -127,10 +137,14 @@ class ProfileStore:
         raw = json.dumps(state, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
         if len(raw) > MAX_FILE_BYTES:
             raise ProfileError("Voice profile store size limit reached", 413)
+        if WINDOWS:
+            plain_path(self.path.parent)
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if WINDOWS:
+            private_directory(self.path.parent)
         fd, temporary = tempfile.mkstemp(prefix=".voice-profiles-", dir=self.path.parent)
         try:
-            os.fchmod(fd, 0o600)
+            private_mode(fd, 0o600)
             with os.fdopen(fd, "wb") as stream:
                 stream.write(raw)
                 stream.flush()
@@ -142,21 +156,17 @@ class ProfileStore:
             if previous is not None:
                 backup_fd, backup_temp = tempfile.mkstemp(prefix=".voice-profiles-backup-", dir=self.path.parent)
                 try:
-                    os.fchmod(backup_fd, 0o600)
+                    private_mode(backup_fd, 0o600)
                     with os.fdopen(backup_fd, "wb") as stream:
                         stream.write(previous)
                         stream.flush()
                         os.fsync(stream.fileno())
-                    os.replace(backup_temp, self.backup)
+                    replace_file(backup_temp, self.backup)
                 finally:
                     if os.path.exists(backup_temp):
                         os.unlink(backup_temp)
-            os.replace(temporary, self.path)
-            directory = os.open(self.path.parent, os.O_RDONLY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
+            replace_file(temporary, self.path)
+            sync_directory(self.path.parent)
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)

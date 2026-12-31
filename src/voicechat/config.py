@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import ipaddress
 import json
+import os
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -30,6 +31,10 @@ DEFAULTS = {
                      "max_reference_seconds": 30, "timeout_seconds": 30},
     "stt": {"base_url": "", "language": "en", "timeout_seconds": 120},
 }
+
+if os.name == "nt":
+    local = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "VoiceChat"
+    DEFAULTS.update(state_dir=str(local / "state"), audio_dir=str(local / "assets"))
 
 
 def validate_url(value: str) -> None:
@@ -80,7 +85,7 @@ def load(path: str | Path | None = None, *, require_token: bool = True) -> dict:
             raise ValueError("allowed_origins entries must be exact HTTPS origins without a trailing slash")
         _ = p.port
     for key in ("state_dir", "audio_dir"):
-        if not isinstance(config[key], str) or not Path(config[key]).is_absolute() or Path(config[key]) == Path("/"):
+        if not isinstance(config[key], str) or not Path(config[key]).is_absolute() or Path(config[key]) == Path(Path(config[key]).anchor):
             raise ValueError(f"{key} must be an absolute dedicated directory")
     for key, low, high in (("max_upload_bytes", 1024, 128 * 1024 * 1024), ("max_audio_seconds", 1, 1800)):
         if type(config[key]) is not int or not low <= config[key] <= high:

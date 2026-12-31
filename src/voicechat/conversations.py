@@ -10,6 +10,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from .platform_storage import (WINDOWS, linked, plain_path, open_regular_fd, private_mode,
+                               private_directory, replace_file, sync_directory, lock_open,
+                               lock_exclusive, lock_release)
 import re
 import stat
 import tempfile
@@ -65,9 +68,12 @@ class ConversationStore:
                 except FileExistsError:
                     pass
                 mode = os.lstat(current).st_mode
-            if stat.S_ISLNK(mode) or not stat.S_ISDIR(mode):
+            if linked(current) or not stat.S_ISDIR(mode):
                 raise ConversationError("Conversation store path contains a symlink or non-directory", 500)
-        os.chmod(path, 0o700, follow_symlinks=False)
+        if WINDOWS:
+            private_directory(path)
+        else:
+            os.chmod(path, 0o700, follow_symlinks=False)
         return path
 
     @staticmethod
@@ -76,7 +82,7 @@ class ConversationStore:
         for component in path.parts[1:]:
             current = current / component
             mode = os.lstat(current).st_mode
-            if stat.S_ISLNK(mode) or not stat.S_ISDIR(mode):
+            if linked(current) or not stat.S_ISDIR(mode):
                 raise ConversationError("Conversation store path contains a symlink or non-directory", 500)
 
     def _paths(self, user_id):
@@ -89,7 +95,7 @@ class ConversationStore:
 
     @staticmethod
     def _read_file(path):
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = open_regular_fd(path)
         with os.fdopen(fd, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
                 raise ConversationError("Private conversation store is not a regular file", 500)
@@ -191,17 +197,13 @@ class ConversationStore:
         self._check_directory_chain(self.root)
         fd, temporary = tempfile.mkstemp(prefix=".conversation-", dir=self.root)
         try:
-            os.fchmod(fd, 0o600)
+            private_mode(fd, 0o600)
             with os.fdopen(fd, "wb") as stream:
                 stream.write(raw)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary, path)
-            directory = os.open(self.root, os.O_RDONLY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
+            replace_file(temporary, path)
+            sync_directory(self.root)
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)

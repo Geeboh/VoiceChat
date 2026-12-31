@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from .platform_storage import WINDOWS, linked, plain_path, private_directory, replace_file
 import re
 import shutil
 import threading
@@ -49,8 +50,8 @@ def _atomic_json(path, value):
                 shutil.copyfileobj(previous, saved)
                 saved.flush()
                 os.fsync(saved.fileno())
-            os.replace(backup_temp, backup)
-        os.replace(temp, path)
+            replace_file(backup_temp, backup)
+        replace_file(temp, path)
     finally:
         temp.unlink(missing_ok=True)
         backup_temp.unlink(missing_ok=True)
@@ -63,7 +64,7 @@ def _restore_backup(path, value):
             json.dump(value, stream, ensure_ascii=False, allow_nan=False)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temp, path)
+        replace_file(temp, path)
     finally:
         temp.unlink(missing_ok=True)
 
@@ -110,8 +111,10 @@ class GenerationStudio:
         self.assets = assets
         self.tts_gate = tts_gate
         self.root = Path(config["state_dir"]) / "generation-studio"
+        if WINDOWS:
+            plain_path(self.root)
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        os.chmod(self.root, 0o700)
+        private_directory(self.root)
         self.lock = threading.RLock()
         self.tokens = {}
         self.threads = {}
@@ -121,7 +124,9 @@ class GenerationStudio:
         if not isinstance(job_id, str) or not ID_RE.fullmatch(job_id):
             raise StudioError("job_id must be a UUID")
         path = self.root / job_id
-        if path.is_symlink() or not path.is_dir():
+        if WINDOWS:
+            plain_path(path)
+        if linked(path) or not path.is_dir():
             raise StudioError("Generation Studio job not found", 404)
         return path
 
@@ -193,7 +198,7 @@ class GenerationStudio:
         if len(entries) > MAX_JOBS:
             raise StudioError("Generation Studio job limit exceeded", 507)
         for path in entries:
-            if path.is_symlink() or not path.is_dir() or not ID_RE.fullmatch(path.name):
+            if linked(path) or not path.is_dir() or not ID_RE.fullmatch(path.name):
                 raise StudioError("Generation Studio state contains an unknown entry", 409)
             state = self._read(path.name)
             if state["status"] in {"queued", "running", "cancelling", "finalizing"}:
@@ -255,6 +260,8 @@ class GenerationStudio:
             return self._public(self._read(job_id))
 
     def delete(self, job_id):
+        if WINDOWS:
+            raise StudioError("Permanent job deletion is disabled in the Windows pilot", 409)
         with self.lock:
             state = self._read(job_id)
             if state["status"] in {"queued", "running", "cancelling", "finalizing"} or job_id in self.threads:
@@ -265,7 +272,7 @@ class GenerationStudio:
                 r"\.segment-\d{2}\.pcm|\.state\.json\.tmp-[0-9a-f]{32}|"
                 r"\.state\.json\.bak-[0-9a-f]{32})")
             entries = list(folder.iterdir())
-            if any(entry.is_symlink() or not entry.is_file() or not allowed.fullmatch(entry.name)
+            if any(linked(entry) or not entry.is_file() or not allowed.fullmatch(entry.name)
                    for entry in entries):
                 raise StudioError("Unknown job data blocks removal; state retained", 409)
             for entry in entries:
@@ -327,7 +334,7 @@ class GenerationStudio:
 
     @staticmethod
     def _write_wav(path, chunks, limit, token):
-        if path.is_symlink() or (path.exists() and not path.is_file()):
+        if linked(path) or (path.exists() and not path.is_file()):
             raise StudioError("Unexpected segment output blocks retry", 409)
         path.unlink(missing_ok=True)
         total = 0
@@ -351,7 +358,7 @@ class GenerationStudio:
         pcm_bytes = 0
         for index in state["completed_segments"]:
             path = folder / f"segment-{index:02d}.wav"
-            if path.is_symlink() or not path.is_file() or digest(path) != state["checksums"].get(str(index)):
+            if linked(path) or not path.is_file() or digest(path) != state["checksums"].get(str(index)):
                 raise StudioError("A completed segment failed integrity verification; state retained", 409)
             with open_regular(path) as raw, wave.open(raw, "rb") as wav:
                 if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate(), wav.getcomptype()) != (1, 2, 24000, "NONE"):

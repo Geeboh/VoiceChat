@@ -362,8 +362,13 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     # Permit a supervised restart after closed HTTP connections enter TIME_WAIT.
     # SO_REUSEPORT stays disabled, so a live listener still owns its address.
-    allow_reuse_address = True
+    allow_reuse_address = os.name != "nt"
     request_queue_size = 32
+
+    def server_bind(self):
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
     def __init__(self, address, app):
         self.app = app
@@ -542,6 +547,7 @@ class Handler(CloneStudioRouteMixin, BaseHTTPRequestHandler):
                                  "streaming_llm_segments": bool(c["llm"]["base_url"] and c["llm"]["model"] and c["llm"]["strict_json_schema"]),
                                  "automatic_turn_detection": bool(c["stt"]["base_url"]),
                                  "full_duplex": False, "automatic_cleanup": False,
+                                 "permanent_removal": self.app.assets.permanent_removal_supported,
                                  "audio_tools": bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))},
                 "llm": {"configured_model": c["llm"]["model"] or None,
                         "roles": ["conversation", "delivery"] + (["tool planning"] if c["llm"]["read_only_voice_tools"] else []),

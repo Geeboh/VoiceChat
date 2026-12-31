@@ -1,5 +1,6 @@
 """Explicit, recoverable retention for locally generated library audio."""
 from __future__ import annotations
+from .platform_storage import linked
 
 import logging
 import threading
@@ -39,7 +40,7 @@ class Retention:
         receipts = set()
         try:
             for path in self.studio.root.iterdir():
-                if path.is_symlink() or not path.is_dir():
+                if linked(path) or not path.is_dir():
                     continue
                 try:
                     state = self.studio._read(path.name)

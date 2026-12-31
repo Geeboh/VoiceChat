@@ -216,3 +216,10 @@ sent as a partial turn. The controller now discards the segment until the
 configured end-of-silence interval completes. All 3 continuous-turn Firefox
 tests passed on the integrated revision. Physical pauses, long utterances,
 double-talk and upstream compute-stop latency remain open.
+
+## Native Windows backend qualification
+
+Source candidate available; see [Windows](WINDOWS.md). Qualify real Windows
+MSVC builds, NTFS ACLs and recovery, Qwen Vulkan and CPU cloning, speech
+recognition and browser turn-taking before production admission. Preserve Linux
+evidence and do not treat fixture results as Windows deployment acceptance.
