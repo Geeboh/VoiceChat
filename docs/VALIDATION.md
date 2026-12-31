@@ -638,3 +638,11 @@ fixture uses the native PowerShell host's default module paths to avoid the
 previous Windows CI Security module import failure. The actual vendor packages,
 UAC/restart handling, physical Radeon and model/audio acceptance require desktop
 qualification.
+
+The first Windows CI run of the new prerequisite tests passed 75 assertions in
+each shell. It exposed a separate false rejection of legitimate NTFS short-name
+paths in asset storage. Canonicalization now verifies both original and resolved
+path chains with reparse-point refusal and compares the deepest existing
+ancestor by filesystem identity, while matching any nonexistent suffix. Fixtures
+cover a new child of a plain Windows directory, existing junction refusal, and
+clone/palette/application store startup. Linux path checks are unchanged.

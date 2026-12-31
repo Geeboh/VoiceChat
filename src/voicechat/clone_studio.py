@@ -8,7 +8,7 @@ import ipaddress
 import json
 import os
 from pathlib import Path
-from .platform_storage import (WINDOWS, linked, plain_path, private_directory, replace_file,
+from .platform_storage import (WINDOWS, linked, plain_path, canonical_plain_path, private_directory, replace_file,
                                sync_directory, open_regular_fd)
 import re
 import tempfile
@@ -131,8 +131,8 @@ class CloneStudio:
             raise ValueError("state_dir must be a dedicated absolute directory")
         self.root = state_dir / "clone-studio"
         if WINDOWS:
-            plain_path(self.root)
-        if self.root.resolve() != self.root:
+            self.root = canonical_plain_path(self.root)
+        if not WINDOWS and self.root.resolve() != self.root:
             raise ValueError("Clone state directory and ancestors must not be symlinks")
         self.root.mkdir(parents=True, mode=0o700, exist_ok=True)
         if linked(self.root) or not self.root.is_dir():
@@ -496,7 +496,12 @@ class CloneStudio:
         protected = {entry["asset_id"] for entry in self.entries}
         if root is None:
             return protected
-        if linked(root) or root.resolve() != root:
+        if WINDOWS:
+            try:
+                root = canonical_plain_path(root)
+            except OSError as exc:
+                raise CloneStudioError("Clone registry cannot be checked safely") from exc
+        elif linked(root) or root.resolve() != root:
             raise CloneStudioError("Clone registry cannot be checked safely")
         if not root.exists():
             return protected

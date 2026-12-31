@@ -39,6 +39,33 @@ def plain_path(path):
     return path
 
 
+def canonical_plain_path(path):
+    """Normalize benign Windows 8.3 names without following reparse points.
+
+    A resolved path can differ in spelling on NTFS even when it identifies
+    the same object. Validate both chains and match the deepest existing
+    ancestor by filesystem identity, including the exact missing suffix.
+    """
+    original = plain_path(path)
+    if not WINDOWS:
+        return original
+    resolved = plain_path(original.resolve(strict=False))
+    before, after = original, resolved
+    while True:
+        try:
+            before.lstat()
+            break
+        except FileNotFoundError:
+            if (before == before.parent or after == after.parent
+                    or before.name.casefold() != after.name.casefold()):
+                raise UnsafeFileError(errno.EINVAL, "Unexpected normalized path suffix")
+            before, after = before.parent, after.parent
+    if not os.path.samefile(before, after):
+        raise UnsafeFileError(errno.EINVAL, "Normalized path changed filesystem identity")
+    plain_path(original)
+    return plain_path(resolved)
+
+
 def open_regular_fd(path, *, private=False):
     if WINDOWS:
         from .windows_storage import regular_fd

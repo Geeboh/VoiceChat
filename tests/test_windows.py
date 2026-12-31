@@ -220,7 +220,9 @@ class WindowsPortableTests(unittest.TestCase):
             state.mkdir()
             config.update(access_token="x"*48, audio_dir=str(assets), state_dir=str(state))
             config["tts"].update(runtime_id="fixture-runtime", model_revision="fixture-model")
+            config["clone_studio"].update(enabled=True, model_id="qwen3-tts-base")
             app = Application(config)
+            self.assertEqual(app.clone_studio.protected_source_ids(), set())
             lexicon = app.lexicon
             lexicon.add("example", "ex ample", 0)
             self.assertEqual(PronunciationLexicon(state / "pronunciation.json").get()["revision"], 1)
@@ -272,12 +274,26 @@ class NativeWindowsTests(unittest.TestCase):
                                     capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             try:
+                from voicechat.platform_storage import canonical_plain_path, UnsafeFileError
+                with self.assertRaises(UnsafeFileError):
+                    canonical_plain_path(junction / "new-assets")
                 with self.assertRaises(AssetError):
                     Assets(junction / "new-assets")
                 self.assertFalse((outside / "new-assets").exists())
                 self.assertEqual(marker.read_bytes(), b"keep")
             finally:
                 junction.rmdir()
+
+    def test_plain_ntfs_alias_and_new_suffix(self):
+        from voicechat.platform_storage import canonical_plain_path
+        with private_temp() as work:
+            # Windows runner TEMP may use a short (8.3) name. This is not
+            # a symlink, and an as-yet nonexistent child must remain safe.
+            root = canonical_plain_path(work)
+            self.assertTrue(os.path.samefile(work, root))
+            child = canonical_plain_path(work / "new-child")
+            self.assertEqual(child, root / "new-child")
+            self.assertFalse(child.exists())
 
     def test_purge_fails_closed(self):
         with private_temp() as work:

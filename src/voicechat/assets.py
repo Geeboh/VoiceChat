@@ -7,7 +7,7 @@ import json
 import math
 import os
 from pathlib import Path
-from .platform_storage import (WINDOWS, UnsafeFileError, linked, plain_path, open_regular_fd,
+from .platform_storage import (WINDOWS, UnsafeFileError, linked, plain_path, canonical_plain_path, open_regular_fd,
                                private_directory, replace_file)
 import re
 import stat
@@ -150,13 +150,13 @@ class Assets:
         self.root = Path(root).absolute()
         if WINDOWS:
             try:
-                plain_path(self.root)
+                self.root = canonical_plain_path(self.root)
             except OSError as exc:
-                raise AssetError("Managed asset root contains a reparse point") from exc
+                raise AssetError("Managed asset root contains an unsafe or reparse-point path") from exc
         self.max_seconds = max_seconds
         self.lock = threading.RLock()
         self.plans = {}
-        if self.root.resolve() != self.root:
+        if not WINDOWS and self.root.resolve() != self.root:
             raise AssetError("The managed asset root and its ancestors must not be symlinks")
         self.root.mkdir(parents=True, mode=0o770, exist_ok=True)
         if WINDOWS:
@@ -169,7 +169,13 @@ class Assets:
 
     def area_directory(self, name):
         path = self.root / name
-        if linked(path) or path.resolve() != path or not path.is_dir():
+        if WINDOWS:
+            try:
+                if canonical_plain_path(path) != path:
+                    raise UnsafeFileError("Managed asset directory changed identity")
+            except OSError as exc:
+                raise AssetError("A managed asset directory changed or became a reparse point") from exc
+        if linked(path) or (not WINDOWS and path.resolve() != path) or not path.is_dir():
             raise AssetError("A managed asset directory changed or became a symlink")
         return path
 

@@ -12,7 +12,7 @@ import json
 import math
 import os
 from pathlib import Path
-from .platform_storage import (WINDOWS, linked, plain_path, open_regular_fd, private_mode,
+from .platform_storage import (WINDOWS, linked, plain_path, canonical_plain_path, open_regular_fd, private_mode,
                                private_directory, replace_file, sync_directory, lock_open,
                                lock_exclusive, lock_release)
 import re
@@ -48,6 +48,11 @@ class VocalPaletteStore:
 
     def __init__(self, path, assets):
         self.path = Path(path).absolute()
+        if WINDOWS:
+            try:
+                self.path = canonical_plain_path(self.path)
+            except OSError as exc:
+                raise VocalPaletteError("Vocal palette store path must not be a reparse point", 500) from exc
         self.backup = self.path.with_name(self.path.name + ".bak")
         self.assets = assets
         self.lock = threading.RLock()
@@ -56,7 +61,7 @@ class VocalPaletteStore:
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         if WINDOWS:
             private_directory(self.path.parent)
-        if self.path.parent.resolve() != self.path.parent or linked(self.path):
+        if (not WINDOWS and self.path.parent.resolve() != self.path.parent) or linked(self.path):
             raise VocalPaletteError("Vocal palette store path must not be a symlink", 500)
         if not self.path.exists():
             self._write({"schema_version": SCHEMA_VERSION, "associations": {}})
