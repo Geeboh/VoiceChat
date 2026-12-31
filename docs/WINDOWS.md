@@ -14,10 +14,45 @@ Windows 10/11 x64 (confirm actual Windows edition/version locally), 64-bit Pytho
 3.10 or newer, Git for Windows, CMake, Visual Studio **2022** Build Tools with
 Desktop development with C++, x64 compiler and Windows SDK, native FFmpeg and
 ffprobe on PATH, and (for Vulkan) the x64 Vulkan SDK with glslc.
-Existing AMD drivers remain untouched. Review the official installers; install the
-prerequisites separately, preferably to a non-system drive where supported. There
-are no automatic machine-wide package, firewall, execution-policy, driver or
-pagefile changes. Open a fresh, **non-elevated** PowerShell after installing tools.
+Existing AMD drivers remain untouched. The PowerShell launcher selects a single
+working x64 Python (3.10+), ignoring Microsoft Store Python aliases and
+discovering already-installed Python via PATH and PEP 514 registrations.
+No Python reinstall is attempted when an existing interpreter works.
+
+**Install automatically acquires missing prerequisites** through Windows
+Package Manager (WinGet) from its standard `winget` source using exact package
+IDs and the manager's installer integrity checks. It checks actual executables,
+compiler/SDK files and Vulkan shader compiler capability, not just whether a
+package appears on a list. The installer re-reads the current user/machine PATH
+and SDK variables into its own process, preserves existing PATH entries, and
+rechecks each acquired dependency before proceeding.
+
+| Prerequisite | WinGet package if missing |
+| --- | --- |
+| Python (x64, 3.10+) | `Python.Python.3.13` (user scope) |
+| FFmpeg and ffprobe | `Gyan.FFmpeg` |
+| Git | `Git.Git` |
+| CMake with VS 2022 generator | `Kitware.CMake` |
+| MSVC x64 and Windows SDK | `Microsoft.VisualStudio.2022.BuildTools`, C++ workload and recommended components |
+| Vulkan SDK with glslc | `KhronosGroup.VulkanSDK` (only if Vulkan requested) |
+
+An existing incomplete VS 2022 Build Tools instance is modified to add the
+C++ workload using the Visual Studio Installer; no unrelated workloads are
+removed. App-only installs need only Python and FFmpeg; CPU-native profiles
+skip Vulkan. Installed, working tools are reused. No automatic upgrades,
+forced reinstalls, hash-check bypasses, driver changes, policy changes,
+firewall changes, or automatic restarts. The vendor installers may ask for
+UAC approval and use system-drive space; the launcher itself stays
+**non-elevated**. Running Install or explicit prerequisite acquisition accepts
+the package/source agreements for the listed required packages. If WinGet
+is missing, install or update Microsoft's App Installer and rerun; the launcher
+does not bootstrap a package manager from arbitrary URLs. If installation
+fails or a restart is required, rerun the same command after resolving the
+reported blocker; an existing VoiceChat release is not switched.
+
+See [WinGet install documentation](https://learn.microsoft.com/en-us/windows/package-manager/winget/install)
+and [Visual Studio installer command-line options](https://learn.microsoft.com/en-us/visualstudio/install/use-command-line-parameters-to-install-visual-studio).
+
 
 The initial profile is AMD RDNA2 / RX 6800 XT (16 GiB VRAM), 6 CPU cores/12 logical
 threads and 32 GiB RAM. Defaults: app/builds/logs on an SSD at
@@ -47,6 +82,21 @@ process execution policy per your organisation. Do not switch the global policy.
 .\windows\voicechat.ps1 -Action Token
 .\windows\voicechat.ps1 -Action Start
 ```
+
+Preflight alone remains check-only (no prerequisite installation).
+To install missing prerequisites without downloading any model/building VoiceChat:
+
+```powershell
+.\windows\voicechat.ps1 -Action Preflight -EnableCloning -InstallPrerequisites
+```
+
+The normal Install command automatically acquires them; use
+`-NoInstallPrerequisites` to make Install fail rather than change system tools.
+SelfTest never installs packages; if Python is absent, use Install or explicit
+prerequisite acquisition. `-Python C:\Path\To\python.exe` selects an exact
+compatible interpreter and is never silently replaced. Source, models and
+application roots remain separate. The helper's package checks are repeated on
+every install, so a retry does not reacquire healthy tools.
 
 The installer verifies the complete source manifest, stages the shared app, fetches
 the exact pinned Qwen/Whisper source commits, checks the Qwen GGML submodule, builds

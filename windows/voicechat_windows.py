@@ -669,7 +669,7 @@ def main(argv=None):
         raise RuntimeError("Native Windows and bounded worker counts required")
     if args.action == "preflight":
         tools_available(False) if args.app_only else native_prerequisites("Vulkan" if args.enable_cloning and args.clone_backend == "Vulkan" else args.backend)
-        say("Prerequisite check only; no downloads, installation or drive changes")
+        say("Native prerequisite verification completed; no model acquisition or native compilation attempted")
         return
     root, vault = plain_path(args.root), plain_path(args.vault)
     if (root == vault or root.is_relative_to(vault) or vault.is_relative_to(root)

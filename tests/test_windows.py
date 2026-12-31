@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -42,8 +43,14 @@ foreach ($sid in @($owner.Value,'S-1-5-18','S-1-5-32-544')) {
 }
 Set-Acl -LiteralPath $env:VOICECHAT_TEST_TEMP -AclObject $security
 """
-            subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
-                           env={**os.environ, "VOICECHAT_TEST_TEMP": work}, check=True)
+            # A pwsh parent exports a PSModulePath that can point Windows
+            # PowerShell 5.1 at incompatible PowerShell 7 Security assemblies.
+            # Use the available native shell with its own default module paths.
+            shell = shutil.which("pwsh.exe") or shutil.which("powershell.exe")
+            assert shell, "Native PowerShell required for ACL fixture"
+            env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
+            subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", script],
+                           env={**env, "VOICECHAT_TEST_TEMP": work}, check=True)
         yield Path(work)
 
 

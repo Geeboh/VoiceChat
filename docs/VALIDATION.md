@@ -623,3 +623,18 @@ The attempted Chromium fallback also could not launch because its installed wrap
 points to a missing browser executable; neither browser test was executed.
 After adding the fifth native Windows fixture, the focused suite ran 16 tests:
 11 passed, five skipped on Linux.
+
+## Windows prerequisite automation (2027-01-01)
+
+The Windows launcher now resolves each Python application path independently,
+refuses WindowsApps Python aliases, detects installed native tools, acquires
+only missing packages through exact WinGet IDs, refreshes process discovery,
+and verifies each result. Preflight remains read-only unless explicitly opted
+in; non-install actions cannot invoke the package manager. Regression fixtures
+exercise plan selection, idempotence, Python alias handling, package arguments,
+missing Python bootstrap, explicit Python overrides and failure isolation in
+Windows PowerShell 5.1 and PowerShell 7 without real package installs. The ACL
+fixture uses the native PowerShell host's default module paths to avoid the
+previous Windows CI Security module import failure. The actual vendor packages,
+UAC/restart handling, physical Radeon and model/audio acceptance require desktop
+qualification.

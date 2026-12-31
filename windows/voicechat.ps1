@@ -20,7 +20,9 @@ param(
     [ValidateRange(1,12)][int]$Jobs = 6,
     [ValidateRange(1,12)][int]$SttThreads = 4,
     [string]$Python = 'python.exe',
-    [switch]$NoBrowser
+    [switch]$NoBrowser,
+    [switch]$InstallPrerequisites,
+    [switch]$NoInstallPrerequisites
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -29,9 +31,13 @@ $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
 if (([System.Security.Principal.WindowsPrincipal]::new($identity)).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'Run VoiceChat from a non-elevated PowerShell terminal.'
 }
-$pythonCommand = Get-Command $Python -CommandType Application -ErrorAction Stop
-& $pythonCommand.Source -c 'import struct,sys; assert sys.version_info >= (3,10) and struct.calcsize("P")==8, "64-bit Python 3.10+ required"'
-if ($LASTEXITCODE -ne 0) { throw 'Python prerequisite check failed.' }
+. (Join-Path $PSScriptRoot 'prerequisites.ps1')
+if ($InstallPrerequisites -and $NoInstallPrerequisites) { throw 'Choose one prerequisite-installation policy.' }
+if (($InstallPrerequisites -or $NoInstallPrerequisites) -and $Action -notin @('Install','Preflight')) {
+    throw 'Prerequisite installation switches apply only to Install or Preflight.'
+}
+$explicitPython = $PSBoundParameters.ContainsKey('Python')
+$allowPrerequisites = ($Action -eq 'Install' -and -not $NoInstallPrerequisites) -or ($Action -eq 'Preflight' -and $InstallPrerequisites)
 function Assert-PlainPath([string]$Path) {
     if ($Path -notmatch '^[A-Za-z]:\\[^\\]') { throw "Choose a dedicated absolute local drive directory: $Path" }
     $full = [System.IO.Path]::GetFullPath($Path).TrimEnd('\')
@@ -94,6 +100,12 @@ if ($Action -notin @('SelfTest','Preflight')) {
     $vaultFull = Assert-PlainPath $Vault
     if ($rootFull -eq $vaultFull -or $rootFull.StartsWith($vaultFull+'\',[StringComparison]::OrdinalIgnoreCase) -or
         $vaultFull.StartsWith($rootFull+'\',[StringComparison]::OrdinalIgnoreCase)) { throw 'Root and vault must be separate, non-nested locations.' }
+}
+# Verify prerequisites before creating the app or vault; only vendor installers
+# may ask for elevation. VoiceChat and its private data stay with the current user.
+$needVulkan = (-not $AppOnly) -and ($Backend -eq 'Vulkan' -or ($EnableCloning -and $CloneBackend -eq 'Vulkan'))
+$pythonPath = Resolve-VCPrerequisites $Action $Python $explicitPython (-not $AppOnly) $needVulkan $allowPrerequisites
+if ($Action -notin @('SelfTest','Preflight')) {
     $Root = Get-PrivateDirectory $rootFull ($Action -eq 'Install')
     $Vault = Get-PrivateDirectory $vaultFull ($Action -eq 'Install')
 }
@@ -110,5 +122,5 @@ if ($LlmKeyEnv) { $arguments += @('--llm-key-env', $LlmKeyEnv) }
 if ($TtsUrl) { $arguments += @('--tts-url', $TtsUrl) }
 if ($SttUrl) { $arguments += @('--stt-url', $SttUrl) }
 if ($NoBrowser) { $arguments += '--no-browser' }
-& $pythonCommand.Source @arguments
+& $pythonPath @arguments
 exit $LASTEXITCODE

@@ -55,10 +55,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -X utf8 windows/voicechat_windows.py selftest --root H:\VoiceChatWindows --vault X:\VoiceChatVault
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $tokens = $null
-          $errors = $null
-          $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/voicechat.ps1'), [ref]$tokens, [ref]$errors)
-          if ($errors.Count) { throw ($errors | Out-String) }
+          foreach ($file in @('windows/voicechat.ps1','windows/prerequisites.ps1','tests/test_windows_prerequisites.ps1')) {
+            $tokens = $null
+            $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $file), [ref]$tokens, [ref]$errors)
+            if ($errors.Count) { throw ($errors | Out-String) }
+          }
+      - name: PowerShell 7 installer prerequisite regression fixtures
+        shell: pwsh
+        run: '& ./tests/test_windows_prerequisites.ps1'
+      - name: Windows PowerShell 5.1 installer prerequisite regression fixtures
+        shell: powershell
+        run: '& ./tests/test_windows_prerequisites.ps1'
       - name: Native Windows kernel and backend fixtures (no GPU claim)
         shell: pwsh
         run: python -X utf8 -m unittest discover -s tests -p test_windows.py -v

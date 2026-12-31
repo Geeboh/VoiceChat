@@ -4,6 +4,8 @@ Last consolidated: 2026-12-15. Package version: `0.1.0-bootstrap`.
 
 ## Windows integrated backend candidate (2026-12-31)
 
+2027-01-01: Windows launcher selects a single verified Python executable and skips Store aliases. Install acquires only missing native prerequisites through WinGet, with explicit preflight repair and a check-only opt-out. Actual desktop vendor-install/native GPU/listening qualification remains pending.
+
 Based on published integration commit `3d1a6a3d9b694554843145250f7b09d0fa70405f`.
 The shared backend now has Windows NTFS storage and lifecycle adapters and an
 optional managed Base cloning worker. See [Windows](docs/WINDOWS.md) for
